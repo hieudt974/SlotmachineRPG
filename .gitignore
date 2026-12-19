@@ -1,0 +1,39 @@
+# Unity generated
+SlotBattlerUnity/SlotBattler/[Ll]ibrary/
+SlotBattlerUnity/SlotBattler/[Tt]emp/
+SlotBattlerUnity/SlotBattler/[Oo]bj/
+SlotBattlerUnity/SlotBattler/[Bb]uild/
+SlotBattlerUnity/SlotBattler/[Bb]uilds/
+SlotBattlerUnity/SlotBattler/[Ll]ogs/
+SlotBattlerUnity/SlotBattler/[Uu]ser[Ss]ettings/
+SlotBattlerUnity/SlotBattler/[Mm]emoryCaptures/
+SlotBattlerUnity/SlotBattler/[Rr]ecordings/
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.apk
+*.aab
+*.unitypackage
+sysinfo.txt
+crashlytics-buildid.txt
+
+# Node / misc
+node_modules/
+.DS_Store
+Thumbs.db
+~$*
+
+# Claude local settings
+.claude/settings.local.json

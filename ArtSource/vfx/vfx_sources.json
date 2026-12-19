@@ -1,0 +1,701 @@
+[
+ {
+  "key": "hit_spark",
+  "layers": [
+   {
+    "src": "impacts/hit-spark",
+    "scale": 0.7
+   }
+  ],
+  "t0": 0,
+  "t1": 0.37,
+  "n": 9,
+  "fps": 24,
+  "pivot": "flash"
+ },
+ {
+  "key": "hit_slash",
+  "layers": [
+   {
+    "src": "melee/sword-slash",
+    "scale": 0.75
+   }
+  ],
+  "t0": 0.03,
+  "t1": 0.43,
+  "n": 10,
+  "fps": 24,
+  "pivot": "peak"
+ },
+ {
+  "key": "crit_hit",
+  "layers": [
+   {
+    "src": "impacts/crit-hit",
+    "scale": 0.55
+   }
+  ],
+  "t0": 0,
+  "t1": 0.6,
+  "n": 14,
+  "fps": 24,
+  "pivot": "flash"
+ },
+ {
+  "key": "axe_whirl",
+  "layers": [
+   {
+    "src": "melee/spin-slash",
+    "opts": {
+     "radius": 24,
+     "palette": [
+      "#2a1608",
+      "#6e2a10",
+      "#c8501a",
+      "#ff8a2a",
+      "#ffc46a",
+      "#fff3c4",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "t0": 0.03,
+  "t1": 0.6,
+  "n": 14,
+  "fps": 24,
+  "pivot": "peak"
+ },
+ {
+  "key": "explosion_small",
+  "layers": [
+   {
+    "src": "explosions/small-explosion",
+    "scale": 0.4
+   }
+  ],
+  "t0": 0,
+  "t1": 1.7,
+  "n": 18,
+  "fps": 16,
+  "pivot": "origin"
+ },
+ {
+  "key": "explosion_big",
+  "layers": [
+   {
+    "src": "explosions/big-explosion",
+    "scale": 0.45
+   }
+  ],
+  "t0": 0,
+  "t1": 3.4,
+  "n": 24,
+  "fps": 14,
+  "pivot": "origin"
+ },
+ {
+  "key": "smoke_poof",
+  "layers": [
+   {
+    "src": "spawn/poof",
+    "scale": 0.65
+   }
+  ],
+  "t0": 0,
+  "t1": 1.25,
+  "n": 14,
+  "fps": 18,
+  "pivot": "flash"
+ },
+ {
+  "key": "merge_burst",
+  "layers": [
+   {
+    "src": "pickups/collect-burst",
+    "opts": {
+     "palette": [
+      "#1e1206",
+      "#4a2c08",
+      "#86520c",
+      "#c48412",
+      "#f0b424",
+      "#ffe066",
+      "#fff6c4",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "t0": 0,
+  "t1": 1.1,
+  "n": 16,
+  "fps": 20,
+  "pivot": "flash"
+ },
+ {
+  "key": "summon_beam",
+  "layers": [
+   {
+    "src": "spawn/respawn-beam",
+    "actor": "tiny",
+    "opts": {
+     "width": 13
+    }
+   }
+  ],
+  "t0": 0.15,
+  "t1": 2.0,
+  "n": 20,
+  "fps": 16,
+  "pivot": "origin",
+  "clip": [
+   40,
+   40,
+   104,
+   8
+  ]
+ },
+ {
+  "key": "heal",
+  "layers": [
+   {
+    "src": "holy/heal",
+    "opts": {
+     "palette": [
+      "#08201a",
+      "#0f3f2c",
+      "#17663e",
+      "#24924e",
+      "#3ec466",
+      "#7ee88a",
+      "#c8ffc4",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "t0": 0.05,
+  "t1": 1.75,
+  "n": 18,
+  "fps": 14,
+  "pivot": "origin"
+ },
+ {
+  "key": "heal_ring",
+  "layers": [
+   {
+    "src": "arcane/rune-circle",
+    "scale": 0.7,
+    "opts": {
+     "palette": [
+      "#08201a",
+      "#0f3f2c",
+      "#17663e",
+      "#24924e",
+      "#3ec466",
+      "#7ee88a",
+      "#c8ffc4",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "n": 24,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "shield_up",
+  "layers": [
+   {
+    "src": "holy/divine-shield",
+    "opts": {
+     "radius": 22
+    }
+   }
+  ],
+  "n": 18,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "sun_zone",
+  "layers": [
+   {
+    "src": "arcane/rune-circle",
+    "scale": 0.7,
+    "opts": {
+     "palette": [
+      "#2a1c08",
+      "#5a3e10",
+      "#9a6c18",
+      "#d8a428",
+      "#ffd84a",
+      "#fff09a",
+      "#fffbe6",
+      "#ffffff"
+     ]
+    }
+   },
+   {
+    "src": "holy/blessing",
+    "opts": {
+     "palette": [
+      "#2a1c08",
+      "#5a3e10",
+      "#9a6c18",
+      "#d8a428",
+      "#ffd84a",
+      "#fff09a",
+      "#fffbe6",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "n": 24,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin",
+  "clip": [
+   48,
+   48,
+   78,
+   20
+  ]
+ },
+ {
+  "key": "lightning_strike",
+  "layers": [
+   {
+    "src": "lightning/lightning-strike",
+    "scale": 0.6,
+    "dropDark": true
+   }
+  ],
+  "t0": 0.6,
+  "t1": 1.95,
+  "n": 18,
+  "fps": 20,
+  "pivot": "origin",
+  "clip": [
+   46,
+   46,
+   128,
+   8
+  ]
+ },
+ {
+  "key": "ice_burst",
+  "layers": [
+   {
+    "src": "ice/frost-nova",
+    "opts": {
+     "reach": 40
+    }
+   }
+  ],
+  "t0": 0.2,
+  "t1": 2.7,
+  "n": 22,
+  "fps": 16,
+  "pivot": "origin"
+ },
+ {
+  "key": "ice_lance",
+  "layers": [
+   {
+    "src": "ice/ice-shatter",
+    "scale": 0.6
+   }
+  ],
+  "t0": 0.64,
+  "t1": 1.9,
+  "n": 16,
+  "fps": 18,
+  "pivot": "flash"
+ },
+ {
+  "key": "ice_lance_proj",
+  "layers": [
+   {
+    "src": "ice/ice-lance",
+    "opts": {
+     "length": 24
+    }
+   }
+  ],
+  "n": 8,
+  "fps": 12,
+  "loop": true,
+  "pivot": "peak"
+ },
+ {
+  "key": "frost_ground",
+  "layers": [
+   {
+    "src": "nature/toxic-puddle",
+    "opts": {
+     "width": 26,
+     "palette": [
+      "#0c1430",
+      "#162c5c",
+      "#1f4f94",
+      "#2f7fcc",
+      "#58b4ec",
+      "#9bdcff",
+      "#d8f4ff",
+      "#ffffff"
+     ],
+     "sheen": [
+      "#1f4f94",
+      "#58b4ec",
+      "#9bdcff",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "n": 24,
+  "fps": 8,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "beam_arcane",
+  "layers": [
+   {
+    "src": "arcane/arcane-beam",
+    "scale": 0.7,
+    "opts": {
+     "palette": [
+      "#140a26",
+      "#2c1a5c",
+      "#4a2ca0",
+      "#5a5ae0",
+      "#4aa8f0",
+      "#7ce0ff",
+      "#d0f8ff",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "n": 12,
+  "fps": 12,
+  "loop": true,
+  "pivot": "left_core"
+ },
+ {
+  "key": "magic_circle",
+  "layers": [
+   {
+    "src": "arcane/magic-circle-cast",
+    "scale": 0.6
+   }
+  ],
+  "t0": 0.15,
+  "t1": 1.4,
+  "n": 18,
+  "fps": 14,
+  "pivot": "origin",
+  "clip": [
+   60,
+   60,
+   22,
+   20
+  ]
+ },
+ {
+  "key": "poison_cloud",
+  "layers": [
+   {
+    "src": "nature/poison-cloud",
+    "opts": {
+     "spread": 0.5
+    }
+   }
+  ],
+  "n": 20,
+  "fps": 8,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "water_wave",
+  "layers": [
+   {
+    "src": "water/wave-crash",
+    "scale": 0.7
+   }
+  ],
+  "t0": 0.25,
+  "t1": 2.3,
+  "n": 22,
+  "fps": 14,
+  "pivot": "origin"
+ },
+ {
+  "key": "tornado",
+  "layers": [
+   {
+    "src": "nature/tornado",
+    "scale": 0.75
+   }
+  ],
+  "n": 16,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "ground_slam",
+  "layers": [
+   {
+    "src": "impacts/ground-slam",
+    "scale": 0.5
+   }
+  ],
+  "t0": 0,
+  "t1": 1.6,
+  "n": 18,
+  "fps": 16,
+  "pivot": "origin"
+ },
+ {
+  "key": "stun_stars",
+  "layers": [
+   {
+    "src": "status/stunned"
+   }
+  ],
+  "n": 20,
+  "fps": 10,
+  "loop": true,
+  "pivot": "bottom_center"
+ },
+ {
+  "key": "burn_status",
+  "layers": [
+   {
+    "src": "game/burning-small"
+   }
+  ],
+  "n": 12,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "slow_status",
+  "layers": [
+   {
+    "src": "game/chilled"
+   }
+  ],
+  "n": 16,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "buff_up",
+  "layers": [
+   {
+    "src": "game/buff-up"
+   }
+  ],
+  "n": 12,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "coin_burst",
+  "layers": [
+   {
+    "src": "ui/coin-collect",
+    "opts": {
+     "count": 8
+    }
+   }
+  ],
+  "t0": 0.27,
+  "t1": 1.0,
+  "n": 14,
+  "fps": 18,
+  "pivot": "origin",
+  "clip": [
+   34,
+   30,
+   70,
+   10
+  ]
+ },
+ {
+  "key": "confetti",
+  "layers": [
+   {
+    "src": "ui/confetti"
+   }
+  ],
+  "t0": 0,
+  "t1": 3.2,
+  "n": 24,
+  "fps": 12,
+  "pivot": "origin"
+ },
+ {
+  "key": "star_fall",
+  "layers": [
+   {
+    "src": "fire/meteor",
+    "scale": 0.5,
+    "opts": {
+     "palette": [
+      "#140a26",
+      "#2b1252",
+      "#481c88",
+      "#6b2cc0",
+      "#9a48ec",
+      "#c684ff",
+      "#ecc8ff",
+      "#f8ecff",
+      "#ffffff"
+     ],
+     "rock": [
+      "#481c88",
+      "#9a48ec",
+      "#ecc8ff",
+      "#ffffff"
+     ]
+    }
+   }
+  ],
+  "t0": 0,
+  "t1": 2.0,
+  "n": 22,
+  "fps": 16,
+  "pivot": "origin"
+ },
+ {
+  "key": "boulder",
+  "layers": [
+   {
+    "src": "game/boulder-roll"
+   }
+  ],
+  "n": 12,
+  "fps": 15,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "devour_chomp",
+  "layers": [
+   {
+    "src": "game/chomp"
+   }
+  ],
+  "t0": 0,
+  "t1": 0.62,
+  "n": 16,
+  "fps": 24,
+  "pivot": "origin"
+ },
+ {
+  "key": "dash_trail",
+  "layers": [
+   {
+    "src": "melee/thrust",
+    "opts": {
+     "reach": 40,
+     "palette": [
+      "#16224a",
+      "#24408a",
+      "#3f78c8",
+      "#6cb4f0",
+      "#a8e0ff",
+      "#e0f8ff",
+      "#ffffff"
+     ],
+     "sparks": [
+      "#ffffff",
+      "#d0f8ff",
+      "#7ce0ff",
+      "#4aa8f0"
+     ]
+    }
+   }
+  ],
+  "t0": 0.03,
+  "t1": 0.37,
+  "n": 9,
+  "fps": 24,
+  "pivot": "left_core"
+ },
+ {
+  "key": "portal",
+  "layers": [
+   {
+    "src": "arcane/portal"
+   }
+  ],
+  "n": 18,
+  "fps": 10,
+  "loop": true,
+  "pivot": "origin",
+  "clip": [
+   30,
+   30,
+   80,
+   8
+  ]
+ },
+ {
+  "key": "warning_circle",
+  "layers": [
+   {
+    "src": "game/warning-circle"
+   }
+  ],
+  "n": 12,
+  "fps": 12,
+  "loop": true,
+  "pivot": "origin"
+ },
+ {
+  "key": "level_up",
+  "layers": [
+   {
+    "src": "ui/level-up",
+    "scale": 0.6,
+    "opts": {
+     "text": ""
+    }
+   }
+  ],
+  "t0": 0.1,
+  "t1": 2.9,
+  "n": 24,
+  "fps": 14,
+  "pivot": "origin"
+ },
+ {
+  "key": "claw_swipe",
+  "layers": [
+   {
+    "src": "melee/claw-swipe",
+    "scale": 0.8
+   }
+  ],
+  "t0": 0.03,
+  "t1": 0.6,
+  "n": 12,
+  "fps": 22,
+  "pivot": "peak"
+ }
+]

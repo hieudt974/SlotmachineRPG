@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SB
+{
+    // =====================================================================================
+    //  Quests page: daily quests (+ activity chests) and achievements
+    // =====================================================================================
+    public static class QuestsPage
+    {
+        const float RowH = 176f, RowGap = 10f;
+
+        public static void Build(HomeScreen home, RectTransform page, float w, float h)
+        {
+            UI.Solid(page, MetaUi.PageDim).Fill();
+            Meta.CheckDailyReset();
+            bool daily = home.questTab == 0;
+
+            // ---- sub tabs ----
+            for (int i = 0; i < 2; i++)
+            {
+                int idx = i;
+                bool on = home.questTab == i;
+                var b = UI.Btn(page, on ? "tab_on" : "tab_off", i == 0 ? "Daily" : "Achievements", () => home.SetQuestTab(idx), 3,
+                    on ? Pal.Yellow : Pal.Cream);
+                b.TC(i == 0 ? -262f : 262f, 14, 510, 112);
+                if (i == 0 ? DailyHasClaim() : AchievementHasClaim()) MetaUi.Dot(b.transform);
+            }
+            float top = 138f;
+
+            // ---- daily activity points + 5 chests ----
+            if (daily)
+            {
+                BuildPoints(page, top, w);
+                top += 332f;
+            }
+
+            // ---- quest list (claimable first, claimed last) ----
+            var content = UI.Scroll(page, out var sr);
+            sr.RT().Fill(0, 0, 0, top);
+            home.pageScroll = sr;
+
+            var src = daily ? Meta.DailyQuests : Meta.Achievements;
+            var sorted = new List<QuestDef>();
+            foreach (var q in src) if (Meta.CanClaim(q, daily)) sorted.Add(q);
+            foreach (var q in src) if (!Meta.CanClaim(q, daily) && !Meta.IsClaimed(q, daily)) sorted.Add(q);
+            foreach (var q in src) if (Meta.IsClaimed(q, daily)) sorted.Add(q);
+
+            float y = 6f;
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                Row(content, sorted[i], daily, y, w);
+                y += RowH + RowGap;
+            }
+            UI.SetContentHeight(content, y + 16f);
+        }
+
+        static bool DailyHasClaim()
+        {
+            foreach (var q in Meta.DailyQuests) if (Meta.CanClaim(q, true)) return true;
+            for (int i = 0; i < Meta.DailyChestPoints.Length; i++) if (Meta.CanClaimDailyChest(i)) return true;
+            return false;
+        }
+
+        static bool AchievementHasClaim()
+        {
+            foreach (var q in Meta.Achievements) if (Meta.CanClaim(q, false)) return true;
+            return false;
+        }
+
+        static void BuildPoints(Transform page, float top, float w)
+        {
+            int pts = Meta.DailyPoints();
+            var chestPts = Meta.DailyChestPoints;
+            int max = chestPts.Length > 0 ? chestPts[chestPts.Length - 1] : 100;
+            var pn = UI.Panel(page, "panel_dark", false, "points");
+            pn.TopBar(top, 322, 10, 10);
+            var pt = pn.transform;
+            float pw = w - 20f;
+            UI.Label(pt, "Activity: <#fee761>" + Mathf.Min(pts, max) + "</>/" + max, 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(36, 22, 620, 48);
+            UI.Label(pt, "Resets daily", 2, Pal.Light, TextAnchor.MiddleRight, false, true).TR(36, 26, 340, 40);
+
+            float bx = 70f, bwid = pw - 140f;
+            var fill = UI.Bar(pt, Pal.Gold, out var bar);
+            bar.TL(bx, 216, bwid, 44);
+            MetaUi.SetBar(fill, max > 0 ? pts / (float)max : 0f);
+
+            for (int i = 0; i < chestPts.Length; i++)
+            {
+                int idx = i;
+                bool claimed = (Save.D.dailyChestMask & (1 << i)) != 0;
+                bool can = Meta.CanClaimDailyChest(i);
+                float cx = bx + bwid * Mathf.Clamp01(chestPts[i] / (float)Mathf.Max(1, max));
+                var b = UI.Btn(pt, "panel_inset", null, () => ChestTap(idx));
+                b.TL(cx - 62f, 82, 124, 124);
+                var ic = UI.Icon(b.transform, claimed ? "chest_open" : "chest_closed", 96);
+                ic.C(0, 2, 96, 96);
+                if (!claimed && !can) ic.color = new Color(0.62f, 0.62f, 0.68f, 1f);
+                if (claimed) UI.Icon(b.transform, "check", 48).BR(4, 4, 48, 48);
+                if (can)
+                {
+                    ic.gameObject.AddComponent<MetaBobber>();
+                    MetaUi.Dot(b.transform);
+                }
+                UI.Label(pt, chestPts[i].ToString(), 2, pts >= chestPts[i] ? Pal.Yellow : Pal.Light, TextAnchor.MiddleCenter, true, true).TL(cx - 60f, 262, 120, 30);
+            }
+        }
+
+        static void ChestTap(int i)
+        {
+            if (i < 0 || i >= Meta.DailyChestRewards.Length) return;
+            var rw = Meta.DailyChestRewards[i];
+            string title = Meta.DailyChestPoints[i] + "-POINT CHEST";
+            if (Meta.CanClaimDailyChest(i))
+            {
+                if (Meta.ClaimDailyChest(i)) RewardPopup.Show(title, rw);
+                return;
+            }
+            bool claimed = (Save.D.dailyChestMask & (1 << i)) != 0;
+            RewardPopup.Preview(title, rw, claimed ? "Claimed today" : "Needs " + Meta.DailyChestPoints[i] + " activity points");
+        }
+
+        static void Row(Transform content, QuestDef q, bool daily, float y, float w)
+        {
+            int prog = Meta.Progress(q, daily);
+            bool claimed = Meta.IsClaimed(q, daily);
+            bool can = Meta.CanClaim(q, daily);
+            float rw = w - 40f;
+            var row = UI.Panel(content, "panel_parchment", false, q.id).TL(20, y, rw, RowH);
+            var t = row.transform;
+
+            UI.Label(t, q.desc, 3, Pal.Ink, TextAnchor.UpperLeft, true).TL(34, 22, rw - 440f, 88);
+            var fill = UI.Bar(t, can || claimed ? Pal.Green : Pal.Gold, out var bar);
+            bar.TL(34, 114, 440, 44);
+            MetaUi.SetBar(fill, q.target > 0 ? prog / (float)q.target : 1f);
+            UI.Label(bar, UI.Num(Mathf.Min(prog, q.target)) + "/" + UI.Num(q.target), 2, Color.white, TextAnchor.MiddleCenter, true, true).Fill();
+            if (daily && q.points > 0)
+                UI.Label(t, "+" + q.points + " pts", 2, Pal.Brown, TextAnchor.MiddleLeft, true).TL(488, 114, 170, 44);
+
+            var r = q.reward;
+            if (r != null)
+            {
+                UI.Icon(t, Meta.RewardIcon(r), 80).TR(250, 20, 80, 80);
+                UI.Label(t, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).TR(220, 108, 140, 44);
+            }
+
+            if (claimed)
+            {
+                UI.Solid(t, new Color(0.09f, 0.08f, 0.15f, 0.35f)).Fill(6, 6, 6, 6);
+                UI.Icon(t, "check", 80).TR(84, 48, 80, 80);
+            }
+            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(q, daily), 3).TR(24, 33, 200, 110);
+            else UI.Label(t, "In progress", 2, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
+        }
+
+        static void Claim(QuestDef q, bool daily)
+        {
+            var r = q.reward;
+            if (!Meta.ClaimQuest(q, daily)) return;
+            Sfx.Play("reward");
+            if (r != null) UI.Toast("+" + UI.Num(r.amount) + " " + Meta.RewardName(r));
+        }
+    }
+}
