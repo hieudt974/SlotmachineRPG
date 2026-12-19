@@ -226,9 +226,9 @@ namespace SB
             foreach (var h in hits)
             {
                 var L = SlotMachine.Lines[h.line];
-                foreach (int c in L) { cellBg[c].sprite = Art.UI("slot_cell_hit"); sym[c].color = Color.white; Tw.Punch(cellRT[c], 0.14f, 0.2f); }
                 Sfx.Play("line_win");
-                yield return new WaitForSecondsRealtime(0.2f);
+                var beam = new LineBeam();
+                yield return LineSweep(L, beam);
                 var res = run.PlaceNew(h.hero);
                 if (res.kind == PlaceKind.Sold)
                 {
@@ -266,9 +266,120 @@ namespace SB
                     RefreshBoard();
                 }
                 yield return new WaitForSecondsRealtime(0.1f);
+                beam.Fade(this);
                 foreach (int c in L) cellBg[c].sprite = Art.UI("slot_cell");
                 gemLabel.text = run.gems.ToString();
             }
+        }
+
+        /// The glowing bar drawn over a winning line; it stays lit until its hero has landed on the board.
+        class LineBeam
+        {
+            public RectTransform root;
+            public Image glow, core;
+            public Coroutine pulse;
+
+            public void Fade(MonoBehaviour owner)
+            {
+                if (!root) return;
+                Tw.Stop(pulse);
+                var r = root; Image g = glow, c = core;
+                float ga = g.color.a, ca = c.color.a;
+                Tw.To(owner, 0.18f, k =>
+                {
+                    if (!r) return;
+                    g.color = new Color(g.color.r, g.color.g, g.color.b, ga * (1 - k));
+                    c.color = new Color(c.color.r, c.color.g, c.color.b, ca * (1 - k));
+                    r.localScale = new Vector3(1f, 1f - 0.6f * k, 1f);
+                }, Tw.Linear, () => { if (r) Destroy(r.gameObject); });
+            }
+        }
+
+        Vector2 CellLocal(int cell) => slotPanel.InverseTransformPoint(cellRT[cell].TransformPoint(cellRT[cell].rect.center));
+
+        /// A spark runs along the winning line, drawing a gold beam behind it; each cell flashes and pops as the spark
+        /// passes it.
+        IEnumerator LineSweep(int[] L, LineBeam beam)
+        {
+            Vector2 a = CellLocal(L[0]), b = CellLocal(L[2]);
+            Vector2 dir = (b - a).normalized;
+            const float ext = 46f;                       // the beam reaches past the outer cells' centres
+            Vector2 start = a - dir * ext;
+            float len = Vector2.Distance(a, b) + 2 * ext;
+            float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+
+            var root = UI.Rect(slotPanel, "lineBeam");
+            root.SetAsLastSibling();
+            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0.5f);
+            root.pivot = new Vector2(0f, 0.5f);
+            root.localPosition = start;
+            root.localRotation = Quaternion.Euler(0, 0, ang);
+            root.sizeDelta = new Vector2(len, 40f);
+            beam.root = root;
+            Image Bar(string n, Color c, float h)
+            {
+                var im = UI.Solid(root, c, false, n);
+                var rt = im.RT();
+                rt.anchorMin = new Vector2(0f, 0.5f); rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(0f, 0.5f);
+                rt.anchoredPosition = Vector2.zero; rt.sizeDelta = new Vector2(0f, h);
+                return im;
+            }
+            beam.glow = Bar("glow", new Color(Pal.Orange.r, Pal.Orange.g, Pal.Orange.b, 0.7f), 30f);
+            beam.core = Bar("core", new Color(1f, 0.93f, 0.45f, 1f), 12f);
+
+            var head = UI.Img(root, Art.Icon("star_gold"), false, "spark");
+            var hrt = head.RT();
+            hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0.5f);
+            hrt.sizeDelta = new Vector2(76f, 76f);
+
+            const float dur = 0.36f;
+            var lit = new bool[3];
+            float t = 0;
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = Tw.InOut(Mathf.Clamp01(t / dur));
+                float x = len * k;
+                beam.glow.RT().sizeDelta = new Vector2(x, 30f);
+                beam.core.RT().sizeDelta = new Vector2(x, 12f);
+                hrt.anchoredPosition = new Vector2(x, 0f);
+                hrt.localRotation = Quaternion.Euler(0, 0, -ang - t * 720f);
+                hrt.localScale = Vector3.one * (1f + 0.25f * Mathf.Sin(t * 40f));
+                for (int i = 0; i < 3; i++)
+                    if (!lit[i] && x >= ext + i * (len - 2 * ext) / 2f - 4f)
+                    {
+                        lit[i] = true;
+                        LightCell(L[i], i);
+                    }
+                yield return null;
+            }
+            Destroy(head.gameObject);
+            // keep the beam breathing while the hero flies to the board
+            var g = beam.glow; var root2 = root;
+            beam.pulse = Tw.Run(PulseCo(root2, g));
+        }
+
+        static IEnumerator PulseCo(RectTransform root, Image glow)
+        {
+            float t = 0;
+            while (root)
+            {
+                t += Time.unscaledDeltaTime;
+                glow.color = new Color(glow.color.r, glow.color.g, glow.color.b, 0.5f + 0.25f * Mathf.Sin(t * 18f));
+                yield return null;
+            }
+        }
+
+        void LightCell(int c, int order)
+        {
+            cellBg[c].sprite = Art.UI("slot_cell_hit");
+            sym[c].color = Color.white;
+            Tw.Punch(cellRT[c], 0.2f, 0.24f);
+            Sfx.Play("reel_tick", 0.6f + 0.15f * order);
+            var flash = UI.Solid(cellRT[c], new Color(1f, 1f, 0.85f, 0.85f), false, "flash");
+            flash.Fill();
+            Tw.To(flash, 0.28f, k => flash.color = new Color(1f, 1f, 0.85f, 0.85f * (1 - k)), Tw.OutCubic, () => Destroy(flash.gameObject));
+            if (order == 1 && botAp) botAp.ShotOnce("slot_line_sweep");
         }
 
         // ------------------------------------------------------------------ nudge / hold

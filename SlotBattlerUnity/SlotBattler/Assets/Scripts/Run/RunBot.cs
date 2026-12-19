@@ -8,11 +8,13 @@ namespace SB
     {
         int botShotWave = -1, botBattleShots;
         float botBattleT;
+        AutoPlay botAp;      // set while AutoPlay drives the run (screenshots of slot effects)
 
         Vector2 BotScreen(Loc l) => Game.I.cam.WorldToScreenPoint(RunState.SlotPos(l) + new Vector2(0, 0.6f));
 
         public void BotStep(AutoPlay ap)
         {
+            botAp = ap;
             switch (phase)
             {
                 case RunPhase.Ready:
