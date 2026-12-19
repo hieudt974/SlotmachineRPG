@@ -24,6 +24,36 @@ namespace SB
     [System.Serializable]
     class VfxManifest { public VfxItem[] items; }
 
+    /// Frames and measurements of one unit. World sprites have their pivot on the feet.
+    public class UnitArt
+    {
+        public Sprite[] idle, walk, attack;
+        public Sprite[] icon;          // idle frames, square, UI pixels per unit
+        public float idleFps, walkFps;
+        public float topWorld;         // head top above the feet, world units, before scale
+        public float halfWidth;        // half the body width, world units, before scale
+        public float scale = 1f;       // extra draw scale (elites, bosses, small source art)
+        public bool big;               // elite / boss size class: wider bars and shadow
+        public bool ownShadow;         // the sheet already draws a ground shadow
+        public int iconPx;             // icon side in source pixels
+    }
+
+    [System.Serializable]
+    class UnitAnim { public int start, count; public float fps; }
+
+    [System.Serializable]
+    class UnitItem
+    {
+        public string id;
+        public bool big;
+        public int fw, fh, cols, icon;
+        public float ppu = 16f, scale = 1f, pivotX = 0.5f, pivotY = 0f, topPx, halfWidthPx;
+        public UnitAnim idle, walk, attack;
+    }
+
+    [System.Serializable]
+    class UnitManifest { public UnitItem[] items; }
+
     /// Loads pixel art from Resources/Art and slices it at runtime. Missing files fall back to
     /// generated placeholders so the game always runs.
     public static class Art
@@ -34,6 +64,7 @@ namespace SB
         static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Sprite[]> unitCache = new Dictionary<string, Sprite[]>();
+        static readonly Dictionary<string, UnitArt> unitArt = new Dictionary<string, UnitArt>();
         static Dictionary<string, VfxDef> vfx;
         static Texture2D white, placeholder;
         static Sprite whiteSprite, whiteUI;
@@ -178,8 +209,71 @@ namespace SB
         public static Sprite Card(string id) => Has("Cards/" + id) ? Flat("Cards/" + id) : Flat("Cards/card_generic");
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 
-        /// 9 frames: 0-1 idle, 2-5 walk, 6-8 attack. Pivot bottom-centre (1 px margin).
-        public static Sprite[] UnitFrames(string id)
+        static Dictionary<string, UnitItem> unitManifest;
+
+        /// Animated unit art. Units listed in Resources/Art/units.json (built by ArtSource/units/build_units_tinyswords.py)
+        /// use their own cell size, frame counts and pixels per unit; any other unit falls back to the old 9-frame sheet.
+        public static UnitArt Unit(string id)
+        {
+            if (unitArt.TryGetValue(id, out var ua)) return ua;
+            if (unitManifest == null)
+            {
+                unitManifest = new Dictionary<string, UnitItem>();
+                var ta = Resources.Load<TextAsset>("Art/units");
+                if (ta)
+                {
+                    UnitManifest m = null;
+                    try { m = JsonUtility.FromJson<UnitManifest>(ta.text); } catch (System.Exception e) { Debug.LogWarning("units.json: " + e.Message); }
+                    if (m != null && m.items != null) foreach (var it in m.items) unitManifest[it.id] = it;
+                }
+            }
+            var t = RawTex("Units/" + id);
+            var icon = RawTex("Units/" + id + "_icon");
+            if (t && icon && unitManifest.TryGetValue(id, out var u) && u.fw > 0 && u.fh > 0)
+            {
+                Sprite[] Run(UnitAnim a)
+                {
+                    var s = new Sprite[Mathf.Max(1, a.count)];
+                    for (int i = 0; i < s.Length; i++)
+                    {
+                        int k = a.start + Mathf.Min(i, Mathf.Max(0, a.count - 1));
+                        int cx = k % u.cols, cy = k / u.cols;
+                        s[i] = Sprite.Create(t, new Rect(cx * u.fw, t.height - (cy + 1) * u.fh, u.fw, u.fh), new Vector2(u.pivotX, u.pivotY), u.ppu, 0, SpriteMeshType.FullRect);
+                    }
+                    return s;
+                }
+                // icons are as large on the canvas by default as the old 32 / 48 px sheets were
+                int n = Mathf.Max(1, icon.width / Mathf.Max(1, u.icon));
+                var ic = new Sprite[n];
+                for (int i = 0; i < n; i++)
+                    ic[i] = Sprite.Create(icon, new Rect(i * u.icon, 0, u.icon, icon.height), new Vector2(0.5f, 0.5f), u.icon * 100f / (u.big ? 240f : 160f), 0, SpriteMeshType.FullRect);
+                ua = new UnitArt
+                {
+                    idle = Run(u.idle), walk = Run(u.walk), attack = Run(u.attack), icon = ic,
+                    idleFps = u.idle.fps > 0 ? u.idle.fps : 8f, walkFps = u.walk.fps > 0 ? u.walk.fps : 10f,
+                    scale = u.scale > 0 ? u.scale : 1f, big = u.big, ownShadow = true, iconPx = u.icon,
+                    topWorld = u.topPx / u.ppu, halfWidth = u.halfWidthPx / u.ppu,
+                };
+            }
+            else
+            {
+                var fr = UnitFrames(id);
+                int cell = UnitCell(id);
+                var ic = new Sprite[2];
+                for (int i = 0; i < 2; i++) ic[i] = Sprite.Create(fr[i].texture, fr[i].rect, new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect);
+                ua = new UnitArt
+                {
+                    idle = new[] { fr[0], fr[1] }, walk = new[] { fr[2], fr[3], fr[4], fr[5] }, attack = new[] { fr[6], fr[7], fr[8] }, icon = ic,
+                    idleFps = 2.5f, walkFps = 8f, big = cell >= 48, iconPx = cell,
+                    topWorld = cell * 0.8f / PPU, halfWidth = cell * 0.35f / PPU,
+                };
+            }
+            unitArt[id] = ua;
+            return ua;
+        }
+
+        /// Old format, 9 frames: 0-1 idle, 2-5 walk, 6-8 attack. Pivot bottom-centre (1 px margin).
+        static Sprite[] UnitFrames(string id)
         {
             if (unitCache.TryGetValue(id, out var arr)) return arr;
             arr = new Sprite[9];
@@ -217,25 +311,15 @@ namespace SB
             return arr;
         }
 
-        /// Size in px of one unit cell (32 or 48).
-        public static int UnitCell(string id)
+        /// Size in px of one old-format unit cell (32 or 48).
+        static int UnitCell(string id)
         {
             var t = RawTex("Units/" + id);
             return t ? t.height : 32;
         }
 
-        /// Idle frame 0 as a UI sprite (portraits, slot symbols).
-        public static Sprite UnitIcon(string id)
-        {
-            string k = "ui:" + id;
-            if (!spriteCache.TryGetValue(k, out var s))
-            {
-                var fr = UnitFrames(id)[0];
-                s = Sprite.Create(fr.texture, fr.rect, new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect);
-                spriteCache[k] = s;
-            }
-            return s;
-        }
+        /// First idle frame as a square UI sprite (portraits, slot symbols).
+        public static Sprite UnitIcon(string id) => Unit(id).icon[0];
 
         public static VfxDef Vfx(string key)
         {

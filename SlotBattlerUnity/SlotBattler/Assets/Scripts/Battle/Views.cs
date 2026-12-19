@@ -86,7 +86,7 @@ namespace SB
         public SpriteRenderer body, shadow;
         SpriteRenderer barBg, barHp, barShield, barSkill;
         readonly List<SpriteRenderer> stars = new List<SpriteRenderer>();
-        Sprite[] frames;
+        UnitArt art;
         public Unit unit;
         public bool isHero;
         public float height = 1.7f, baseScale = 1f;
@@ -94,18 +94,8 @@ namespace SB
         /// Enemy bars stay hidden until the enemy takes its first hit.
         public bool revealed;
 
-        /// Opaque top (px from the feet) of each unit's idle frames, measured from the sheets.
-        static readonly Dictionary<string, int> TopPx = new Dictionary<string, int>
-        {
-            { "hero_banner_guard", 31 }, { "hero_blastcap", 22 }, { "hero_dawn_mystic", 29 }, { "hero_frost_matron", 29 }, { "hero_gulp_ooze", 21 },
-            { "hero_prism_caster", 31 }, { "hero_spark_sage", 23 }, { "hero_storm_colossus", 27 }, { "hero_tidebreaker", 29 }, { "hero_veilknife", 25 },
-            { "hero_vial_tosser", 25 }, { "hero_whirl_axe", 27 },
-            { "mon_boss_giant", 44 }, { "mon_boss_knockback", 36 }, { "mon_boss_spear", 44 }, { "mon_boss_thief", 33 }, { "mon_elite_crossbow", 35 },
-            { "mon_elite_giant", 41 }, { "mon_elite_knockback", 36 }, { "mon_elite_shield1", 34 }, { "mon_elite_spear", 44 }, { "mon_elite_thief", 31 },
-            { "mon_melee_basic", 23 }, { "mon_melee_shield", 23 }, { "mon_melee_spear", 24 }, { "mon_ranger_bow", 23 }, { "mon_thief_dagger", 21 },
-            { "mon_wolf_basic", 22 },
-        };
         float animT, deathT, bobT;
+        float atkStart, atkDur = 0.3f, lastAtk;   // attack animation: started at animT, lasts atkDur
         MaterialPropertyBlock mpb;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         public bool faceLeft;
@@ -121,20 +111,19 @@ namespace SB
             go = new GameObject("unit_" + spriteId);
             tr = go.transform;
             tr.SetParent(Game.I.world, false);
-            frames = Art.UnitFrames(spriteId);
-            int cell = Art.UnitCell(spriteId);
-            height = (cell >= 48 ? 2.5f : 1.7f) * scale;
-            baseScale = scale;
-            headTop = (TopPx.TryGetValue(spriteId, out int top) ? top : cell * 0.8f) / Art.PPU * scale;
+            art = Art.Unit(spriteId);
+            baseScale = scale * art.scale;
+            headTop = art.topWorld * baseScale;
+            height = headTop + 0.1f;
 
             shadow = Child("shadow", Art.World("Props/shadow"), Z.Shadow);
-            shadow.transform.localScale = Vector3.one * (cell >= 48 ? 2f : 1.1f) * scale;
-            shadow.color = new Color(1, 1, 1, 0.55f);
-            body = Child("body", frames[0], 0);
+            shadow.transform.localScale = Vector3.one * (art.big ? 2f : 1.1f) * scale;
+            shadow.color = new Color(1, 1, 1, ShadowA);
+            body = Child("body", art.idle[0], 0);
             body.transform.localScale = Vector3.one * scale;
             mpb = new MaterialPropertyBlock();
 
-            float w = cell >= 48 ? 1.9f : 1.1f;
+            float w = art.big ? 1.9f : 1.1f;
             barBg = Bar("barBg", Pal.Ink, w + 0.12f, 0.24f, Z.Bars);
             barHp = Bar("barHp", isHero ? Pal.Green : Pal.Red, w, 0.12f, Z.Bars + 1);
             barShield = Bar("barShield", Pal.Light, w, 0.12f, Z.Bars + 2);
@@ -232,7 +221,7 @@ namespace SB
         public void TickIdle(float dt)
         {
             animT += dt;
-            body.sprite = frames[(int)(animT * 2.5f) % 2];
+            body.sprite = art.idle[(int)(animT * art.idleFps) % art.idle.Length];
             body.flipX = faceLeft;
             float s = baseScale * (1f + 0.05f * (tier - 1));
             if (pulse > 0) s *= 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f));
@@ -262,17 +251,12 @@ namespace SB
                 float k = Mathf.Clamp01(deathT / 0.35f);
                 body.color = new Color(1, 1, 1, 1 - k);
                 body.transform.localScale = Vector3.one * baseScale * (1f + 0.05f * (tier - 1)) * (1f - 0.3f * k);
-                shadow.color = new Color(1, 1, 1, 0.55f * (1 - k));
+                shadow.color = new Color(1, 1, 1, ShadowA * (1 - k));
                 SetFlash(1 - k, Color.white);
                 return deathT < 0.4f;
             }
             SetPos(u.pos);
-            int f;
-            if (u.animAttackT > 0) f = u.animAttackT > 0.22f ? 6 : u.animAttackT > 0.1f ? 7 : 8;
-            else if (u.casting != null) f = 6;
-            else if (u.state == UState.Move) f = 2 + (int)(animT * 8f) % 4;
-            else f = (int)(animT * 2.5f) % 2;
-            body.sprite = frames[f];
+            body.sprite = BattleFrame(u);
             body.flipX = u.facing < 0;
             float a = u.spawnT > 0 ? 0.4f : u.stealthT > 0 ? 0.35f : 1f;
             body.color = new Color(1, 1, 1, a);
@@ -302,11 +286,31 @@ namespace SB
             return true;
         }
 
+        /// The sheets of the Tiny Swords units draw their own ground shadow.
+        float ShadowA => art.ownShadow ? 0f : 0.55f;
+
+        Sprite BattleFrame(Unit u)
+        {
+            // a new attack starts when the sim raises animAttackT (channelled skills keep it topped up a little each tick)
+            if (u.animAttackT > 0 && (lastAtk <= 0 || u.animAttackT > lastAtk + 0.05f)) { atkStart = animT; atkDur = Mathf.Max(0.1f, u.animAttackT); }
+            lastAtk = u.animAttackT;
+            var a = art.attack;
+            if (u.animAttackT > 0)
+            {
+                float p = Mathf.Clamp01((animT - atkStart) / atkDur);
+                return a[Mathf.Min(a.Length - 1, (int)(p * a.Length))];
+            }
+            if (u.casting != null) return a[0];
+            if (u.state == UState.Move) return art.walk[(int)(animT * art.walkFps) % art.walk.Length];
+            return art.idle[(int)(animT * art.idleFps) % art.idle.Length];
+        }
+
         /// Back to the board look after a battle.
         public void ResetLook()
         {
             unit = null; deathT = 0; revealed = false;
-            body.color = Color.white; shadow.color = new Color(1, 1, 1, 0.55f);
+            body.color = Color.white; shadow.color = new Color(1, 1, 1, ShadowA);
+            lastAtk = 0;
             body.transform.localPosition = Vector3.zero;
             body.flipX = false;
             SetFlash(0, Color.white);

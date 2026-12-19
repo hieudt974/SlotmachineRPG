@@ -71,7 +71,6 @@ namespace SB
         public static readonly Color Dim = new Color(0.36f, 0.41f, 0.55f, 0.8f);
         public static readonly Color Shade = new Color(0.09f, 0.08f, 0.15f, 0.5f);
 
-        static readonly Dictionary<string, Sprite[]> idleCache = new Dictionary<string, Sprite[]>();
 
         /// Destroy every child (hidden immediately, destroyed at the end of the frame).
         public static void Clear(Transform t)
@@ -136,27 +135,16 @@ namespace SB
         }
 
         // ---------- units ----------
-        /// The two idle frames of a unit as UI sprites (cached).
-        public static Sprite[] IdleFrames(string spriteId)
-        {
-            if (idleCache.TryGetValue(spriteId, out var arr) && arr != null && arr[0]) return arr;
-            var fr = Art.UnitFrames(spriteId);
-            arr = new Sprite[2];
-            for (int i = 0; i < 2; i++)
-            {
-                var f = fr[i] ? fr[i] : fr[0];
-                arr[i] = Sprite.Create(f.texture, f.rect, new Vector2(0.5f, 0.5f), Art.UI_PPU, 0, SpriteMeshType.FullRect);
-            }
-            idleCache[spriteId] = arr;
-            return arr;
-        }
+        /// The idle frames of a unit as UI sprites.
+        public static Sprite[] IdleFrames(string spriteId) => Art.Unit(spriteId).icon;
 
-        /// Largest integer multiple of the unit's cell (32 / 48 px) that fits in `box` canvas units.
+        /// Largest integer multiple of the unit's icon that fits in `box` canvas units; icons too big for a 2x
+        /// multiple fill the box instead.
         public static float UnitSize(string spriteId, float box)
         {
-            int cell = Mathf.Max(1, Art.UnitCell(spriteId));
-            int m = Mathf.Max(1, Mathf.FloorToInt(box / cell));
-            return cell * m;
+            int px = Mathf.Max(1, Art.Unit(spriteId).iconPx);
+            int m = Mathf.FloorToInt(box / px);
+            return m >= 2 ? px * m : box;
         }
 
         /// Unit portrait sized to a crisp integer multiple that fits in `box`. Position it with Pin / PinTL.
@@ -168,7 +156,8 @@ namespace SB
             if (animate)
             {
                 var a = im.gameObject.AddComponent<MetaIdleAnim>();
-                a.image = im; a.frames = IdleFrames(spriteId);
+                var ua = Art.Unit(spriteId);
+                a.image = im; a.frames = ua.icon; a.interval = 1f / Mathf.Max(1f, ua.idleFps);
             }
             return im;
         }

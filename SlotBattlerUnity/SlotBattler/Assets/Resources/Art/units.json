@@ -1,0 +1,872 @@
+{
+ "items": [
+  {
+   "id": "hero_banner_guard",
+   "cls": "warrior",
+   "colour": "Blue",
+   "big": false,
+   "fw": 134,
+   "fh": 112,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.21428571428571427,
+   "topPx": 84,
+   "halfWidthPx": 42.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_whirl_axe",
+   "cls": "pawn_axe",
+   "colour": "Blue",
+   "big": false,
+   "fw": 116,
+   "fh": 77,
+   "cols": 20,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06493506493506493,
+   "topPx": 69,
+   "halfWidthPx": 34.5,
+   "icon": 88,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_blastcap",
+   "cls": "tnt",
+   "colour": "Blue",
+   "big": false,
+   "fw": 98,
+   "fh": 81,
+   "cols": 19,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06172839506172839,
+   "topPx": 63,
+   "halfWidthPx": 44.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 12,
+    "count": 7,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_prism_caster",
+   "cls": "monk",
+   "colour": "Purple",
+   "big": false,
+   "fw": 122,
+   "fh": 71,
+   "cols": 21,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.07042253521126761,
+   "topPx": 64,
+   "halfWidthPx": 29.0,
+   "icon": 82,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 11,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_dawn_mystic",
+   "cls": "monk",
+   "colour": "Yellow",
+   "big": false,
+   "fw": 122,
+   "fh": 71,
+   "cols": 21,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.07042253521126761,
+   "topPx": 64,
+   "halfWidthPx": 29.0,
+   "icon": 82,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 11,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_frost_matron",
+   "cls": "monk",
+   "colour": "Blue",
+   "big": false,
+   "fw": 122,
+   "fh": 71,
+   "cols": 21,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.07042253521126761,
+   "topPx": 64,
+   "halfWidthPx": 29.0,
+   "icon": 82,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 11,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_gulp_ooze",
+   "cls": "barrel",
+   "colour": "Blue",
+   "big": false,
+   "fw": 58,
+   "fh": 95,
+   "cols": 10,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06315789473684211,
+   "topPx": 78,
+   "halfWidthPx": 25.0,
+   "icon": 98,
+   "idle": {
+    "start": 0,
+    "count": 1,
+    "fps": 2
+   },
+   "walk": {
+    "start": 1,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 7,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_veilknife",
+   "cls": "pawn_knife",
+   "colour": "Purple",
+   "big": false,
+   "fw": 92,
+   "fh": 83,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.13253012048192772,
+   "topPx": 69,
+   "halfWidthPx": 34.0,
+   "icon": 88,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_vial_tosser",
+   "cls": "tnt",
+   "colour": "Yellow",
+   "big": false,
+   "fw": 98,
+   "fh": 81,
+   "cols": 19,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06172839506172839,
+   "topPx": 63,
+   "halfWidthPx": 44.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 12,
+    "count": 7,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_storm_colossus",
+   "cls": "monk",
+   "colour": "Black",
+   "big": false,
+   "fw": 122,
+   "fh": 71,
+   "cols": 21,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.07042253521126761,
+   "topPx": 64,
+   "halfWidthPx": 29.0,
+   "icon": 82,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 11,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_tidebreaker",
+   "cls": "lancer",
+   "colour": "Blue",
+   "big": false,
+   "fw": 294,
+   "fh": 155,
+   "cols": 13,
+   "ppu": 52,
+   "scale": 1.2,
+   "pivotX": 0.5,
+   "pivotY": 0.06451612903225806,
+   "topPx": 145,
+   "halfWidthPx": 35.0,
+   "icon": 84,
+   "idle": {
+    "start": 0,
+    "count": 12,
+    "fps": 10
+   },
+   "walk": {
+    "start": 12,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 18,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_spark_sage",
+   "cls": "archer",
+   "colour": "Blue",
+   "big": false,
+   "fw": 88,
+   "fh": 90,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.05555555555555555,
+   "topPx": 84,
+   "halfWidthPx": 36.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 8,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_melee_basic",
+   "cls": "torch",
+   "colour": "Red",
+   "big": false,
+   "fw": 160,
+   "fh": 111,
+   "cols": 19,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06306306306306306,
+   "topPx": 84,
+   "halfWidthPx": 38.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 7,
+    "fps": 8
+   },
+   "walk": {
+    "start": 7,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 13,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_melee_shield",
+   "cls": "warrior",
+   "colour": "Black",
+   "big": false,
+   "fw": 134,
+   "fh": 112,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.21428571428571427,
+   "topPx": 84,
+   "halfWidthPx": 42.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_melee_spear",
+   "cls": "lancer",
+   "colour": "Red",
+   "big": false,
+   "fw": 294,
+   "fh": 155,
+   "cols": 13,
+   "ppu": 52,
+   "scale": 1.2,
+   "pivotX": 0.5,
+   "pivotY": 0.06451612903225806,
+   "topPx": 145,
+   "halfWidthPx": 35.0,
+   "icon": 84,
+   "idle": {
+    "start": 0,
+    "count": 12,
+    "fps": 10
+   },
+   "walk": {
+    "start": 12,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 18,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_ranger_bow",
+   "cls": "archer",
+   "colour": "Red",
+   "big": false,
+   "fw": 88,
+   "fh": 90,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.05555555555555555,
+   "topPx": 84,
+   "halfWidthPx": 36.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 8,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thief_dagger",
+   "cls": "pawn_knife",
+   "colour": "Red",
+   "big": false,
+   "fw": 92,
+   "fh": 83,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.13253012048192772,
+   "topPx": 69,
+   "halfWidthPx": 34.0,
+   "icon": 88,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_wolf_basic",
+   "cls": "barrel",
+   "colour": "Red",
+   "big": false,
+   "fw": 58,
+   "fh": 95,
+   "cols": 10,
+   "ppu": 52,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.06315789473684211,
+   "topPx": 78,
+   "halfWidthPx": 25.0,
+   "icon": 98,
+   "idle": {
+    "start": 0,
+    "count": 1,
+    "fps": 2
+   },
+   "walk": {
+    "start": 1,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 7,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_giant",
+   "cls": "torch",
+   "colour": "Purple",
+   "big": true,
+   "fw": 160,
+   "fh": 111,
+   "cols": 19,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.06306306306306306,
+   "topPx": 84,
+   "halfWidthPx": 38.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 7,
+    "fps": 8
+   },
+   "walk": {
+    "start": 7,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 13,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_spear",
+   "cls": "lancer",
+   "colour": "Black",
+   "big": true,
+   "fw": 294,
+   "fh": 155,
+   "cols": 13,
+   "ppu": 52,
+   "scale": 1.68,
+   "pivotX": 0.5,
+   "pivotY": 0.06451612903225806,
+   "topPx": 145,
+   "halfWidthPx": 35.0,
+   "icon": 84,
+   "idle": {
+    "start": 0,
+    "count": 12,
+    "fps": 10
+   },
+   "walk": {
+    "start": 12,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 18,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_crossbow",
+   "cls": "archer",
+   "colour": "Black",
+   "big": true,
+   "fw": 88,
+   "fh": 90,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.05555555555555555,
+   "topPx": 84,
+   "halfWidthPx": 36.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 8
+   },
+   "walk": {
+    "start": 6,
+    "count": 4,
+    "fps": 8
+   },
+   "attack": {
+    "start": 10,
+    "count": 8,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_knockback",
+   "cls": "warrior",
+   "colour": "Red",
+   "big": true,
+   "fw": 134,
+   "fh": 112,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.21428571428571427,
+   "topPx": 84,
+   "halfWidthPx": 42.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_shield1",
+   "cls": "warrior",
+   "colour": "Purple",
+   "big": true,
+   "fw": 134,
+   "fh": 112,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.21428571428571427,
+   "topPx": 84,
+   "halfWidthPx": 42.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_elite_thief",
+   "cls": "pawn_knife",
+   "colour": "Black",
+   "big": true,
+   "fw": 92,
+   "fh": 83,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.13253012048192772,
+   "topPx": 69,
+   "halfWidthPx": 34.0,
+   "icon": 88,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_boss_spear",
+   "cls": "lancer",
+   "colour": "Yellow",
+   "big": true,
+   "fw": 294,
+   "fh": 155,
+   "cols": 13,
+   "ppu": 52,
+   "scale": 1.68,
+   "pivotX": 0.5,
+   "pivotY": 0.06451612903225806,
+   "topPx": 145,
+   "halfWidthPx": 35.0,
+   "icon": 84,
+   "idle": {
+    "start": 0,
+    "count": 12,
+    "fps": 10
+   },
+   "walk": {
+    "start": 12,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 18,
+    "count": 3,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_boss_knockback",
+   "cls": "warrior",
+   "colour": "Yellow",
+   "big": true,
+   "fw": 134,
+   "fh": 112,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.21428571428571427,
+   "topPx": 84,
+   "halfWidthPx": 42.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_boss_thief",
+   "cls": "pawn_knife",
+   "colour": "Yellow",
+   "big": true,
+   "fw": 92,
+   "fh": 83,
+   "cols": 18,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.13253012048192772,
+   "topPx": 69,
+   "halfWidthPx": 34.0,
+   "icon": 88,
+   "idle": {
+    "start": 0,
+    "count": 8,
+    "fps": 8
+   },
+   "walk": {
+    "start": 8,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 14,
+    "count": 4,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_boss_giant",
+   "cls": "torch",
+   "colour": "Yellow",
+   "big": true,
+   "fw": 160,
+   "fh": 111,
+   "cols": 19,
+   "ppu": 52,
+   "scale": 1.4,
+   "pivotX": 0.5,
+   "pivotY": 0.06306306306306306,
+   "topPx": 84,
+   "halfWidthPx": 38.0,
+   "icon": 104,
+   "idle": {
+    "start": 0,
+    "count": 7,
+    "fps": 8
+   },
+   "walk": {
+    "start": 7,
+    "count": 6,
+    "fps": 10
+   },
+   "attack": {
+    "start": 13,
+    "count": 6,
+    "fps": 0
+   }
+  }
+ ]
+}
