@@ -112,6 +112,7 @@ namespace SB
         void Step()
         {
             var g = Game.I;
+            if (BattleSandbox.I) { if (BattleSandbox.I.BotStep(this)) Finish("sandbox done"); return; }
             var tut = FindFirstObjectByType<TutorialOverlay>();
             if (tut)
             {

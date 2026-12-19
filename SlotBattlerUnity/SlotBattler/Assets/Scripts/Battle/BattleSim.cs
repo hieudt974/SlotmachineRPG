@@ -51,7 +51,10 @@ namespace SB
         Unit oathUnit;
         int normalCount;
 
-        public float SpeedMult => time >= (kind == WaveType.Normal ? Db.AutoSpeedNormal : Db.AutoSpeedElite) ? Db.AutoSpeedMult : 1f;
+        /// Battle test scene: no wave spawns, no overtime / rush / end of battle; enemies come from SpawnTest.
+        public readonly bool sandbox;
+
+        public float SpeedMult => sandbox ? 1f : time >= (kind == WaveType.Normal ? Db.AutoSpeedNormal : Db.AutoSpeedElite) ? Db.AutoSpeedMult : 1f;
         public int AliveHeroes { get { int n = 0; foreach (var h in heroes) if (!h.dead) n++; return n; } }
         public int AliveEnemies { get { int n = 0; foreach (var e in enemies) if (!e.dead) n++; return n; } }
         public int EnemiesLeft => totalEnemies - killed - leaked;
@@ -59,12 +62,20 @@ namespace SB
         float Rand() => (float)rng.NextDouble();
         float Rand(float a, float b) => a + (b - a) * Rand();
 
-        public BattleSim(RunState run)
+        public BattleSim(RunState run, bool sandbox = false)
         {
             this.run = run; camp = run.camp; wave = run.wave; kind = run.WaveKind;
+            this.sandbox = sandbox;
             rng = new System.Random(run.rng.Next());
             BuildHeroes();
-            BuildSpawns();
+            if (!sandbox) BuildSpawns();
+        }
+
+        /// Battle test scene: spawn one enemy now, with the stats it would have in this camp and wave.
+        public Unit SpawnTest(EnemyDef def, Vector2 pos)
+        {
+            totalEnemies++;
+            return SpawnEnemy(new SpawnEvent { time = time, def = def, pos = pos });
         }
 
         // =====================================================================================
@@ -233,10 +244,10 @@ namespace SB
         {
             if (finished) return;
             time += dt;
-            if (!overtime && time >= Db.OvertimeTime) { overtime = true; onOvertime?.Invoke(); }
+            if (!sandbox && !overtime && time >= Db.OvertimeTime) { overtime = true; onOvertime?.Invoke(); }
             while (spawnIdx < spawns.Count && spawns[spawnIdx].time <= time) SpawnEnemy(spawns[spawnIdx++]);
 
-            if (!rush && (AliveHeroes == 0 || time >= Db.OvertimeTime + 40f)) { rush = true; onRush?.Invoke(); }   // also a failsafe: no endless battles
+            if (!sandbox && !rush && (AliveHeroes == 0 || time >= Db.OvertimeTime + 40f)) { rush = true; onRush?.Invoke(); }   // also a failsafe: no endless battles
 
             TickCards(dt);
             for (int i = 0; i < heroes.Count; i++) TickUnit(heroes[i], dt);
@@ -245,6 +256,7 @@ namespace SB
             TickProjectiles(dt);
             TickZones(dt);
 
+            if (sandbox) { run.wallHp = Db.WallHp; return; }
             if (spawnIdx >= spawns.Count && AliveEnemies == 0)
             {
                 finished = true; won = run.wallHp > 0;

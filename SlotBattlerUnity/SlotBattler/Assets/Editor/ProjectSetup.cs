@@ -29,6 +29,14 @@ namespace SB.EditorTools
             Debug.Log("SlotBattler: save deleted. Press Play to start from the tutorial.");
         }
 
+        [MenuItem("SlotBattler/Open battle test scene")]
+        static void OpenBattleTest()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            EditorSceneManager.OpenScene("Assets/Scenes/" + BattleSandbox.SceneName + ".unity");
+            EditorApplication.EnterPlaymode();
+        }
+
         [MenuItem("SlotBattler/Run balance bot (logs to Console)")]
         static void Balance()
         {
@@ -43,7 +51,9 @@ namespace SB.EditorTools
     {
         public static void Run()
         {
-            EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
+            // SB_AUTOPLAY_SCENE=BattleTest runs the battle test scene instead of the game
+            string scene = System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_SCENE");
+            EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "SampleScene" : scene) + ".unity");
             EditorApplication.EnterPlaymode();
         }
 
