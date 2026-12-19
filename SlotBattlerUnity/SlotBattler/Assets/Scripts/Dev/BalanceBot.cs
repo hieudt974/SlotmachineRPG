@@ -12,6 +12,7 @@ namespace SB
         {
             public bool won; public int waves; public int wallHp; public float battleTime; public int heroDeaths; public int pieces, maxTier;
             public float[] waveTime; public int[] waveWall;
+            public int spins, hitSpins, heroes, nudgeHeroes, maxMiss;
         }
 
         static readonly string[] Prefer =
@@ -54,9 +55,13 @@ namespace SB
                 run.BeginWave();
             }
             res.waves = run.wavesCleared; res.wallHp = run.wallHp;
+            res.spins = run.totalSpins; res.hitSpins = run.slot.statHitSpins; res.maxMiss = run.slot.statMaxMissStreak;
+            res.heroes = statHeroes; res.nudgeHeroes = statNudge; statHeroes = statNudge = 0;
             foreach (var p in run.AllPieces()) { res.pieces++; res.maxTier = Mathf.Max(res.maxTier, p.tier); }
             return res;
         }
+
+        static int statHeroes, statNudge;
 
         static void Ready(RunState run, float skill)
         {
@@ -73,11 +78,12 @@ namespace SB
                 }
                 var hits = slot.Spin();
                 foreach (var h in hits) run.PlaceNew(h.hero);
+                statHeroes += hits.Count;
                 if (hits.Count == 0 && slot.hintValid && run.NudgeCost <= Mathf.Min(run.gems, 1) && run.Rand() < skill)
                 {
                     run.gems -= run.NudgeCost;
                     bool isRow = slot.hintIsRow; int idx = slot.hintIndex, dir = slot.hintDir;
-                    foreach (var h in slot.Nudge(isRow, idx, dir)) run.PlaceNew(h.hero);
+                    foreach (var h in slot.Nudge(isRow, idx, dir)) { run.PlaceNew(h.hero); statHeroes++; statNudge++; }
                 }
                 Arrange(run);
             }
@@ -143,18 +149,23 @@ namespace SB
         public static string Line(int camp, int lv, int star, int runs, float skill = 1f)
         {
             var c = Db.Camp(camp);
+            float spins = 0, hitSpins = 0, heroes = 0, nh = 0; int maxMiss = 0;
             int wins = 0; float waves = 0, wall = 0, deaths = 0, time = 0, pieces = 0, tier = 0;
             var wt = new float[c.waves]; var ww = new float[c.waves]; var cnt = new int[c.waves];
             for (int i = 0; i < runs; i++)
             {
                 var r = Play(camp, lv, star, 1000 + i * 7919 + camp * 31, null, skill);
                 if (r.won) wins++;
+                spins += r.spins; hitSpins += r.hitSpins; heroes += r.heroes; nh += r.nudgeHeroes; maxMiss = Mathf.Max(maxMiss, r.maxMiss);
                 waves += r.waves; wall += r.wallHp; deaths += r.heroDeaths; time += r.battleTime; pieces += r.pieces; tier += r.maxTier;
                 for (int w = 0; w < c.waves; w++) if (r.waveTime[w] > 0) { wt[w] += r.waveTime[w]; ww[w] += r.waveWall[w]; cnt[w]++; }
             }
             var sb = new StringBuilder();
             sb.AppendFormat("camp {0} lv{1} s{2} skill {3:0.0}: win {4,3}%  waves {5:0.0}/{6}  wall {7:0}  deaths {8:0.0}  pieces {9:0.0} maxTier {10:0.0}\n",
                 camp, lv, star, skill, wins * 100 / runs, waves / runs, c.waves, wall / runs, deaths / runs, pieces / runs, tier / runs);
+            float wv = Mathf.Max(1f, waves + (runs - wins));   // waves played (cleared + the lost one)
+            sb.AppendFormat("    slot: spins/wave {0:0.0}  hit% {1:0}  heroes/wave {2:0.00} (nudge {3:0.00})  heroes/spin {4:0.00}  worst miss streak {5}\n",
+                spins / wv, 100f * hitSpins / Mathf.Max(1f, spins), heroes / wv, nh / wv, heroes / Mathf.Max(1f, spins), maxMiss);
             sb.Append("    t/wall per wave:");
             for (int w = 0; w < c.waves; w++) if (cnt[w] > 0) sb.AppendFormat(" {0:0}s/{1:0}", wt[w] / cnt[w], ww[w] / cnt[w]);
             sb.Append("\n");

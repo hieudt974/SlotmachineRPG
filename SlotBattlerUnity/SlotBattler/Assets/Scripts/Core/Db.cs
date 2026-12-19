@@ -68,11 +68,13 @@ namespace SB
 
         // ---------------- Slot machine config (Slot Machine Logic) ----------------
         public const int SpinCost = 3;
-        public const float HitRate = 0.23f;
-        public const int PityMissCount = 4;
-        public static readonly float[] LineCountWeight = { 85f, 12f, 3f };
+        /// Spin outcomes are drawn from a shuffled bag instead of independent rolls, so luck evens out:
+        /// every bag of 10 spins holds exactly these outcomes (6 hits / 4 misses).
+        /// 1 = one line, 2 = two lines (may upgrade to 3), -1 = nudge board, -2 = hold board, -3 = plain miss.
+        public static readonly int[] SpinBag = { 1, 1, 1, 1, 1, 2, -1, -1, -2, -3 };
+        public const float TripleLineRate = 0.2f;   // chance a two-line outcome becomes three lines
+        public const int PityMissCount = 2;         // never more than 2 misses in a row
         public const float LineSameHeroRate = 0.3f;
-        public const float NearMissRate = 0.4f, HoldBoardRate = 0.3f;
         public const float HeroSymbolWeight = 100f, JokerWeight = 10f;
         public const float PairBonusStep = 0.5f, PairBonusMax = 3f;
         public const int DroughtStart = 4, DroughtForce = 8;
@@ -126,8 +128,9 @@ namespace SB
         public static CampDef Camp(int index) => Camps[Mathf.Clamp(index, 1, Camps.Count) - 1];
         public static float WaveCoef(int wave) => Mathf.Pow(1.3f, wave - 1);
 
-        static readonly int[] GemNormal = { 12, 23, 23, 23, 46, 23, 23, 23, 23, 46, 23, 23, 23, 23, 46, 23, 23, 23, 23, 46 };
-        static readonly int[] Gem8 = { 12, 23, 46, 69, 46, 46, 46, 69 };
+        // ~5 spins per wave (spin cost 3) now that spins hit ~60% of the time
+        static readonly int[] GemNormal = { 9, 13, 13, 13, 26, 13, 13, 13, 13, 26, 13, 13, 13, 13, 26, 13, 13, 13, 13, 26 };
+        static readonly int[] Gem8 = { 9, 13, 26, 39, 26, 26, 26, 39 };
         public static int WaveGems(CampDef c, int wave) => c.waves == 8 ? Gem8[Mathf.Clamp(wave - 1, 0, 7)] : GemNormal[Mathf.Clamp(wave - 1, 0, 19)];
 
         /// Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.

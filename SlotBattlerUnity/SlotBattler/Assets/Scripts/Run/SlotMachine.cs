@@ -30,6 +30,8 @@ namespace SB
         public int forceHits;                  // Loaded Dice
         public SlotForce forceNext = SlotForce.None;   // tutorial scripting
         public bool hasBoard;
+        readonly List<int> bag = new List<int>();     // remaining outcomes of the current spin bag
+        public int statHitSpins, statMaxMissStreak;   // dev stats (balance bot)
         /// Set when the last spin produced a Nudge Board: the nudge that completes the line.
         public bool hintValid, hintIsRow; public int hintIndex, hintDir;
 
@@ -167,13 +169,14 @@ namespace SB
             else if (spinsThisRun == 1) { hit = true; lineCount = 2; }      // first spin of the run: at least 2 heroes
             else if (spinsThisRun == 2) hit = true;                           // onboarding: 2 first spins always hit
             else if (forceHits > 0) { hit = true; forceHits--; }
-            else if (missStreak >= Db.PityMissCount) hit = true;
-            else hit = Rng.NextDouble() < Db.HitRate;
-
-            if (hit && lineCount == 1 && force == SlotForce.None)
+            else
             {
-                float r = (float)Rng.NextDouble() * 100f;
-                lineCount = r < Db.LineCountWeight[0] ? 1 : r < Db.LineCountWeight[0] + Db.LineCountWeight[1] ? 2 : 3;
+                int o = DrawOutcome();
+                hit = o > 0;
+                if (o >= 2) lineCount = Rng.NextDouble() < Db.TripleLineRate ? 3 : 2;
+                else if (o == -1) force = SlotForce.NudgeBoard;
+                else if (o == -2) force = SlotForce.HoldBoard;
+                else if (o == -3) force = SlotForce.Miss;
             }
 
             int hold = holdCol;
@@ -210,8 +213,28 @@ namespace SB
             if (run.freeSpins > 0) run.freeSpins--; else run.gems -= Db.SpinCost;
             run.totalSpins++;
             var hits = Collect();
-            if (hits.Count == 0) missStreak++;
+            if (hits.Count == 0) { missStreak++; if (missStreak > statMaxMissStreak) statMaxMissStreak = missStreak; }
+            else statHitSpins++;
             return hits;
+        }
+
+        /// Next outcome from the shuffled bag; refills when empty. Pity: after PityMissCount misses
+        /// a hit is pulled forward from the bag (or granted if the bag has none left).
+        int DrawOutcome()
+        {
+            if (bag.Count == 0)
+            {
+                bag.AddRange(Db.SpinBag);
+                for (int i = bag.Count - 1; i > 0; i--) { int j = Rng.Next(i + 1); int t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+            }
+            int k = 0;
+            if (missStreak >= Db.PityMissCount && bag[0] <= 0)
+            {
+                k = bag.FindIndex(o => o > 0);
+                if (k < 0) return 1;
+            }
+            int r = bag[k]; bag.RemoveAt(k);
+            return r;
         }
 
         int BuildHit(int[] b, int lineCount, int hold, bool forceThroughHold)
@@ -254,8 +277,7 @@ namespace SB
 
         bool BuildMiss(int[] b, int hold, SlotForce force, int attempt)
         {
-            float r = (float)Rng.NextDouble();
-            int kind = r < Db.NearMissRate ? 0 : r < Db.NearMissRate + Db.HoldBoardRate ? 1 : 2;   // 0 nudge board, 1 hold board, 2 plain
+            int kind = 2;   // 0 nudge board, 1 hold board, 2 plain
             if (force == SlotForce.NudgeBoard) kind = 0;
             else if (force == SlotForce.HoldBoard) kind = 1;
             else if (force == SlotForce.Miss) kind = 2;

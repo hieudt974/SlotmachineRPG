@@ -64,11 +64,18 @@ namespace SB
                 {
                     bool key = run.wave == 1 || run.wave % 5 == 0 || run.wave == run.camp.waves;
                     float el = Time.realtimeSinceStartup - botBattleT;
-                    if (key && botBattleShots < 3 && el > 0.7f + botBattleShots * 1.2f)
+                    if (key && botBattleShots < 5 && el > 0.7f + botBattleShots * 1.2f)
                     {
                         botBattleShots++;
                         ap.Shot("run" + run.camp.index + "_w" + run.wave + "_battle" + botBattleShots);
                     }
+                    break;
+                }
+                case RunPhase.WaveEnd:
+                {
+                    if (run.wave != 1 && run.wave != 5) break;
+                    if (botBattleShots < 10) { botBattleShots = 10; botBattleT = Time.realtimeSinceStartup; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_end_wait"); }
+                    else if (botBattleShots == 10 && Time.realtimeSinceStartup - botBattleT > 1.3f) { botBattleShots = 11; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_end_home"); }
                     break;
                 }
                 case RunPhase.Cards:
