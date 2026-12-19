@@ -76,7 +76,7 @@ namespace SB
 
         // ---------------- wave economy ----------------
         public WaveType WaveKind => Db.TypeOfWave(camp, wave);
-        public int NudgeCost => nudgesUsed;      // first free, then 1, 2, ...
+        public int NudgeCost => nudgesUsed;      // first nudge of the run free, then 1, 2, ... (never reset per wave)
         public int SpinCost => freeSpins > 0 ? 0 : Db.SpinCost;
 
         /// Called when a wave's Ready phase begins.
@@ -85,7 +85,7 @@ namespace SB
             int g = Db.WaveGems(camp, wave);
             if (Has("rlt_lucky_purse")) g = Mathf.RoundToInt(g * 1.25f);
             gems += g;
-            nudgesUsed = 0; holdsUsed = 0;
+            holdsUsed = 0;              // nudge cost keeps rising for the whole run
             freeSpins = Has("rlt_golden_lever") ? 2 : 0;
             slot.holdCol = -1;
         }

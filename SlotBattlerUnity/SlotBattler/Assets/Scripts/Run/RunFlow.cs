@@ -250,7 +250,7 @@ namespace SB
                     if (run.slot.hintValid)
                     {
                         tutStep = TutW2Nudge;
-                        Tutorial.Point(arrowBtn[HintArrow()].RT(), "So close! Tap an arrow to NUDGE a whole row/column by 1.\nThe first nudge each wave is free.");
+                        Tutorial.Point(arrowBtn[HintArrow()].RT(), "So close! Tap an arrow to NUDGE a whole row/column by 1.\nThe first nudge is free, then each one costs 1 gem more.");
                     }
                     else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
