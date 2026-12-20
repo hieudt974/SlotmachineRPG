@@ -3,30 +3,18 @@ using UnityEngine;
 
 namespace SB
 {
-    /// One hero standing on the field or the bench during a run.
+    /// One hero standing on the field during a run. It stands wherever the player dropped it.
     public class HeroPiece
     {
         public int deckIdx;
         public int tier = 1;
-        public float bonusAtk, bonusMove;   // permanent in-run bonuses (Headhunter's Mark)
+        public Vector2 pos;
         public int kills;                   // kills in the current wave
         public UnitView view;
         public Unit unit;
     }
 
-    public class CardInst { public CardDef def; public int counter; }
-
-    public struct Loc
-    {
-        public bool bench; public int idx;
-        public Loc(bool bench, int idx) { this.bench = bench; this.idx = idx; }
-        public bool Valid => idx >= 0;
-        public static readonly Loc None = new Loc(false, -1);
-        public override string ToString() => (bench ? "B" : "F") + idx;
-    }
-
-    public enum PlaceKind { Field, Bench, AutoMerge, Sold }
-    public struct PlaceResult { public PlaceKind kind; public Loc loc; public HeroPiece piece; public int gems; }
+    public class CardInst { public CardDef def; }
 
     /// All state of a campaign run (one camp = one run). Pure data + rules, no Unity objects,
     /// so it can also be driven headlessly by the balance bot.
@@ -34,22 +22,27 @@ namespace SB
     {
         public CampDef camp;
         public int wave = 1;
-        public int gems;
+        public int gold, essence;
         public int wallHp = Db.WallHp;
         public HeroDef[] deck = new HeroDef[5];
         public HeroSave[] deckSave = new HeroSave[5];
-        public HeroPiece[] field = new HeroPiece[Db.FieldSlots];
-        public HeroPiece[] bench = new HeroPiece[Db.BenchSlots];
+        public readonly List<HeroPiece> units = new List<HeroPiece>();
         public List<CardInst> cards = new List<CardInst>();
         public SlotMachine slot;
         public System.Random rng;
+        public int unitLimit = Db.UnitLimit;
 
-        public int goldEarned, wavesCleared;
-        public int freeSpins, nudgesUsed, holdsUsed;
-        public int rerollsLeft = 1;
+        public int goldEarned, wavesCleared;            // goldEarned = camp reward (meta gold), not the run gold
+        public int freeSpins, paidSpinsThisWave, spinsThisWave, hitsThisWave;
+        public int nudgeCharges, nudgesUsed, crestRefunds;
+        public int bannedHero = -1, favoredHero = -1;   // Ban Stamp (this wave) / Old Crown (whole camp)
+        public int lastIncome, speedBonus, keepBonus;   // gold of the wave that just began / bonuses earned by the last battle
+        public int blankWaves;                          // waves in a row with spins but no hit
+        public bool rescuedThisWave;
+        // card state
+        public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
+        public bool x2Armed, batteryPending, lampUsed, fangReady;
         public int legendaryMiss;
-        public int campfireDeaths;
-        public int elitesSeen;
         public int totalSpins, totalMerges, totalKills;
         public bool tutorial;
 
@@ -70,228 +63,213 @@ namespace SB
         public int Rand(int n) => rng.Next(n);
 
         // ---------------- cards ----------------
-        public int CardCount(string id) { int n = 0; foreach (var c in cards) if (c.def.id == id) n++; return n; }
         public bool Has(string id) { foreach (var c in cards) if (c.def.id == id) return true; return false; }
-        public CardInst GetCard(string id) { foreach (var c in cards) if (c.def.id == id) return c; return null; }
 
         // ---------------- wave economy ----------------
         public WaveType WaveKind => Db.TypeOfWave(camp, wave);
-        public int NudgeCost => nudgesUsed;      // first nudge of the run free, then 1, 2, ... (never reset per wave)
-        public int SpinCost => freeSpins > 0 ? 0 : Db.SpinCost;
+        public const int X2Cost = 200;
 
-        /// Called when a wave's Ready phase begins.
-        public void BeginWave()
-        {
-            int g = Db.WaveGems(camp, wave);
-            if (Has("rlt_lucky_purse")) g = Mathf.RoundToInt(g * 1.25f);
-            gems += g;
-            holdsUsed = 0;              // nudge cost keeps rising for the whole run
-            freeSpins = Has("rlt_golden_lever") ? 2 : 0;
-            slot.holdCol = -1;
-        }
+        /// Last hope: with no hero on the field and not enough gold, the spin is free (and always hits).
+        public bool LastHope => units.Count == 0 && freeSpins == 0 && gold < PaidSpinCost;
+        int PaidSpinCost => Mathf.Max(0, Db.SpinCostAt(paidSpinsThisWave) - spinDiscount);
+        /// Price of the next spin: 100, 150, 200 ... inside a wave. Free spins cost nothing.
+        public int SpinCost => freeSpins > 0 || LastHope ? 0 : PaidSpinCost;
+        /// The slot machine is closed while the field holds as many heroes as the limit.
+        public bool AtLimit => units.Count >= unitLimit;
+        public bool CanAffordSpin => gold >= SpinCost + (x2Armed ? X2Cost : 0);
 
-        // ---------------- board ----------------
-        public HeroPiece Get(Loc l) => !l.Valid ? null : l.bench ? bench[l.idx] : field[l.idx];
-        public void Set(Loc l, HeroPiece p) { if (l.bench) bench[l.idx] = p; else field[l.idx] = p; }
-        public Loc Find(HeroPiece p)
+        /// Pay for the spin that is being rolled. Returns true if it was a paid spin.
+        public bool PaySpin()
         {
-            for (int i = 0; i < field.Length; i++) if (field[i] == p) return new Loc(false, i);
-            for (int i = 0; i < bench.Length; i++) if (bench[i] == p) return new Loc(true, i);
-            return Loc.None;
-        }
-        public int FieldCount { get { int n = 0; foreach (var p in field) if (p != null) n++; return n; } }
-        public int BenchCount { get { int n = 0; foreach (var p in bench) if (p != null) n++; return n; } }
-        public IEnumerable<HeroPiece> AllPieces()
-        {
-            foreach (var p in field) if (p != null) yield return p;
-            foreach (var p in bench) if (p != null) yield return p;
-        }
-
-        public static Vector2 SlotPos(Loc l)
-        {
-            if (l.bench) return new Vector2(-4.55f + 1.3f * l.idx, Db.BenchY);
-            return new Vector2(Db.GridX[l.idx % 3], Db.GridY[l.idx / 3]);
-        }
-
-        /// How many of hero h at tier t exist (field + bench).
-        public int Count(int deckIdx, int tier)
-        {
-            int n = 0;
-            foreach (var p in AllPieces()) if (p.deckIdx == deckIdx && p.tier == tier) n++;
-            return n;
-        }
-
-        /// Partner for a 2:1 merge: same hero, same tier; field first, then bench left to right.
-        public HeroPiece MergePartner(HeroPiece p)
-        {
-            if (p == null || p.tier >= Db.MaxTier) return null;
-            foreach (var o in field) if (o != null && o != p && o.deckIdx == p.deckIdx && o.tier == p.tier) return o;
-            foreach (var o in bench) if (o != null && o != p && o.deckIdx == p.deckIdx && o.tier == p.tier) return o;
-            return null;
-        }
-
-        /// Merge b into a (a keeps living, one tier higher). Returns the location of the result.
-        public Loc Merge(HeroPiece a, HeroPiece b)
-        {
-            Loc la = Find(a), lb = Find(b);
-            Loc res;
-            if (!la.bench) res = la;                 // tapped hero is on the field
-            else if (!lb.bench) res = lb;            // partner is on the field
-            else res = la.idx < lb.idx ? la : lb;    // both on the bench: first free slot from the left
-            Set(la, null); Set(lb, null);
-            if (la.bench && lb.bench)
-                for (int i = 0; i < bench.Length; i++) if (bench[i] == null) { res = new Loc(true, i); break; }
-            a.tier++;
-            a.bonusAtk = Mathf.Max(a.bonusAtk, b.bonusAtk); a.bonusMove = Mathf.Max(a.bonusMove, b.bonusMove);
-            Set(res, a);
-            totalMerges++;
-            return res;
-        }
-
-        public void Swap(Loc a, Loc b)
-        {
-            var pa = Get(a); var pb = Get(b);
-            Set(a, pb); Set(b, pa);
-        }
-
-        /// The last hero on the field cannot be sold while the bench is empty.
-        public bool CanSell(HeroPiece p)
-        {
-            var l = Find(p);
-            if (!l.Valid) return false;
-            if (!l.bench && FieldCount <= 1 && BenchCount == 0) return false;
+            spinsThisWave++; totalSpins++;
+            if (x2Armed) gold -= X2Cost;
+            if (freeSpins > 0) { freeSpins--; return false; }
+            if (LastHope) return false;
+            gold -= PaidSpinCost; paidSpinsThisWave++; spinDiscount = 0;
             return true;
         }
 
-        public int Sell(HeroPiece p)
+        /// Called when a wave's Ready phase begins: income, fresh spin price, nudges. Unused free spins are gone.
+        public void BeginWave()
         {
-            var l = Find(p);
-            Set(l, null);
-            int g = Db.SellPrice(p.tier);
-            gems += g;
-            return g;
+            if (spinsThisWave > 0) blankWaves = hitsThisWave > 0 ? 0 : blankWaves + 1;
+            lastIncome = Db.WaveGoldBase + (wave > 1 ? Db.WaveGoldWin + speedBonus + keepBonus : 0);
+            gold += lastIncome;
+            speedBonus = keepBonus = 0;
+            paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
+            freeSpins = 0; spinDiscount = 0;
+            nudgeCharges = Db.NudgePerWave + (Has("slot_rebound_axis") ? 1 : 0);
+            crestRefunds = 0;
+            bannedHero = -1;
+            rescuedThisWave = false; x2Armed = false; batteryPending = false; lampUsed = false; fangReady = false;
+            cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
-        /// Hero Placement (Slot Machine Logic, section 6).
-        public PlaceResult PlaceNew(int deckIdx)
+        /// A won battle: speed and survival bonuses for the next wave, Essence, the Chalice pays out.
+        /// Returns the Essence gained.
+        public int WinBattle(float battleTime, int alive, int total)
         {
-            var piece = new HeroPiece { deckIdx = deckIdx, tier = 1 };
-            // 1. field: preferred row by role, then any free slot front -> back, left -> right
-            if (FieldCount < Db.FieldSlots)
+            speedBonus = Mathf.RoundToInt(Db.WaveGoldSpeedMax * Mathf.Clamp01((Db.SpeedBonusZeroTime - battleTime) / (Db.SpeedBonusZeroTime - Db.SpeedBonusFullTime)));
+            keepBonus = total > 0 ? Mathf.RoundToInt(Db.WaveGoldKeepMax * alive / (float)total) : 0;
+            gold += chalice; chalice = 0;
+            int e = Db.EssencePerWave + Db.EssenceMilestone(wave);
+            essence += e;
+            wavesCleared = wave;
+            return e;
+        }
+
+        /// A Nudge was used. Golden Crest gives the charge back when it made a line, Spare Battery after the next spin when it did not.
+        public void NudgeDone(bool madeLine)
+        {
+            nudgesUsed++;
+            if (madeLine)
             {
-                int row = deck[deckIdx].role == Role.Tanker ? 0 : deck[deckIdx].role == Role.Attacker ? 1 : 2;
-                int[] colOrder = { 1, 0, 2 };
-                foreach (int c in colOrder)
-                {
-                    int i = row * 3 + c;
-                    if (field[i] == null) { field[i] = piece; return new PlaceResult { kind = PlaceKind.Field, loc = new Loc(false, i), piece = piece }; }
-                }
-                for (int i = 0; i < field.Length; i++)
-                    if (field[i] == null) { field[i] = piece; return new PlaceResult { kind = PlaceKind.Field, loc = new Loc(false, i), piece = piece }; }
+                hitsThisWave++;
+                if (Has("slot_golden_crest") && crestRefunds < Db.GoldenCrestRefunds) { crestRefunds++; nudgeCharges++; }
             }
-            // 2. bench, first free slot from the left, no auto merge
-            for (int i = 0; i < bench.Length; i++)
-                if (bench[i] == null) { bench[i] = piece; return new PlaceResult { kind = PlaceKind.Bench, loc = new Loc(true, i), piece = piece }; }
-            // 3. everything full: auto merge with the same hero + tier
-            HeroPiece partner = null;
-            foreach (var o in field) if (o != null && o.deckIdx == deckIdx && o.tier == 1) { partner = o; break; }
-            if (partner == null) foreach (var o in bench) if (o != null && o.deckIdx == deckIdx && o.tier == 1) { partner = o; break; }
-            if (partner != null)
-            {
-                partner.tier++; totalMerges++;
-                return new PlaceResult { kind = PlaceKind.AutoMerge, loc = Find(partner), piece = partner };
-            }
-            // 4. converted to gems
-            int g = Db.SellPrice(1);
-            gems += g;
-            return new PlaceResult { kind = PlaceKind.Sold, loc = Loc.None, piece = null, gems = g };
+            else if (Has("slot_spare_battery")) batteryPending = true;
         }
 
-        /// Raise a random piece below maxTier by n tiers (Field Promotion / Royal Decree).
-        public HeroPiece PromoteRandom(int tiers, int belowTier)
+        // ---------------- field ----------------
+        public static Vector2 ClampToZone(Vector2 p) =>
+            new Vector2(Mathf.Clamp(p.x, Db.ZoneXMin, Db.ZoneXMax), Mathf.Clamp(p.y, Db.ZoneYMin, Db.ZoneYMax));
+
+        float Clearance(Vector2 p, HeroPiece ignore = null)
         {
-            var pool = new List<HeroPiece>();
-            foreach (var p in AllPieces()) if (p.tier < belowTier) pool.Add(p);
-            if (pool.Count == 0) return null;
-            var pick = pool[Rand(pool.Count)];
-            pick.tier = Mathf.Min(Db.MaxTier, pick.tier + tiers);
-            return pick;
+            float d = 99f;
+            foreach (var o in units) if (o != ignore) d = Mathf.Min(d, Vector2.Distance(o.pos, p));
+            return d;
         }
 
-        // ---------------- roguelike cards ----------------
-        /// Roll the 3 cards offered after a cleared wave.
-        public List<CardDef> RollCards(bool afterElite)
+        /// Where a new hero lands: the row of its role (Tanker front, Attacker middle, Support back), in the first free
+        /// spot from the centre outwards; when that row is crowded, the most open spot of the zone.
+        public Vector2 AutoPos(int deckIdx)
         {
-            Rarity r;
-            float x = Rand();
-            bool tutorialCamp = camp.index <= 2;   // camps 1-2: Rare and Epic only
-            if (!tutorialCamp && (legendaryMiss >= Db.LegendaryPity || x < Db.LegendaryRate)) r = Rarity.Legendary;
-            else if (x < Db.LegendaryRate + Db.EpicRate) r = Rarity.Epic;
-            else r = Rarity.Rare;
-            if (Rand() < Db.RarityUpRate && r != Rarity.Legendary) r = r + 1;
-            if (afterElite && r == Rarity.Rare) r = Rarity.Epic;
-            if (tutorialCamp && r == Rarity.Legendary) r = Rarity.Epic;
-            if (r == Rarity.Legendary) legendaryMiss = 0; else legendaryMiss++;
-            return PickCards(r);
+            var role = deck[deckIdx].role;
+            int row = role == Role.Tanker ? 0 : role == Role.Attacker ? 1 : 2;
+            float[] xs = { 0f, -1.9f, 1.9f, -3.8f, 3.8f };
+            int[] rows = { row, (row + 1) % 3, (row + 2) % 3 };
+            Vector2 best = new Vector2(0, Db.RowY[row]); float bd = -1f;
+            foreach (int r in rows)
+                foreach (float x in xs)
+                {
+                    var p = new Vector2(x, Db.RowY[r]);
+                    float d = Clearance(p);
+                    if (d >= Db.UnitSpacing) return p;
+                    if (d > bd) { bd = d; best = p; }
+                }
+            return best;
         }
 
-        public List<CardDef> PickCards(Rarity r)
+        /// Summon a hero. It always arrives, even above the limit (the slot machine then stays closed).
+        public HeroPiece PlaceNew(int deckIdx, int tier = 1)
         {
-            var res = new List<CardDef>();
-            for (int rr = (int)r; rr >= 0 && res.Count < 3; rr--)
-            {
-                var pool = new List<CardDef>();
-                foreach (var c in Db.Cards)
-                {
-                    if ((int)c.rarity != rr || !c.isDefault || res.Contains(c)) continue;
-                    if (CardCount(c.id) >= c.maxPick) continue;
-                    if (!CardOpen(c)) continue;
-                    pool.Add(c);
-                }
-                while (pool.Count > 0 && res.Count < 3)
-                {
-                    int i = Rand(pool.Count);
-                    res.Add(pool[i]); pool.RemoveAt(i);
-                }
-            }
+            var piece = new HeroPiece { deckIdx = deckIdx, tier = Mathf.Clamp(tier, 1, Db.MaxTier) };
+            piece.pos = AutoPos(deckIdx);
+            units.Add(piece);
+            return piece;
+        }
+
+        /// Summon the heroes of the paid lines. Returns the new pieces.
+        public List<HeroPiece> PlaceHits(List<LineHit> hits)
+        {
+            var res = new List<HeroPiece>();
+            foreach (var h in hits) for (int k = 0; k < h.count; k++) res.Add(PlaceNew(h.hero, h.tier));
             return res;
         }
 
-        bool CardOpen(CardDef c)
+        public int Count(int deckIdx, int tier)
         {
-            switch (c.id)
-            {
-                case "rlt_field_promotion": foreach (var p in AllPieces()) if (p.tier < Db.MaxTier) return true; return false;
-                case "rlt_royal_decree": foreach (var p in AllPieces()) if (p.tier < 6) return true; return false;
-                case "rlt_shard_crimson": case "rlt_shard_azure": case "rlt_shard_verdant": case "rlt_shard_violet": return !Has("rlt_four_shard_crown");
-                default: return true;
-            }
+            int n = 0;
+            foreach (var p in units) if (p.deckIdx == deckIdx && p.tier == tier) n++;
+            return n;
         }
 
-        /// Add a card and apply its immediate effect. Returns the promoted piece (for VFX) if any.
-        public HeroPiece TakeCard(CardDef def)
+        public bool CanMerge(HeroPiece a, HeroPiece b) =>
+            a != null && b != null && a != b && a.deckIdx == b.deckIdx && a.tier == b.tier && a.tier < Db.MaxTier;
+
+        /// A hero this one can merge with (same hero, same tier), nearest first.
+        public HeroPiece MergePartner(HeroPiece p)
         {
-            HeroPiece promoted = null;
-            switch (def.id)
+            HeroPiece best = null; float bd = float.MaxValue;
+            foreach (var o in units)
             {
-                case "rlt_field_promotion": promoted = PromoteRandom(1, Db.MaxTier); break;
-                case "rlt_royal_decree": promoted = PromoteRandom(2, 6); break;
-                case "rlt_loaded_dice": slot.forceHits += 2; break;
+                if (!CanMerge(p, o)) continue;
+                float d = (o.pos - p.pos).sqrMagnitude;
+                if (d < bd) { bd = d; best = o; }
             }
+            return best;
+        }
+
+        /// Merge the dragged hero into the target: the target stays where it stands, one tier higher.
+        public void Merge(HeroPiece dragged, HeroPiece target)
+        {
+            units.Remove(dragged);
+            target.tier++;
+            totalMerges++;
+        }
+
+        /// The last hero cannot be sold.
+        public bool CanSell(HeroPiece p) => units.Contains(p) && units.Count > 1;
+
+        public int Sell(HeroPiece p)
+        {
+            units.Remove(p);
+            int g = Db.SellPrice(p.tier);
+            gold += g;
+            return g;
+        }
+
+        // ---------------- roguelike cards ----------------
+        /// Roll the 3 cards offered after a cleared wave. Each card rolls its own rarity.
+        public List<CardDef> RollCards(bool afterElite)
+        {
+            var res = new List<CardDef>();
+            bool noLegend = camp.index <= 2;   // camps 1-2: no Legendary yet
+            bool legend = false;
+            for (int i = 0; i < 3; i++)
+            {
+                float x = Rand(); int r = 0;
+                for (; r < 3; r++) { x -= Db.RarityRate[r]; if (x < 0) break; }
+                if (i == 0 && legendaryMiss >= Db.LegendaryPity) r = (int)Rarity.Legendary;
+                if (afterElite && r == 0) r = 1;
+                if (noLegend && r == (int)Rarity.Legendary) r = (int)Rarity.Rare;
+                var c = PickCard((Rarity)r, res);
+                if (c == null) continue;
+                if (c.rarity == Rarity.Legendary) legend = true;
+                res.Add(c);
+            }
+            if (legend) legendaryMiss = 0; else legendaryMiss++;
+            return res;
+        }
+
+        /// A card of this rarity that is still open; the nearest rarity when its pool is empty.
+        CardDef PickCard(Rarity r, List<CardDef> taken)
+        {
+            int[] order = { 0, -1, 1, -2, 2, -3, 3 };
+            foreach (int o in order)
+            {
+                int rr = (int)r + o;
+                if (rr < 0 || rr > (int)Rarity.Legendary) continue;
+                if (rr == (int)Rarity.Legendary && camp.index <= 2) continue;
+                var pool = new List<CardDef>();
+                foreach (var c in Db.Cards)
+                    if ((int)c.rarity == rr && !taken.Contains(c) && !Has(c.id)) pool.Add(c);
+                if (pool.Count > 0) return pool[Rand(pool.Count)];
+            }
+            return null;
+        }
+
+        public bool CanReroll => essence >= Db.RerollCost;
+        public List<CardDef> Reroll(bool afterElite)
+        {
+            essence -= Db.RerollCost;
+            return RollCards(afterElite);
+        }
+
+        public void TakeCard(CardDef def)
+        {
             cards.Add(new CardInst { def = def });
-            if (Has("rlt_shard_crimson") && Has("rlt_shard_azure") && Has("rlt_shard_verdant") && Has("rlt_shard_violet"))
-            {
-                cards.RemoveAll(c => c.def.id.StartsWith("rlt_shard_"));
-                cards.Add(new CardInst { def = Db.Card("rlt_four_shard_crown") });
-            }
-            return promoted;
-        }
-
-        /// End-of-wave card counters (Whetstone, Ration Pack, Drill Manual, Laurel Wreath).
-        public void OnWaveCleared()
-        {
-            foreach (var c in cards)
-                if (c.def.id == "rlt_whetstone" || c.def.id == "rlt_ration_pack" || c.def.id == "rlt_drill_manual" || c.def.id == "rlt_laurel_wreath") c.counter++;
         }
     }
 }

@@ -3,16 +3,35 @@ using UnityEngine;
 
 namespace SB
 {
-    public struct LineHit { public int line; public int hero; }
+    /// One paid line: the hero it summons, at which tier and how many of it (cards add copies).
+    public struct LineHit { public int line; public int hero; public int tier; public int count; }
 
-    public enum SlotForce { None, Hit, NudgeBoard, HoldBoard, Miss }
+    public enum SlotForce { None, Hit, NudgeBoard, Miss }
 
-    /// Slot machine rules from the GDD sheet "Slot Machine Logic": the outcome is decided first
-    /// (hit / near-miss / miss), then a 3x3 board is built to show exactly that outcome.
-    /// Cell index = row * 3 + reel.
+    public enum StepKind { Spin, Respin, Patch, Nudge, Cascade }
+
+    /// One thing that happened to the board during a spin: the spin itself, then whatever the cards did to it.
+    /// The UI plays the steps in order; the board and the hits of each step are a snapshot.
+    public class SlotStep
+    {
+        public StepKind kind;
+        public string card;                 // id of the card that caused it (null = the player)
+        public int[] board;
+        public bool[] changed;
+        public List<LineHit> hits;
+        public bool nudgeRow; public int nudgeIndex, nudgeDir;
+    }
+
+    /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
+    /// into a Joker with a small independent chance. 3 in a line (8 lines) summons the hero.
+    /// A missed spin can be rescued by the hidden pity rules, then by the player's cards.
+    /// The player's own tool is the Nudge: shift one row or column by one cell, the symbols wrap around.
+    /// A line pays once; it pays again only after one of its cells changed. Cell index = row * 3 + reel.
     public class SlotMachine
     {
         public const int Joker = 5;
+        public static bool IsHero(int s) => s >= 0 && s < 5;
+
         /// Payline order = payout order: Column 1-3, Row 1-3, Diagonals.
         public static readonly int[][] Lines =
         {
@@ -20,75 +39,65 @@ namespace SB
             new[] { 0, 1, 2 }, new[] { 3, 4, 5 }, new[] { 6, 7, 8 },
             new[] { 0, 4, 8 }, new[] { 2, 4, 6 },
         };
+        public const int Center = 4;
 
         public int[] board = new int[9];
-        public bool[] marked = new bool[9];
-        public int missStreak;
-        public int[] drought = new int[5];
-        public int spinsThisRun;
-        public int holdCol = -1;
-        public int forceHits;                  // Loaded Dice
-        public SlotForce forceNext = SlotForce.None;   // tutorial scripting
+        public bool[] marked = new bool[9];          // cells of lines already paid (drawn dimmed)
+        /// Every symbol set each line has paid with on this board: a line never pays twice with the same symbols.
+        readonly HashSet<int>[] paid = new HashSet<int>[8];
         public bool hasBoard;
-        readonly List<int> bag = new List<int>();     // remaining outcomes of the current spin bag
-        public int statHitSpins, statMaxMissStreak;   // dev stats (balance bot)
-        /// Set when the last spin produced a Nudge Board: the nudge that completes the line.
+        public int missStreak;                       // paid spins missed in a row (carries across waves)
+        public int spinsThisRun, hitsThisRun;
+        public bool golden;                          // the spin on screen is a golden one (Golden Lever)
+        public SlotForce forceNext = SlotForce.None; // tutorial scripting
+        // dev stats (balance bot): spins that hit on their own, by pity, by a card
+        public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
+        /// A nudge that would make a new line on the current board (UI hint).
         public bool hintValid, hintIsRow; public int hintIndex, hintDir;
 
         readonly RunState run;
         System.Random Rng => run.rng;
+        bool x2;                                     // the spin being resolved was doubled (X2)
 
         public SlotMachine(RunState run)
         {
             this.run = run;
             for (int i = 0; i < 9; i++) board[i] = i % 5;
+            for (int l = 0; l < 8; l++) paid[l] = new HashSet<int>();
         }
 
-        // ------------------------------------------------------------------ weights
-        int Chain(int[,] counts, int h)
+        // ------------------------------------------------------------------ rolling
+        public float JokerChance => Db.JokerChance + (run.Has("slot_joker_seed") ? 0.015f : 0f) + (run.Has("slot_wildcard") ? 0.02f : 0f);
+
+        /// Chance of each hero on a non-Joker cell: equal shares, a banned hero gets none (the others share its part),
+        /// Old Crown gives its hero 5 percentage points taken evenly from the others.
+        public float[] HeroChances()
         {
-            int chain = 0;
-            for (int t = 1; t < Db.MaxTier; t++) { if (counts[h, t] % 2 == 1) chain++; else break; }
-            return chain;
+            var w = new float[5]; int n = 0;
+            for (int h = 0; h < 5; h++) if (h != run.bannedHero) n++;
+            for (int h = 0; h < 5; h++) w[h] = h == run.bannedHero ? 0f : 1f / n;
+            int f = run.favoredHero;
+            if (f >= 0 && f != run.bannedHero && n > 1 && run.Has("slot_old_crown"))
+                for (int h = 0; h < 5; h++) if (w[h] > 0) w[h] += h == f ? 0.05f : -0.05f / (n - 1);
+            return w;
         }
 
-        int[,] CountTable()
+        int RollHero(float[] w)
         {
-            var c = new int[5, Db.MaxTier + 2];
-            foreach (var p in run.AllPieces()) c[p.deckIdx, p.tier]++;
-            return c;
+            float r = (float)Rng.NextDouble();
+            for (int h = 0; h < 5; h++) { r -= w[h]; if (r < 0 && w[h] > 0) return h; }
+            for (int h = 4; h >= 0; h--) if (w[h] > 0) return h;
+            return 0;
         }
 
-        static void AddCopy(int[,] counts, int h)
-        {
-            for (int t = 1; t <= Db.MaxTier; t++)
-            {
-                if (t < Db.MaxTier && counts[h, t] % 2 == 1) { counts[h, t]--; continue; }
-                counts[h, t]++; break;
-            }
-        }
+        int RollSymbol(float[] w) => Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
 
-        float Weight(int[,] counts, int h)
+        int[] RollBoard()
         {
-            float pair = Mathf.Min(Db.PairBonusMax, 1f + Db.PairBonusStep * Chain(counts, h));
-            int d = drought[h];
-            float dr = d < Db.DroughtStart ? 1f : Mathf.Min(Db.DroughtMax, 1f + Db.DroughtStep * (d - Db.DroughtStart + 1));
-            return Db.HeroSymbolWeight * pair * dr;
-        }
-
-        int PickHero(int[,] counts, bool allowForce)
-        {
-            if (allowForce)
-            {
-                int best = -1, bd = Db.DroughtForce - 1;
-                for (int h = 0; h < 5; h++) if (drought[h] > bd) { bd = drought[h]; best = h; }
-                if (best >= 0) return best;
-            }
-            float total = 0; var w = new float[5];
-            for (int h = 0; h < 5; h++) { w[h] = Weight(counts, h); total += w[h]; }
-            float r = (float)Rng.NextDouble() * total;
-            for (int h = 0; h < 5; h++) { r -= w[h]; if (r <= 0) return h; }
-            return 4;
+            var w = HeroChances();
+            var b = new int[9];
+            for (int i = 0; i < 9; i++) b[i] = RollSymbol(w);
+            return b;
         }
 
         // ------------------------------------------------------------------ evaluation
@@ -106,8 +115,14 @@ namespace SB
             return hero == -1 ? Joker : hero;
         }
 
-        static bool AnyLine(int[] b) { for (int l = 0; l < 8; l++) if (LineHero(b, l) >= 0) return true; return false; }
-        static int CountLines(int[] b) { int n = 0; for (int l = 0; l < 8; l++) if (LineHero(b, l) >= 0) n++; return n; }
+        static int Sig(int[] b, int line) { var L = Lines[line]; return (b[L[0]] * 7 + b[L[1]]) * 7 + b[L[2]]; }
+
+        public static bool AnyLine(int[] b) { for (int l = 0; l < 8; l++) if (LineHero(b, l) >= 0) return true; return false; }
+
+        /// A line on b that pays: it is a line and it was not paid with these exact symbols already.
+        bool Pays(int[] b, int l) => LineHero(b, l) >= 0 && !paid[l].Contains(Sig(b, l));
+
+        int NewLines(int[] b) { int n = 0; for (int l = 0; l < 8; l++) if (Pays(b, l)) n++; return n; }
 
         static bool WouldLine(int[] b, int cell, int sym)
         {
@@ -122,261 +137,340 @@ namespace SB
             return any;
         }
 
-        /// Pay every line that has at least one unmarked symbol; marks them. Updates pity counters.
+        void RefreshMarks()
+        {
+            for (int i = 0; i < 9; i++) marked[i] = false;
+            for (int l = 0; l < 8; l++)
+                if (LineHero(board, l) >= 0 && paid[l].Contains(Sig(board, l))) foreach (int c in Lines[l]) marked[c] = true;
+        }
+
+        /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero
+        /// as the previous hit), Resonant Anvil (4+ cells of that hero), Four-Leaf Clover (line through the clover),
+        /// X2 (everything doubled). A golden spin summons one tier higher.
         List<LineHit> Collect()
         {
             var hits = new List<LineHit>();
-            var counts = CountTable();
-            var newly = new bool[9];
             for (int l = 0; l < 8; l++)
             {
+                if (!Pays(board, l)) continue;
                 int hero = LineHero(board, l);
-                if (hero < 0) continue;
                 var L = Lines[l];
-                if (marked[L[0]] && marked[L[1]] && marked[L[2]]) continue;
-                if (hero == Joker) hero = PickHero(counts, false);
-                AddCopy(counts, hero);
-                hits.Add(new LineHit { line = l, hero = hero });
-                newly[L[0]] = newly[L[1]] = newly[L[2]] = true;
+                bool joker = board[L[0]] == Joker || board[L[1]] == Joker || board[L[2]] == Joker;
+                if (hero == Joker) hero = RollHero(HeroChances());
+                int count = 1;
+                if (joker && run.Has("slot_wildcard")) count++;
+                if (hero == run.lastHitHero && run.Has("slot_echo_lantern")) count++;
+                if (run.Has("slot_resonant_anvil"))
+                {
+                    int n = 0;
+                    foreach (int s in board) if (s == hero) n++;
+                    if (n >= 4) count++;
+                }
+                if (run.cloverCell >= 0 && (L[0] == run.cloverCell || L[1] == run.cloverCell || L[2] == run.cloverCell)) count += 2;
+                if (x2) count *= 2;
+                run.lastHitHero = hero;
+                hits.Add(new LineHit { line = l, hero = hero, tier = golden ? 2 : 1, count = count });
+                paid[l].Add(Sig(board, l));
             }
-            for (int i = 0; i < 9; i++) if (newly[i]) marked[i] = true;
-            if (hits.Count > 0)
-            {
-                missStreak = 0;
-                var came = new bool[5];
-                foreach (var h in hits) came[h.hero] = true;
-                for (int h = 0; h < 5; h++) drought[h] = came[h] ? 0 : drought[h] + 1;
-            }
+            RefreshMarks();
             return hits;
         }
 
-        // ------------------------------------------------------------------ spin
-        public bool CanHold(int col)
-        {
-            if (run.holdsUsed >= Db.HoldPerWave || !hasBoard) return false;
-            return LineHero(board, col) < 0;   // a column that already forms a vertical line cannot be held
-        }
+        SlotStep Snap(StepKind kind, string card, bool[] changed, List<LineHit> hits) =>
+            new SlotStep { kind = kind, card = card, board = (int[])board.Clone(), changed = changed, hits = hits };
 
-        /// Spin: decides the outcome, builds the board and returns the paid lines (empty = miss).
-        public List<LineHit> Spin()
+        static bool[] All(bool v) { var a = new bool[9]; for (int i = 0; i < 9; i++) a[i] = v; return a; }
+
+        /// After every change: is there one nudge that makes a new line?
+        void FindHint()
         {
-            spinsThisRun++;
             hintValid = false;
-            bool hit; int lineCount = 1;
-            SlotForce force = forceNext; forceNext = SlotForce.None;
-            if (force == SlotForce.Hit) hit = true;
-            else if (force == SlotForce.NudgeBoard || force == SlotForce.HoldBoard || force == SlotForce.Miss) hit = false;
-            else if (spinsThisRun == 1) { hit = true; lineCount = 2; }      // first spin of the run: at least 2 heroes
-            else if (spinsThisRun == 2) hit = true;                           // onboarding: 2 first spins always hit
-            else if (forceHits > 0) { hit = true; forceHits--; }
-            else
-            {
-                int o = DrawOutcome();
-                hit = o > 0;
-                if (o >= 2) lineCount = Rng.NextDouble() < Db.TripleLineRate ? 3 : 2;
-                else if (o == -1) force = SlotForce.NudgeBoard;
-                else if (o == -2) force = SlotForce.HoldBoard;
-                else if (o == -3) force = SlotForce.Miss;
-            }
-
-            int hold = holdCol;
-            int[] result = null;
-            for (int attempt = 0; attempt < 80 && result == null; attempt++)
-            {
-                var b = new int[9];
-                for (int i = 0; i < 9; i++) b[i] = -1;
-                if (hold >= 0) for (int r = 0; r < 3; r++) b[r * 3 + hold] = board[r * 3 + hold];
-                if (hit)
-                {
-                    int want = Mathf.Max(1, lineCount - attempt / 20);
-                    int built = BuildHit(b, want, hold, force == SlotForce.Hit);
-                    if (built == 0) continue;
-                    Fill(b);
-                    int got = CountLines(b);
-                    bool firstSpin = spinsThisRun == 1 && attempt < 60;
-                    if (got == built && (!firstSpin || got >= 2)) result = b;
-                    else if (attempt >= 60 && got >= 1) result = b;
-                }
-                else
-                {
-                    if (!BuildMiss(b, hold, force, attempt)) continue;
-                    Fill(b);
-                    if (!AnyLine(b)) result = b;
-                }
-            }
-            if (result == null) result = Fallback(hit, hold);
-
-            board = result;
-            for (int i = 0; i < 9; i++) marked[i] = false;
-            hasBoard = true;
-            if (hold >= 0) { run.holdsUsed++; holdCol = -1; }
-            if (run.freeSpins > 0) run.freeSpins--; else run.gems -= Db.SpinCost;
-            run.totalSpins++;
-            var hits = Collect();
-            if (hits.Count == 0) { missStreak++; if (missStreak > statMaxMissStreak) statMaxMissStreak = missStreak; }
-            else statHitSpins++;
-            return hits;
-        }
-
-        /// Next outcome from the shuffled bag; refills when empty. Pity: after PityMissCount misses
-        /// a hit is pulled forward from the bag (or granted if the bag has none left).
-        int DrawOutcome()
-        {
-            if (bag.Count == 0)
-            {
-                bag.AddRange(Db.SpinBag);
-                for (int i = bag.Count - 1; i > 0; i--) { int j = Rng.Next(i + 1); int t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
-            }
-            int k = 0;
-            if (missStreak >= Db.PityMissCount && bag[0] <= 0)
-            {
-                k = bag.FindIndex(o => o > 0);
-                if (k < 0) return 1;
-            }
-            int r = bag[k]; bag.RemoveAt(k);
-            return r;
-        }
-
-        int BuildHit(int[] b, int lineCount, int hold, bool forceThroughHold)
-        {
-            var counts = CountTable();
-            var chosen = new List<int>();
-            var heroOf = new Dictionary<int, int>();
-            int firstHero = -1;
-            for (int n = 0; n < lineCount; n++)
-            {
-                // candidate lines not chosen yet; with a held column prefer lines through it
-                var cand = new List<int>();
-                for (int l = 0; l < 8; l++) if (!chosen.Contains(l)) cand.Add(l);
-                if (hold >= 0) cand.Remove(hold);
-                if (hold >= 0 && n == 0 && (forceThroughHold || Rng.NextDouble() < 0.7))
-                    cand.RemoveAll(l => l < 3);   // rows + diagonals only: they all cross the held column
-                if (cand.Count == 0) break;
-                int line = cand[Rng.Next(cand.Count)];
-                var L = Lines[line];
-                // hero forced by cells already placed (shared cells / held column)
-                int forced = -1; bool conflict = false;
-                foreach (int c in L)
-                {
-                    int s = b[c];
-                    if (s < 0 || s == Joker) continue;
-                    if (forced == -1) forced = s; else if (forced != s) conflict = true;
-                }
-                if (conflict) { if (n == 0) return 0; continue; }
-                int hero;
-                if (forced >= 0) hero = forced;
-                else if (n == 0) hero = PickHero(counts, true);
-                else hero = Rng.NextDouble() < Db.LineSameHeroRate ? firstHero : PickHero(counts, false);
-                if (n == 0) firstHero = hero;
-                foreach (int c in L) if (b[c] < 0) b[c] = hero;
-                AddCopy(counts, hero);
-                chosen.Add(line); heroOf[line] = hero;
-            }
-            return chosen.Count;
-        }
-
-        bool BuildMiss(int[] b, int hold, SlotForce force, int attempt)
-        {
-            int kind = 2;   // 0 nudge board, 1 hold board, 2 plain
-            if (force == SlotForce.NudgeBoard) kind = 0;
-            else if (force == SlotForce.HoldBoard) kind = 1;
-            else if (force == SlotForce.Miss) kind = 2;
-            if (hold >= 0 && attempt > 30) kind = 2;      // cannot arrange around the held column -> plain miss
-            if (kind == 2) return true;
-            var counts = CountTable();
-            int hero = PickHero(counts, false);
-            if (kind == 0)
-            {
-                int line = Rng.Next(8);
-                var L = Lines[line];
-                int m = L[Rng.Next(3)];
-                int mr = m / 3, mc = m % 3;
-                // where the third symbol waits: one nudge away from the missing cell
-                bool viaColumn = line >= 3 && line <= 5 ? true : line < 3 ? false : Rng.Next(2) == 0;
-                int dir = Rng.Next(2) == 0 ? 1 : -1;
-                int src = viaColumn ? ((mr - dir + 3) % 3) * 3 + mc : mr * 3 + (mc - dir + 3) % 3;
-                foreach (int c in L)
-                {
-                    if (c == m) continue;
-                    if (b[c] >= 0 && b[c] != hero) return false;
-                    b[c] = hero;
-                }
-                if (b[src] >= 0 && b[src] != hero) return false;
-                if (b[m] == hero || b[m] == Joker) return false;
-                b[src] = hero;
-                hintValid = true; hintIsRow = !viaColumn; hintIndex = viaColumn ? mc : mr; hintDir = dir;
-                return true;
-            }
-            else
-            {
-                int[] opts = { 3, 4, 5, 6, 7 };       // rows and diagonals
-                var L = Lines[opts[Rng.Next(opts.Length)]];
-                int skip = Rng.Next(3);
-                for (int i = 0; i < 3; i++)
-                {
-                    if (i == skip) continue;
-                    if (b[L[i]] >= 0 && b[L[i]] != hero) return false;
-                    b[L[i]] = hero;
-                }
-                if (b[L[skip]] == hero || b[L[skip]] == Joker) return false;
-                return true;
-            }
-        }
-
-        /// Fill empty cells one by one with heroes that do not complete a line, then roll Jokers.
-        void Fill(int[] b)
-        {
-            var filled = new List<int>();
-            var cand = new List<int>();
-            for (int i = 0; i < 9; i++)
-            {
-                if (b[i] >= 0) continue;
-                cand.Clear();
-                for (int h = 0; h < 5; h++) if (!WouldLine(b, i, h)) cand.Add(h);
-                b[i] = cand.Count > 0 ? cand[Rng.Next(cand.Count)] : Rng.Next(5);
-                filled.Add(i);
-            }
-            float pJoker = Db.JokerWeight / (Db.HeroSymbolWeight * 5 + Db.JokerWeight);
-            foreach (int i in filled)
-                if (Rng.NextDouble() < pJoker && !WouldLine(b, i, Joker)) b[i] = Joker;
-        }
-
-        int[] Fallback(bool hit, int hold)
-        {
+            if (!hasBoard) return;
             var b = new int[9];
-            for (int tries = 0; tries < 500; tries++)
-            {
-                for (int i = 0; i < 9; i++) b[i] = (hold >= 0 && i % 3 == hold) ? board[i] : Rng.Next(5);
-                if (hit)
-                {
-                    int row = Rng.Next(3);
-                    int hero = hold >= 0 && board[row * 3 + hold] != Joker ? board[row * 3 + hold] : Rng.Next(5);
-                    for (int c = 0; c < 3; c++) if (c != hold) b[row * 3 + c] = hero;
-                    if (AnyLine(b)) return b;
-                }
-                else if (!AnyLine(b)) return b;
-            }
-            return b;
+            for (int isRow = 0; isRow < 2; isRow++)
+                for (int idx = 0; idx < 3; idx++)
+                    for (int dir = -1; dir <= 1; dir += 2)
+                    {
+                        ShiftInto(b, isRow == 1, idx, dir);
+                        if (NewLines(b) > 0) { hintValid = true; hintIsRow = isRow == 1; hintIndex = idx; hintDir = dir; return; }
+                    }
         }
 
-        // ------------------------------------------------------------------ nudge
-        /// Shift a row (dir +1 = right) or a column (dir +1 = down) by one cell, symbols wrap around.
-        /// Returns the newly paid lines. The caller pays the gem cost first.
-        public List<LineHit> Nudge(bool isRow, int index, int dir)
+        void ShiftInto(int[] nb, bool isRow, int index, int dir)
         {
-            var nb = new int[9]; var nm = new bool[9];
-            for (int i = 0; i < 9; i++) { nb[i] = board[i]; nm[i] = marked[i]; }
+            for (int i = 0; i < 9; i++) nb[i] = board[i];
             for (int k = 0; k < 3; k++)
             {
                 int to = isRow ? index * 3 + k : k * 3 + index;
                 int fk = (k - dir + 3) % 3;
-                int from = isRow ? index * 3 + fk : fk * 3 + index;
-                nb[to] = board[from]; nm[to] = marked[from];
+                nb[to] = board[isRow ? index * 3 + fk : fk * 3 + index];
             }
-            board = nb; marked = nm;
-            hintValid = false;
-            run.nudgesUsed++;
-            return Collect();
+        }
+
+        // ------------------------------------------------------------------ pity
+        /// Chance that a missed spin is turned into a hit (final hit chance = p + (1 - p) r). The highest rule wins.
+        ///  - the first two spins of the run missed: the third one hits
+        ///  - wave 2 with at most 1 hero: the 3rd / 4th / 5th spin of the wave is rescued 25 / 60 / 100%
+        ///  - wave 3 with at most 2 heroes, once in the wave: the 4th / 5th / 6th spin 20 / 55 / 100%
+        ///  - from wave 4: the 4th .. 8th paid miss in a row (across waves) 15 / 30 / 50 / 75 / 100%
+        ///  - no hit yet this wave, from the 3rd paid spin: 70% in waves 2-5, 45% in wave 6, 20% in wave 7
+        ///  - from wave 4, after three blank waves in a row: the last spin the player can afford hits
+        float RescueChance(bool paidSpin, bool lastHope)
+        {
+            if (lastHope) return 1f;
+            float r = 0f;
+            int w = run.wave, n = run.spinsThisWave, pn = run.paidSpinsThisWave;
+            if (spinsThisRun == 3 && hitsThisRun == 0) r = 1f;
+            if (w == 2 && run.units.Count <= 1) r = Mathf.Max(r, n == 3 ? 0.25f : n == 4 ? 0.60f : n >= 5 ? 1f : 0f);
+            if (w == 3 && run.units.Count <= 2 && !run.rescuedThisWave) r = Mathf.Max(r, n == 4 ? 0.20f : n == 5 ? 0.55f : n >= 6 ? 1f : 0f);
+            if (!paidSpin) return r;
+            if (w >= 4)
+            {
+                int k = missStreak + 1;     // this would be the k-th paid miss in a row
+                r = Mathf.Max(r, k == 4 ? 0.15f : k == 5 ? 0.30f : k == 6 ? 0.50f : k == 7 ? 0.75f : k >= 8 ? 1f : 0f);
+                if (run.blankWaves >= 3 && run.freeSpins == 0 && run.gold < Db.SpinCostAt(pn)) r = 1f;
+            }
+            if (run.hitsThisWave == 0 && pn >= 3) r = Mathf.Max(r, w >= 2 && w <= 5 ? 0.70f : w == 6 ? 0.45f : w == 7 ? 0.20f : 0f);
+            return r;
+        }
+
+        /// Write one line of a hero onto b.
+        void BuildHit(int[] b)
+        {
+            int hero = RollHero(HeroChances());
+            foreach (int c in Lines[Rng.Next(8)]) b[c] = hero;
+        }
+
+        /// Tutorial board: two of a hero on a line, the third one nudge away.
+        bool BuildNudgeBoard(int[] b)
+        {
+            for (int i = 0; i < 9; i++) b[i] = -1;
+            int hero = RollHero(HeroChances());
+            int line = Rng.Next(8);
+            var L = Lines[line];
+            int m = L[Rng.Next(3)];
+            int mr = m / 3, mc = m % 3;
+            bool viaColumn = line >= 3 && line <= 5 ? true : line < 3 ? false : Rng.Next(2) == 0;
+            int dir = Rng.Next(2) == 0 ? 1 : -1;
+            int src = viaColumn ? ((mr - dir + 3) % 3) * 3 + mc : mr * 3 + (mc - dir + 3) % 3;
+            foreach (int c in L) if (c != m) b[c] = hero;
+            if (b[src] >= 0) return false;
+            b[src] = hero;
+            FillNoLine(b);
+            return !AnyLine(b);
+        }
+
+        void FillNoLine(int[] b)
+        {
+            var w = HeroChances();
+            for (int i = 0; i < 9; i++)
+            {
+                if (b[i] >= 0) continue;
+                int s = -1;
+                for (int t = 0; t < 12 && s < 0; t++) { int r = RollHero(w); if (!WouldLine(b, i, r)) s = r; }
+                if (s < 0) for (int h = 0; h < 5 && s < 0; h++) if (!WouldLine(b, i, h)) s = h;
+                b[i] = s < 0 ? i % 5 : s;
+            }
+        }
+
+        static bool HasJoker(int[] b) { foreach (int s in b) if (s == Joker) return true; return false; }
+
+        // ------------------------------------------------------------------ spin
+        /// Spin all reels. Returns what happened, step by step: the spin, then the cards that reacted to it.
+        public List<SlotStep> Spin()
+        {
+            var steps = new List<SlotStep>();
+            spinsThisRun++;
+            SlotForce force = forceNext; forceNext = SlotForce.None;
+            bool lastHope = run.LastHope;
+            x2 = run.x2Armed;
+            bool paidSpin = run.PaySpin();
+            run.x2Armed = false; run.fangReady = false;
+            int n = run.spinsThisWave;
+            golden = run.Has("slot_golden_lever") && spinsThisRun % 5 == 0;
+
+            var b = RollBoard();
+            if (!HasJoker(b) && ((n == 1 && run.Has("slot_black_note")) || (spinsThisRun % 6 == 0 && run.Has("slot_torn_note")))) b[Rng.Next(9)] = Joker;
+            bool natural = AnyLine(b), pity = false;
+            if (force == SlotForce.Hit) { if (!natural) BuildHit(b); }
+            else if (force == SlotForce.Miss) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
+            else if (force == SlotForce.NudgeBoard)
+            {
+                bool ok = false;
+                for (int attempt = 0; attempt < 60 && !ok; attempt++) ok = BuildNudgeBoard(b);
+                if (!ok) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
+            }
+            else if (!natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
+            {
+                BuildHit(b); pity = true;
+                run.rescuedThisWave = true;
+            }
+
+            board = b;
+            for (int l = 0; l < 8; l++) paid[l].Clear();
+            hasBoard = true;
+            bool firstHitOfWave = run.hitsThisWave == 0;
+            var hits = Collect();
+            steps.Add(Snap(StepKind.Spin, null, All(true), hits));
+            bool hit = hits.Count > 0, card = false;
+            if (!hit) { MissCards(steps, n); hit = card = steps[steps.Count - 1].hits.Count > 0; }
+            if (hit) HitCards(steps, firstHitOfWave);
+
+            // bookkeeping
+            if (hit)
+            {
+                statHitSpins++; hitsThisRun++; run.hitsThisWave++;
+                if (card) statCard++; else if (pity) statPity++; else statNatural++;
+                if (paidSpin) missStreak = 0;
+                if (run.Has("slot_chalice")) run.chalice = Mathf.Min(300, run.chalice + 100);
+                if (firstHitOfWave && run.Has("slot_gold_tooth")) run.freeSpins++;
+            }
+            else
+            {
+                if (paidSpin) { missStreak++; if (missStreak > statMaxMissStreak) statMaxMissStreak = missStreak; }
+                run.chalice = 0;
+                if (run.Has("slot_rewind_clock")) run.spinDiscount = 25;
+                if (run.Has("slot_echo_mirror"))
+                {
+                    var cnt = new int[6];
+                    foreach (int s in board) cnt[s]++;
+                    for (int h = 0; h < 5; h++) if (cnt[h] >= 4) { run.essence++; break; }
+                }
+                run.fangReady = run.Has("slot_crooked_fang");
+            }
+            if (run.batteryPending) { run.batteryPending = false; run.nudgeCharges++; }
+            x2 = false;
+            FindHint();
+            return steps;
+        }
+
+        /// Cards that react to a miss, in a fixed order; the first one that makes a line ends the chain.
+        void MissCards(List<SlotStep> steps, int n)
+        {
+            bool Done() => steps[steps.Count - 1].hits.Count > 0;
+            void Reroll(string card)
+            {
+                board = RollBoard();
+                for (int l = 0; l < 8; l++) paid[l].Clear();
+                steps.Add(Snap(StepKind.Respin, card, All(true), Collect()));
+            }
+            if (n == 1 && run.Has("slot_twisted_bell")) Reroll("slot_twisted_bell");
+            if (!Done() && n == 3 && run.Has("slot_greedy_tail"))
+                for (int k = 0; k < 2 && !Done(); k++) Reroll("slot_greedy_tail");
+            if (!Done() && n == 1 && run.Has("slot_twin_cherries"))
+            {
+                var ch = new bool[9];
+                for (int r = 0; r < 3; r++) { ch[r * 3 + 2] = board[r * 3 + 2] != board[r * 3]; board[r * 3 + 2] = board[r * 3]; }
+                steps.Add(Snap(StepKind.Patch, "slot_twin_cherries", ch, Collect()));
+            }
+            if (!Done() && run.Has("slot_copycap"))
+                for (int r = 0; r < 3; r++)
+                {
+                    int a = board[r * 3], c = board[r * 3 + 2];
+                    if (a != c && a != Joker && c != Joker) continue;
+                    var ch = new bool[9]; ch[r * 3 + 1] = true;
+                    board[r * 3 + 1] = a != Joker ? a : c;
+                    steps.Add(Snap(StepKind.Patch, "slot_copycap", ch, Collect()));
+                    break;
+                }
+            if (!Done() && run.Has("slot_magic_lamp") && !run.lampUsed)
+            {
+                FindHint();
+                if (hintValid)
+                {
+                    run.lampUsed = true;
+                    var st = Shift(hintIsRow, hintIndex, hintDir);
+                    st.card = "slot_magic_lamp";
+                    steps.Add(st);
+                }
+            }
+        }
+
+        /// Cards that react to a hit: Witch's Torch spins the other cells again, Double Ledger drops new symbols into the
+        /// paid cells.
+        void HitCards(List<SlotStep> steps, bool firstHitOfWave)
+        {
+            var w = HeroChances();
+            if (firstHitOfWave && run.Has("slot_witch_torch"))
+            {
+                var ch = new bool[9]; bool any = false;
+                for (int i = 0; i < 9; i++)
+                {
+                    if (marked[i] || board[i] == Joker) continue;
+                    board[i] = RollSymbol(w); ch[i] = true; any = true;
+                }
+                if (any) steps.Add(Snap(StepKind.Respin, "slot_witch_torch", ch, Collect()));
+            }
+            if (run.Has("slot_double_ledger"))
+            {
+                var ch = new bool[9];
+                var gone = (bool[])marked.Clone();
+                for (int c = 0; c < 3; c++)
+                {
+                    // the cells that stay fall to the bottom of their column, new symbols enter from the top
+                    var keep = new List<int>();
+                    for (int r = 2; r >= 0; r--) if (!gone[r * 3 + c]) keep.Add(board[r * 3 + c]);
+                    if (keep.Count == 3) continue;
+                    for (int r = 2, k = 0; r >= 0; r--, k++)
+                    {
+                        int cell = r * 3 + c;
+                        int s = k < keep.Count ? keep[k] : RollSymbol(w);
+                        if (k >= keep.Count || s != board[cell] || gone[cell]) ch[cell] = true;
+                        board[cell] = s;
+                    }
+                }
+                steps.Add(Snap(StepKind.Cascade, "slot_double_ledger", ch, Collect()));
+            }
+        }
+
+        // ------------------------------------------------------------------ nudge
+        SlotStep Shift(bool isRow, int index, int dir)
+        {
+            var nb = new int[9]; var ch = new bool[9];
+            ShiftInto(nb, isRow, index, dir);
+            for (int k = 0; k < 3; k++) ch[isRow ? index * 3 + k : k * 3 + index] = true;
+            board = nb;
+            var st = Snap(StepKind.Nudge, null, ch, Collect());
+            st.nudgeRow = isRow; st.nudgeIndex = index; st.nudgeDir = dir;
+            return st;
+        }
+
+        /// Shift a row (dir +1 = right) or a column (dir -1 = up, +1 = down) by one cell, the symbols wrap around.
+        /// The caller spends the nudge charge first.
+        public SlotStep Nudge(bool isRow, int index, int dir)
+        {
+            var st = Shift(isRow, index, dir);
+            run.fangReady = false;
+            run.NudgeDone(st.hits.Count > 0);
+            FindHint();
+            return st;
+        }
+
+        /// Crooked Fang: after a miss, swap one cell with the center.
+        public SlotStep Fang(int cell)
+        {
+            run.fangReady = false;
+            var ch = new bool[9]; ch[cell] = ch[Center] = true;
+            int t = board[cell]; board[cell] = board[Center]; board[Center] = t;
+            var st = Snap(StepKind.Patch, "slot_crooked_fang", ch, Collect());
+            if (st.hits.Count > 0) run.hitsThisWave++;
+            FindHint();
+            return st;
+        }
+
+        /// The cell whose swap with the center makes a line (Crooked Fang hint), -1 = none.
+        public int FangHint()
+        {
+            var b = (int[])board.Clone();
+            for (int c = 0; c < 9; c++)
+            {
+                if (c == Center) continue;
+                int t = b[c]; b[c] = b[Center]; b[Center] = t;
+                bool ok = NewLines(b) > 0;
+                b[Center] = b[c]; b[c] = t;
+                if (ok) return c;
+            }
+            return -1;
         }
 
         /// True if column 0 and 1 already show two matching symbols on a row/diagonal (used to delay the last reel).

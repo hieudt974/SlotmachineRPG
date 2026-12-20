@@ -7,7 +7,7 @@ namespace SB
     public enum Role { Tanker, Attacker, Support }
     public enum EnemyType { Normal, Elite, Boss }
     public enum WaveType { Normal, Elite, Boss }
-    public enum Rarity { Rare, Epic, Legendary }
+    public enum Rarity { Common, Uncommon, Rare, Legendary }
 
     public class HeroDef
     {
@@ -47,13 +47,10 @@ namespace SB
         public int totalGold;
     }
 
-    public class WaveBudget { public WaveType type; public float budget; public float[] pct; }
-
     public class CardDef
     {
-        public string id, name, desc;
+        public string id, name, desc, art;
         public Rarity rarity;
-        public bool isDefault = true, oneTime;
         public int maxPick = 1;
     }
 
@@ -64,31 +61,37 @@ namespace SB
         public const int MaxTier = 7;
         public static readonly string[] TierName = { "", "Recruit", "Squire", "Knight I", "Knight II", "Commander I", "Commander II", "Warlord" };
         public static readonly float[] TierCoef = { 0, 1f, 2.5f, 5.8f, 12.3f, 25f, 57f, 121f };
-        public static int SellPrice(int tier) => 3 * (1 << (tier - 1));
+        /// Selling a hero gives back half a base spin, doubled per tier.
+        public static int SellPrice(int tier) => 50 * (1 << (tier - 1));
+        /// A freshly summoned hero only has its basic attack: merging unlocks the skill, then the passive.
+        public const int SkillTier = 2, PassiveTier = 3;
+        /// Higher tiers are drawn bigger so they stand out from fresh recruits.
+        public static float TierScale(int tier) => 1f + 0.12f * (tier - 1);
 
-        // ---------------- Slot machine config (Slot Machine Logic) ----------------
-        public const int SpinCost = 3;
-        /// Spin outcomes are drawn from a shuffled bag instead of independent rolls, so luck evens out:
-        /// every bag of 10 spins holds exactly these outcomes (6 hits / 4 misses).
-        /// 1 = one line, 2 = two lines (may upgrade to 3), -1 = nudge board, -2 = hold board, -3 = plain miss.
-        public static readonly int[] SpinBag = { 1, 1, 1, 1, 1, 2, -1, -1, -2, -3 };
-        public const float TripleLineRate = 0.2f;   // chance a two-line outcome becomes three lines
-        public const int PityMissCount = 2;         // never more than 2 misses in a row
-        public const float LineSameHeroRate = 0.3f;
-        public const float HeroSymbolWeight = 100f, JokerWeight = 10f;
-        public const float PairBonusStep = 0.5f, PairBonusMax = 3f;
-        public const int DroughtStart = 4, DroughtForce = 8;
-        public const float DroughtStep = 0.25f, DroughtMax = 2f;
-        public const int HoldPerWave = 1;
+        // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
+        /// The n-th paid spin of a wave costs 100 + 50(n - 1) Gold; the price is back to 100 on the next wave.
+        public const int SpinCostBase = 100, SpinCostStep = 50;
+        public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
+        /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
+        public const float JokerChance = 0.015f;
+        public const int NudgePerWave = 1, GoldenCrestRefunds = 2;
+        /// Gold of a wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
+        public const int WaveGoldBase = 400, WaveGoldWin = 100, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
+        public const float SpeedBonusFullTime = 15f, SpeedBonusZeroTime = 45f;
+        /// Essence (card rerolls): 1 per cleared wave, +3 at wave 5, +5 at wave 10.
+        public const int EssencePerWave = 1, RerollCost = 1;
+        public static int EssenceMilestone(int wave) => wave == 5 ? 3 : wave == 10 ? 5 : 0;
+        /// Heroes on the field. At the limit the slot machine is closed until a merge or a sale frees a place.
+        public const int UnitLimit = 5;
         public const float FirstReelStop = 0.2f, ReelStopInterval = 0.1f, AnticipationDelay = 0.25f;
 
         // ---------------- Battle config (Battle Logic) ----------------
         public const float WallY = -6.5f, FieldTop = 14f, FieldHalfW = 5.5f;
         public const float EngageY = 7.5f;     // heroes only walk up to enemies that came below this line
-        public static readonly float[] GridX = { -2.5f, 0f, 2.5f };
-        public static readonly float[] GridY = { 2.3f, -0.65f, -3.6f }; // Front, Middle, Back
-        public const float BenchY = -5.45f;
-        public const int FieldSlots = 9, BenchSlots = 8;
+        /// Heroes stand anywhere inside this zone (free drag and drop). New heroes land on the row of their role.
+        public const float ZoneXMin = -4.7f, ZoneXMax = 4.7f, ZoneYMin = -4.4f, ZoneYMax = 3.2f;
+        public static readonly float[] RowY = { 2.3f, -0.65f, -3.6f }; // Tanker, Attacker, Support
+        public const float UnitSpacing = 1.5f;
         public const float RadiusNormal = 0.3f, RadiusElite = 0.45f, RadiusBoss = 0.7f;
         public const float AutoSpeedNormal = 25f, AutoSpeedElite = 35f, AutoSpeedMult = 1.3f;
         public const float OvertimeTime = 50f, OvertimeDmgMult = 3f, OvertimeHealMult = 0.05f;
@@ -126,14 +129,9 @@ namespace SB
         // ---------------- Campaign ----------------
         public static readonly List<CampDef> Camps = new List<CampDef>();
         public static CampDef Camp(int index) => Camps[Mathf.Clamp(index, 1, Camps.Count) - 1];
-        public static float WaveCoef(int wave) => Mathf.Pow(1.3f, wave - 1);
+        public static float WaveCoef(int wave) => Mathf.Pow(1f + Balance.WaveStep * (wave - 1), Balance.WavePow);
 
-        // ~5 spins per wave (spin cost 3) now that spins hit ~60% of the time
-        static readonly int[] GemNormal = { 9, 13, 13, 13, 26, 13, 13, 13, 13, 26, 13, 13, 13, 13, 26, 13, 13, 13, 13, 26 };
-        static readonly int[] Gem8 = { 9, 13, 26, 39, 26, 26, 26, 39 };
-        public static int WaveGems(CampDef c, int wave) => c.waves == 8 ? Gem8[Mathf.Clamp(wave - 1, 0, 7)] : GemNormal[Mathf.Clamp(wave - 1, 0, 19)];
-
-        /// Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.
+        /// Camp reward (meta gold) of a wave: Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.
         public static int WaveGold(CampDef c, int wave)
         {
             int n = c.waves; float T = c.totalGold;
@@ -157,38 +155,36 @@ namespace SB
             return c.elites[Mathf.Clamp(block, 0, c.elites.Length - 1)];
         }
 
-        // ---------------- Level Design budgets ----------------
-        static WaveBudget B(WaveType t, float budget, params float[] pct) => new WaveBudget { type = t, budget = budget, pct = pct };
-        static readonly WaveBudget[] Budget8 =
+        // ---------------- Level Design (few enemies per wave, one letter = one enemy of camp slot A..D) ----------------
+        // Elite / boss waves add their elite or boss on top of the escort listed here.
+        static readonly string[] Waves8 = { "A", "AAA", "AABB", "AB", "AABBC", "AABBCC", "AAABBBCC", "ABC" };
+        static readonly string[] Waves10 = { "A", "AAA", "AAB", "AABB", "AA", "AABBC", "AAABBC", "AABBCC", "AAABBCC", "ABC" };
+        static readonly string[] Waves15 =
         {
-            B(WaveType.Normal, 7, 100), B(WaveType.Normal, 9.5f, 100), B(WaveType.Normal, 17, 60, 40), B(WaveType.Elite, 14, 60, 40),
-            B(WaveType.Normal, 41, 43, 30, 27), B(WaveType.Normal, 50, 43, 30, 27), B(WaveType.Normal, 65, 43, 30, 27), B(WaveType.Boss, 46, 43, 30, 27),
+            "A", "AAA", "AAB", "AABB", "AA", "AABBC", "AABCC", "AABBCC", "AABBCCD", "ABC",
+            "AABBCDD", "AABBCCDD", "AAABBCCDD", "AAABBBCCDD", "ABCD",
         };
-        static readonly WaveBudget[] Budget15 =
+        /// Normal enemies of a wave, in spawn order.
+        public static List<EnemyDef> WaveEnemies(CampDef c, int wave)
         {
-            B(WaveType.Normal, 7, 100), B(WaveType.Normal, 9.5f, 100), B(WaveType.Normal, 9.5f, 100), B(WaveType.Normal, 12, 55, 45), B(WaveType.Elite, 11.5f, 55, 45),
-            B(WaveType.Normal, 28.5f, 46, 28, 26), B(WaveType.Normal, 38, 46, 28, 26), B(WaveType.Normal, 36, 46, 28, 26), B(WaveType.Normal, 37.5f, 46, 28, 26), B(WaveType.Elite, 35, 46, 28, 26),
-            B(WaveType.Normal, 50, 34, 26, 23, 17), B(WaveType.Normal, 60.5f, 34, 26, 23, 17), B(WaveType.Normal, 60, 34, 26, 23, 17), B(WaveType.Normal, 64.5f, 34, 26, 23, 17), B(WaveType.Boss, 53, 34, 26, 23, 17),
-        };
-        public static WaveBudget Budget(CampDef c, int wave) => c.waves == 8 ? Budget8[wave - 1] : Budget15[Mathf.Clamp(wave - 1, 0, 14)];
-
-        /// Number of spawn turns: MIN(ROUNDUP(wave / wavesPerStep), maxTurns).
-        public static int SpawnTurns(CampDef c, int wave)
-        {
-            int per = c.waves == 8 ? 2 : 5, max = c.waves == 8 ? 4 : 2;
-            return Mathf.Min(Mathf.CeilToInt(wave / (float)per), max);
+            var tpl = c.waves == 8 ? Waves8 : c.waves == 10 ? Waves10 : Waves15;
+            string s = tpl[Mathf.Clamp(wave - 1, 0, tpl.Length - 1)];
+            var list = new List<EnemyDef>();
+            foreach (char ch in s) list.Add(Enemy(c.slots[Mathf.Min(ch - 'A', c.slots.Length - 1)]));
+            return list;
         }
 
         // ---------------- Roguelike cards (Wave Roguelike) ----------------
         public static readonly List<CardDef> Cards = new List<CardDef>();
         static readonly Dictionary<string, CardDef> cardById = new Dictionary<string, CardDef>();
-        static void C(string id, string name, Rarity r, string desc, int maxPick = 1, bool oneTime = false, bool isDefault = true)
+        static void C(string id, string name, Rarity r, string desc, string art = null)
         {
-            var c = new CardDef { id = id, name = name, rarity = r, desc = desc, maxPick = maxPick, oneTime = oneTime, isDefault = isDefault };
+            var c = new CardDef { id = id, name = name, rarity = r, desc = desc, art = art ?? id };
             Cards.Add(c); cardById[id] = c;
         }
         public static CardDef Card(string id) => cardById.TryGetValue(id, out var c) ? c : null;
-        public const float RareRate = 0.84f, EpicRate = 0.15f, LegendaryRate = 0.01f, RarityUpRate = 0.10f;
+        /// Chance of each card of an offer: Common, Uncommon, Rare, Legendary.
+        public static readonly float[] RarityRate = { 0.55f, 0.30f, 0.13f, 0.02f };
         public const int LegendaryPity = 10;
 
         // ---------------- Hero upgrade (Hero Design) ----------------
@@ -262,10 +258,10 @@ namespace SB
             E("mon_elite_knockback", "Elite Sweeping Warrior", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 2f, 1.25f, 6000, "sweep");
             E("mon_elite_shield1", "Elite Healing Shield", EnemyType.Elite, true, "Brute", 34.1f, 7875, 492.2f, 50, 2.5f, 1.25f, 8000, "heal_slam");
             E("mon_elite_thief", "Elite Assassin", EnemyType.Elite, true, "Assassin", 35.1f, 6095, 380.9f, 75, 2f, 1.25f, 9500, "blink");
-            E("mon_boss_spear", "Boss Spearman", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2.5f, 4f, 4500, "boss_thrust").scale = 1.3f;
-            E("mon_boss_knockback", "Boss Sweeping Warrior", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 7500, "boss_sweep").scale = 1.3f;
-            E("mon_boss_thief", "Boss Assassin", EnemyType.Boss, true, "Assassin", 39.4f, 10206, 637.9f, 75, 2f, 3.5f, 8500, "boss_blink").scale = 1.3f;
-            E("mon_boss_giant", "Boss Giant", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 8000, "boss_stomp").scale = 1.3f;
+            E("mon_boss_spear", "Boss Spearman", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2.5f, 4f, 4500, "boss_thrust").scale = 1.95f;
+            E("mon_boss_knockback", "Boss Sweeping Warrior", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 7500, "boss_sweep").scale = 1.95f;
+            E("mon_boss_thief", "Boss Assassin", EnemyType.Boss, true, "Assassin", 39.4f, 10206, 637.9f, 75, 2f, 3.5f, 8500, "boss_blink").scale = 1.95f;
+            E("mon_boss_giant", "Boss Giant", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 8000, "boss_stomp").scale = 1.95f;
 
             // Level-design weight = SQRT(EHP rel * DPS rel) * K role * K mechanic, relative to mon_melee_basic.
             var basic = Enemies["mon_melee_basic"];
@@ -301,53 +297,33 @@ namespace SB
             AddCamp("Bandit Hideout", "bg_darkwood", 15, new[] { "mon_melee_spear", "mon_wolf_basic", "mon_ranger_bow", "mon_thief_dagger" }, new[] { "mon_elite_spear", "mon_elite_thief" }, "mon_boss_thief");
             AddCamp("Giant's Fortress", "bg_darkwood", 8, new[] { "mon_melee_basic", "mon_ranger_bow", "mon_wolf_basic" }, new[] { "mon_elite_giant" }, "mon_boss_giant");
 
-            // Roguelike cards (name_vi / desc_vi from the GDD)
-            C("rlt_war_drum", "War Drum", Rarity.Rare, "+10% ATK for the whole team", 99);
-            C("rlt_swift_gauntlets", "Swift Gloves", Rarity.Rare, "+15% attack speed for the whole team", 99);
-            C("rlt_hearty_stew", "Hearty Stew", Rarity.Rare, "+10% max HP for the whole team", 99);
-            C("rlt_iron_buckler", "Small Iron Shield", Rarity.Rare, "+5% damage reduction for the whole team", 99);
-            C("rlt_field_promotion", "Field Promotion", Rarity.Epic, "1 random hero below Warlord gains 1 Tier", 2, true);
-            C("rlt_whetstone", "Whetstone", Rarity.Epic, "+7% ATK for the whole team after each wave (max 35%)");
-            C("rlt_ration_pack", "Field Rations", Rarity.Epic, "+7% max HP for the whole team after each wave (max 35%)");
-            C("rlt_drill_manual", "Training Manual", Rarity.Epic, "+10% attack speed for the whole team after each wave (max 50%)");
-            C("rlt_fallen_banner", "Martyr's Flag", Rarity.Epic, "Whenever a hero falls, the team gains +15% ATK and max HP until the wave ends");
-            C("rlt_brawler_knuckles", "Iron Fist", Rarity.Epic, "+30% basic attack damage for the whole team");
-            C("rlt_arcane_tome", "Arcane Tome", Rarity.Epic, "+40% skill damage for the whole team");
-            C("rlt_saint_relic", "Holy Relic", Rarity.Epic, "+60% healing and shields created by the whole team");
-            C("rlt_healing_spring", "Spring of Renewal", Rarity.Epic, "Every 5s, the team heals 6% max HP");
-            C("rlt_avenger_horn", "Horn of Vengeance", Rarity.Epic, "First time a hero falls in a wave: the team heals 20% max HP and gains +30% attack speed");
-            C("rlt_sundial", "Sundial", Rarity.Epic, "At the start of each wave, the team's skills are 50% charged");
-            C("rlt_squire_oath", "Recruit's Oath", Rarity.Epic, "While the lowest-tier hero on the field is alive, the team gains +40% move and attack speed");
-            C("rlt_storm_charm", "Storm Charm", Rarity.Epic, "Every 10s, the team gains +80% attack speed for 5s");
-            C("rlt_mana_crystal", "Haste Crystal", Rarity.Epic, "Every 10s, charges 40% of skill cooldown for the whole team");
-            C("rlt_lucky_purse", "Lucky Purse", Rarity.Epic, "+25% Gems gained");
-            C("rlt_boulder_trap", "Boulder Trap", Rarity.Epic, "Periodically rolls a boulder down the field, knocking enemies back");
-            C("rlt_bulwark_plate", "Bulwark Armor", Rarity.Epic, "+50% max HP for Tanker heroes");
-            C("rlt_headhunter_mark", "Headhunter's Mark", Rarity.Epic, "After each wave, the hero with the most kills permanently gains +10% ATK and +3% move speed");
-            C("rlt_loaded_dice", "Loaded Dice", Rarity.Epic, "The next 2 spins are guaranteed to hit at least 1 line", 2, true);
-            C("rlt_war_paint", "War Paint", Rarity.Epic, "+20% ATK and max HP for Attacker heroes");
-            C("rlt_martyr_charm", "Martyr's Charm", Rarity.Epic, "When a hero falls, it deals area damage equal to 150% of its max HP to nearby enemies");
-            C("rlt_untouched_quiver", "Full Quiver", Rarity.Epic, "Ranged heroes gain +35% ATK until they are first hit in a wave");
-            C("rlt_war_chest", "Trophy Chest", Rarity.Epic, "For each Roguelike card owned: +2% ATK and max HP for the whole team");
-            C("rlt_laurel_wreath", "Laurel Wreath", Rarity.Epic, "For each wave won: +2% ATK and max HP for the whole team");
-            C("rlt_guardian_mantle", "Guardian Cloak", Rarity.Epic, "Ranged heroes gain a shield equal to 200% ATK the first time they are hit in a wave");
-            C("rlt_siege_pick", "Siege Pick", Rarity.Epic, "Hitting a shielded enemy: +50% damage for 4s");
-            C("rlt_focus_prism", "Focus Prism", Rarity.Epic, "-25% cooldown for Support heroes");
-            C("rlt_shard_crimson", "Red Gem Shard", Rarity.Epic, "+20% ATK for the whole team. Collect all 4 gem shards to form the Four-Gem Crown");
-            C("rlt_shard_azure", "Blue Gem Shard", Rarity.Epic, "+20% max HP for the whole team. Collect all 4 gem shards to form the Four-Gem Crown");
-            C("rlt_shard_verdant", "Green Gem Shard", Rarity.Epic, "+30% attack speed for the whole team. Collect all 4 gem shards to form the Four-Gem Crown");
-            C("rlt_shard_violet", "Purple Gem Shard", Rarity.Epic, "-10% cooldown for the whole team. Collect all 4 gem shards to form the Four-Gem Crown");
-            C("rlt_four_shard_crown", "Four-Gem Crown", Rarity.Legendary, "+50% ATK and max HP, -30% cooldown, +100% attack speed for the whole team", 1, false, false);
-            C("rlt_campfire_pact", "Campfire Pact", Rarity.Epic, "+20% ATK and max HP for the whole team, reduced by 5% each time a hero falls");
-            C("rlt_opportunist_blade", "Opportunist's Knife", Rarity.Epic, "+30% damage to enemies with a debuff");
-            C("rlt_royal_decree", "Royal Decree", Rarity.Legendary, "1 random hero below Commander II gains 2 Tiers", 2, true);
-            C("rlt_golden_lever", "Golden Lever", Rarity.Legendary, "+2 free spins each wave, +25% battle gold gained");
-            C("rlt_bloodthirst_blade", "Bloodthirsty Blade", Rarity.Legendary, "On each kill, that hero gains +10% ATK and attack speed (max 100%)");
-            C("rlt_champion_cape", "Champion's Cape", Rarity.Legendary, "Each wave, the highest-Tier hero on the field gains +200% ATK and max HP");
-            C("rlt_patience_candle", "Candle of Patience", Rarity.Legendary, "After the first 15s of a wave, the team gains +100% ATK and max HP");
-            C("rlt_starfall_altar", "Starfall Altar", Rarity.Legendary, "Periodically drops meteors on enemies");
-            C("rlt_last_stand_sigil", "Last Stand Seal", Rarity.Legendary, "Last hero standing: +60% damage reduction, +200% attack speed, -60% cooldown");
-            C("rlt_chain_of_command", "Commander's Pendant", Rarity.Legendary, "Team gains +ATK and max HP = 3% × total Tiers of heroes on the field");
+            // Roguelike cards: every card acts on the slot machine or the run economy, none buffs heroes directly.
+            C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free", "rlt_loaded_dice");
+            C("slot_double_ledger", "Double Ledger", Rarity.Common, "Once per spin: the cells of a winning line are cleared and new symbols drop in", "rlt_chain_reaction");
+            C("slot_ban_stamp", "Ban Stamp", Rarity.Common, "Each wave, ban 1 hero from the reels", "rlt_narrow_reels");
+            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 200 extra gold: every line of that spin summons twice", "rlt_jackpot_engine");
+            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence", "rlt_reel_resonance");
+            C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times", "rlt_oiled_gears");
+            C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often", "rlt_favored_hero");
+            C("slot_spare_battery", "Spare Battery", Rarity.Common, "A Nudge that makes no line comes back after your next spin", "rlt_spare_pin");
+            C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one", "rlt_crossroads");
+            C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker", "rlt_lucky_joker");
+            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker", "rlt_lucky_joker");
+            C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less", "rlt_sundial");
+            C("slot_copycap", "Copycap", Rarity.Uncommon, "After a miss, if a row starts and ends with the same symbol, its middle cell is replaced to match", "rlt_gilded_pin");
+            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Hitting the same hero as your previous hit summons 1 more", "rlt_storm_charm");
+            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (Jokers stay)", "rlt_patience_candle");
+            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won. A miss empties it", "rlt_piggy_bank");
+            C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free", "rlt_consolation_prize");
+            C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker", "rlt_wild_heart");
+            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more", "rlt_whetstone");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center", "rlt_heart_lock");
+            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free", "rlt_steady_hand");
+            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more", "rlt_center_stage");
+            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave", "rlt_precision_reels");
+            C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more", "rlt_wild_heart");
+            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive 1 Tier higher", "rlt_golden_lever");
+            C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "A Nudge that makes a line costs no charge (twice per wave)", "rlt_master_locksmith");
         }
     }
 }

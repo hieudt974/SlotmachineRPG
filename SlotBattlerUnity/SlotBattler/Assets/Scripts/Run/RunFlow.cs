@@ -9,9 +9,9 @@ namespace SB
     {
         RectTransform overlay;
 
-        static Color RarityColor(Rarity r) => r == Rarity.Legendary ? Pal.Gold : r == Rarity.Epic ? Art.Hex("d77bff") : Pal.Cyan;
-        static string RarityName(Rarity r) => r == Rarity.Legendary ? "LEGENDARY" : r == Rarity.Epic ? "EPIC" : "RARE";
-        static string RarityFrame(Rarity r) => r == Rarity.Legendary ? "card_legendary" : r == Rarity.Epic ? "card_epic" : "card_rare";
+        static Color RarityColor(Rarity r) => r == Rarity.Legendary ? Pal.Gold : r == Rarity.Rare ? Art.Hex("d77bff") : r == Rarity.Uncommon ? Pal.Cyan : Pal.Light;
+        static string RarityName(Rarity r) => r == Rarity.Legendary ? "LEGENDARY" : r == Rarity.Rare ? "RARE" : r == Rarity.Uncommon ? "UNCOMMON" : "COMMON";
+        static string RarityFrame(Rarity r) => r == Rarity.Legendary ? "card_legendary" : r == Rarity.Rare ? "card_epic" : "card_rare";
 
         // ------------------------------------------------------------------ roguelike cards
         void ShowCards(bool afterElite)
@@ -19,17 +19,17 @@ namespace SB
             phase = RunPhase.Cards;
             var offer = run.RollCards(afterElite);
             if (offer.Count == 0) { NextWave(); return; }
-            BuildCardOverlay(offer);
+            BuildCardOverlay(offer, afterElite);
         }
 
-        void BuildCardOverlay(List<CardDef> offer)
+        void BuildCardOverlay(List<CardDef> offer, bool afterElite)
         {
             if (overlay) Destroy(overlay.gameObject);
             overlay = UI.Rect(Game.I.popupLayer, "cardPick").Fill();
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.82f), true, "dim").Fill();
             var title = UI.Label(overlay, "PICK 1 CARD", 7, Pal.Gold, TextAnchor.MiddleCenter, true, true);
             title.C(0, 690, 1000, 110);
-            var sub = UI.Label(overlay, "Cards last until the end of this Camp", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
+            var sub = UI.Label(overlay, "Cards change your slot machine until the end of this Camp", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
             sub.C(0, 600, 1000, 50);
             for (int i = 0; i < offer.Count; i++)
             {
@@ -51,35 +51,30 @@ namespace SB
                 rt.localScale = Vector3.zero;
                 Tw.Delay(delay, () => { if (rt) Tw.PopIn(rt); });
             }
-            if (run.rerollsLeft > 0)
+            // rerolling the offer costs Essence (1 per cleared wave, more at waves 5 and 10)
+            var rb = UI.IconBtn(overlay, run.CanReroll ? "btn_blue" : "btn_grey", "refresh", "Reroll: " + Db.RerollCost + " Essence (" + run.essence + ")", () =>
             {
-                var rb = UI.IconBtn(overlay, "btn_blue", "refresh", "Reroll (free)", () =>
-                {
-                    run.rerollsLeft--;
-                    Sfx.Play("card_show");
-                    BuildCardOverlay(run.PickCards(offer[0].rarity));
-                }, 3, 60);
-                rb.C(0, -590, 560, 110);
-            }
+                if (!run.CanReroll) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
+                var next = run.Reroll(afterElite);
+                Sfx.Play("card_show");
+                if (next.Count > 0) BuildCardOverlay(next, afterElite);
+            }, 3, 60);
+            rb.C(0, -590, 760, 110);
             Sfx.Play("card_show");
-            if (run.tutorial && run.wave == 1) Tutorial.Hint("After each wave you pick 1 card to power up!", 120);
+            if (run.tutorial && run.wave == 1) Tutorial.Hint("After each wave you pick 1 card for your slot machine!", 120);
         }
 
         void PickCard(CardDef def)
         {
             if (phase != RunPhase.Cards) return;
             Tutorial.Clear();
-            var promoted = run.TakeCard(def);
+            run.TakeCard(def);
             Sfx.Play("card_pick");
             if (overlay) Destroy(overlay.gameObject);
-            if (promoted != null)
+            if (def.id == "slot_old_crown")
             {
-                var loc = run.Find(promoted);
-                EnsureView(promoted, loc);
-                promoted.view.SetTier(promoted.tier);
-                Vector2 pos = RunState.SlotPos(loc);
-                Fx.Play("level_up", pos);
-                Fx.Text(pos + new Vector2(0, 1.9f), Db.TierName[promoted.tier], Pal.Yellow, 3);
+                PickHeroPopup("OLD CROWN", "Its symbol shows up 5% more often", h => run.favoredHero = h, () => { if (!disposed && phase == RunPhase.Cards) NextWave(); });
+                return;
             }
             NextWave();
         }
@@ -93,16 +88,13 @@ namespace SB
             var content = UI.Scroll(p.body, out var sr);
             sr.RT().Fill(0, 0, 0, 10);
             float y = 0;
-            // group duplicates
-            var seen = new Dictionary<string, int>();
-            foreach (var c in run.cards) { seen.TryGetValue(c.def.id, out int n); seen[c.def.id] = n + 1; }
-            foreach (var kv in seen)
+            foreach (var c in run.cards)
             {
-                var def = Db.Card(kv.Key);
+                var def = c.def;
                 var row = UI.Panel(content, "panel_inset", false, "row");
                 row.TopBar(y, 170, 6, 6);
                 UI.Img(row.transform, Art.Card(def.id)).LC(20, 0, 120, 120);
-                var name = UI.Label(row.transform, def.name + (kv.Value > 1 ? "  x" + kv.Value : ""), 3, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
+                var name = UI.Label(row.transform, def.name, 3, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
                 name.wrap = false; name.TL(160, 14, 740, 50);
                 UI.Label(row.transform, def.desc, 2, Color.white, TextAnchor.UpperLeft).TL(160, 66, 740, 100);
                 y += 180;
@@ -147,10 +139,10 @@ namespace SB
             float y = 360;
             ResultLine(panel.transform, "swords", "Waves cleared", run.wavesCleared + "/" + run.camp.waves, ref y);
             ResultLine(panel.transform, "skull", "Enemies defeated", run.totalKills.ToString(), ref y);
-            ResultLine(panel.transform, "gold", "Gold earned", "+" + UI.Num(run.goldEarned), ref y);
+            ResultLine(panel.transform, "gold", "Camp reward", "+" + UI.Num(run.goldEarned), ref y);
             string tip = won
                 ? (firstClear ? "New Camp unlocked! Check the camp for rewards." : "You conquered this Camp again.")
-                : "Tip: upgrade heroes and merge to higher tiers, then try again!";
+                : "Tip: merge heroes to unlock their skills, then try again!";
             UI.Label(panel.transform, tip, 3, Pal.Brown, TextAnchor.MiddleCenter).TC(0, y + 10, 800, 110);
             var ok = UI.Btn(panel.transform, "btn_green", "BACK TO CAMP", () => Game.I.ShowHome(), 5);
             ok.BC(0, 50, 520, 150);
@@ -194,10 +186,10 @@ namespace SB
         // ------------------------------------------------------------------ FTUE (camp 1)
         const int TutSpin1 = 0, TutSpin2 = 1, TutFreeSpins = 2, TutToBattle = 3;
         const int TutW2Spin = 10, TutW2Nudge = 11, TutW2Free = 12;
-        const int TutW3Spin = 20, TutW3Hold = 21, TutW3Respin = 22, TutDone = 99;
-        const int TutMerge = 50;
+        const int TutDone = 99;
+        const int TutMerge = 50, TutMergeDrag = 51;
         int tutStep = TutDone;
-        bool tutMergeDone, tutMergePending;
+        bool tutMergeDone, tutMergePending, tutDragTip;
         int tutResume;
 
         void TutorialOnReady()
@@ -207,17 +199,12 @@ namespace SB
             {
                 tutStep = TutSpin1;
                 Tutorial.Message("Commander! Monsters are marching on the wall.\nSpin the Slot to summon heroes!", () =>
-                    Tutorial.Point(spinBtn.RT(), "Tap SPIN (costs 3 gems).\n3 matching symbols in a line = 1 hero summoned!"));
+                    Tutorial.Point(spinBtn.RT(), "Tap SPIN (100 gold, +50 for each spin this wave).\n3 matching symbols in a line = 1 hero summoned!"));
             }
             else if (run.wave == 2)
             {
                 tutStep = TutW2Spin;
-                Tutorial.Point(spinBtn.RT(), "New wave, new gems! Spin again.");
-            }
-            else if (run.wave == 3)
-            {
-                tutStep = TutW3Spin;
-                Tutorial.Point(spinBtn.RT(), "Spin, commander!");
+                Tutorial.Point(spinBtn.RT(), "New wave, new gold! The price is back to 100.");
             }
             else { tutStep = TutDone; TutorialCheckMerge(); }
         }
@@ -225,9 +212,8 @@ namespace SB
         void TutorialBeforeSpin()
         {
             if (!run.tutorial) return;
-            if (tutStep == TutW2Spin) run.slot.forceNext = SlotForce.NudgeBoard;
-            else if (tutStep == TutW3Spin) run.slot.forceNext = SlotForce.HoldBoard;
-            else if (tutStep == TutW3Respin && run.slot.holdCol >= 0) run.slot.forceNext = SlotForce.Hit;
+            if (tutStep == TutSpin1 || tutStep == TutSpin2) run.slot.forceNext = SlotForce.Hit;
+            else if (tutStep == TutW2Spin) run.slot.forceNext = SlotForce.NudgeBoard;
         }
 
         void TutorialAfterSpin(int hits)
@@ -240,37 +226,26 @@ namespace SB
                     Tutorial.Point(spinBtn.RT(), "Nice! Every line you hit sends that hero out.\nSpin once more!");
                     break;
                 case TutSpin2:
-                    tutStep = TutFreeSpins;
-                    TutorialFreeSpins();
-                    break;
                 case TutFreeSpins:
+                    tutStep = TutFreeSpins;
                     TutorialFreeSpins();
                     break;
                 case TutW2Spin:
                     if (run.slot.hintValid)
                     {
                         tutStep = TutW2Nudge;
-                        Tutorial.Point(arrowBtn[HintArrow()].RT(), "So close! Tap an arrow to NUDGE a whole row/column by 1.\nThe first nudge is free, then each one costs 1 gem more.");
+                        Tutorial.Point(arrowBtn[HintArrow()].RT(), "So close! Tap an arrow to NUDGE a whole row/column by 1.\nYou get 1 free NUDGE each wave.");
                     }
                     else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
-                case TutW3Spin:
-                {
-                    int col = HoldColumnHint();
-                    if (col >= 0)
-                    {
-                        tutStep = TutW3Hold;
-                        Tutorial.Point(colBtn[col].RT(), "2 matching symbols! Tap the column to HOLD it,\nthen respin the other 2. One free hold per wave.");
-                    }
-                    else { tutStep = TutDone; TutorialCheckMerge(); }
-                    break;
-                }
-                case TutW3Respin:
-                    tutStep = TutDone;
-                    Tutorial.Hint("Tip: DRAG heroes to swap places.\nDrag onto the SPIN button to SELL for gems.", 890);
-                    Tw.Delay(6f, () => { if (!disposed && tutStep == TutDone && !tutMergePending) Tutorial.Clear(); });
-                    break;
                 default:
+                    if (!tutDragTip && run.wave >= 3 && tutStep == TutDone)
+                    {
+                        tutDragTip = true;
+                        Tutorial.Hint("Tip: DRAG heroes anywhere inside the marked zone.\nDrag one onto the SPIN button to SELL it.", 890);
+                        Tw.Delay(6f, () => { if (!disposed && tutStep == TutDone && !tutMergePending) Tutorial.Clear(); });
+                        break;
+                    }
                     TutorialCheckMerge();
                     break;
             }
@@ -278,12 +253,14 @@ namespace SB
 
         void TutorialFreeSpins()
         {
-            if (run.gems < run.SpinCost)
+            TutorialCheckMerge();
+            if (tutMergePending) return;
+            if (!run.CanAffordSpin || run.AtLimit)
             {
                 tutStep = TutToBattle;
-                Tutorial.Point(battleBtn.RT(), "Out of gems! Tap BATTLE to face the first wave.");
+                Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
             }
-            else Tutorial.Hint("Keep spinning until you run out of gems!", 900);
+            else Tutorial.Hint("Keep spinning while you can afford it!", 900);
         }
 
         void TutorialAfterNudge(int hits)
@@ -293,58 +270,41 @@ namespace SB
             TutorialCheckMerge();
         }
 
-        void TutorialAfterHold()
+        void TutorialAfterMergeToggle()
         {
-            if (!run.tutorial || tutStep != TutW3Hold) return;
-            if (run.slot.holdCol < 0) return;
-            tutStep = TutW3Respin;
-            Tutorial.Point(spinBtn.RT(), "Column held! Now spin again.");
-        }
-
-        void TutorialAfterMerge()
-        {
-            if (!run.tutorial || tutStep != TutMerge) return;
-            tutMergeDone = true; tutMergePending = false;
-            tutStep = tutResume;
-            Tutorial.Clear();
-            UI.Toast("Merged! Higher-tier heroes are much stronger.");
-            if (tutStep == TutFreeSpins && run.wave == 1) TutorialFreeSpins();
-        }
-
-        /// The first time two identical heroes are on the board, teach the double-tap merge.
-        void TutorialCheckMerge()
-        {
-            if (!run.tutorial || tutMergeDone || tutMergePending || phase != RunPhase.Ready) return;
-            if (tutStep != TutW2Free && tutStep != TutDone && tutStep != TutFreeSpins) return;
-            foreach (var p in run.AllPieces())
+            if (!run.tutorial || tutStep != TutMerge || !mergeMode) return;
+            tutStep = TutMergeDrag;
+            foreach (var p in run.units)
             {
                 if (run.MergePartner(p) == null) continue;
-                tutMergePending = true;
-                tutResume = tutStep; tutStep = TutMerge;
-                Vector2 pos = RunState.SlotPos(run.Find(p));
-                Tutorial.PointWorld(pos, 0.9f, "Two identical heroes! DOUBLE-TAP a hero\nto MERGE it to a higher tier.", false);
+                Tutorial.PointWorld(p.pos, 0.9f, "MERGE is on. DRAG this hero onto its twin!", false);
                 return;
             }
         }
 
-        /// Column to hold on a Hold Board: one that carries a symbol of the unfinished pair.
-        int HoldColumnHint()
+        void TutorialAfterMerge()
         {
-            var b = run.slot.board;
-            for (int l = 3; l < 8; l++)
+            if (!run.tutorial || (tutStep != TutMerge && tutStep != TutMergeDrag)) return;
+            tutMergeDone = true; tutMergePending = false;
+            tutStep = tutResume;
+            Tutorial.Clear();
+            UI.Toast("Merged! A merged hero is stronger and unlocks its skill.");
+            if (tutStep == TutFreeSpins && run.wave == 1) TutorialFreeSpins();
+        }
+
+        /// The first time two identical heroes are on the field, teach the MERGE toggle.
+        void TutorialCheckMerge()
+        {
+            if (!run.tutorial || tutMergeDone || tutMergePending || phase != RunPhase.Ready) return;
+            if (tutStep != TutW2Free && tutStep != TutDone && tutStep != TutFreeSpins) return;
+            foreach (var p in run.units)
             {
-                var L = SlotMachine.Lines[l];
-                for (int skip = 0; skip < 3; skip++)
-                {
-                    int a = b[L[(skip + 1) % 3]], c = b[L[(skip + 2) % 3]];
-                    if (a != c || a == SlotMachine.Joker) continue;
-                    int col = L[(skip + 1) % 3] % 3;
-                    if (run.slot.CanHold(col)) return col;
-                    col = L[(skip + 2) % 3] % 3;
-                    if (run.slot.CanHold(col)) return col;
-                }
+                if (run.MergePartner(p) == null) continue;
+                tutMergePending = true;
+                tutResume = tutStep; tutStep = TutMerge;
+                Tutorial.Point(mergeTool.RT(), "Two identical heroes! Tap MERGE,\nthen drag one hero onto the other.", false);
+                return;
             }
-            return -1;
         }
 
         void TutorialOnBattle()

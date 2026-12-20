@@ -87,6 +87,7 @@ namespace SB
         SpriteRenderer barBg, barHp, barShield, barSkill;
         readonly List<SpriteRenderer> stars = new List<SpriteRenderer>();
         UnitArt art;
+        readonly string spriteId;
         public Unit unit;
         public bool isHero;
         public float height = 1.7f, baseScale = 1f;
@@ -107,7 +108,7 @@ namespace SB
 
         public UnitView(string spriteId, bool isHero, float scale = 1f)
         {
-            this.isHero = isHero;
+            this.isHero = isHero; this.spriteId = spriteId;
             go = new GameObject("unit_" + spriteId);
             tr = go.transform;
             tr.SetParent(Game.I.world, false);
@@ -120,7 +121,7 @@ namespace SB
             shadow.transform.localScale = Vector3.one * (art.big ? 2f : 1.1f) * scale;
             shadow.color = new Color(1, 1, 1, ShadowA);
             body = Child("body", art.idle[0], 0);
-            body.transform.localScale = Vector3.one * scale;
+            body.transform.localScale = Vector3.one * baseScale;   // enemies never go through SetTier: include the art scale here
             mpb = new MaterialPropertyBlock();
 
             float w = art.big ? 1.9f : 1.1f;
@@ -156,12 +157,13 @@ namespace SB
         {
             barBg.enabled = barHp.enabled = on;
             barShield.enabled = false;
-            barSkill.enabled = on && isHero;
+            barSkill.enabled = on && isHero && tier >= Db.SkillTier;   // no skill before the first merge
         }
 
         public void SetTier(int t)
         {
             tier = t;
+            if (isHero) { art = Art.Unit(spriteId, t); body.sprite = art.idle[0]; }   // each tier has its own sheet
             foreach (var s in stars) Object.Destroy(s.gameObject);
             stars.Clear();
             string icon = null; int n = 0; Color tint = Color.white;
@@ -182,14 +184,14 @@ namespace SB
                 s.transform.localScale = Vector3.one * (t == 7 ? 1.2f : 1f);
                 stars.Add(s);
             }
-            body.transform.localScale = Vector3.one * baseScale * (1f + 0.05f * (t - 1));
+            body.transform.localScale = Vector3.one * baseScale * Db.TierScale(t);
             LayoutBars();
         }
 
         void LayoutBars()
         {
             // just above the head; the bars follow the body (lifted units carry them along)
-            float y = headTop * (1f + 0.05f * (tier - 1)) + 0.22f;
+            float y = headTop * Db.TierScale(tier) + 0.22f;
             barBg.transform.localPosition = new Vector3(0, y - 0.03f, 0);
             barHp.transform.localPosition = new Vector3(0, y, 0);
             barShield.transform.localPosition = new Vector3(0, y, 0);
@@ -223,7 +225,7 @@ namespace SB
             animT += dt;
             body.sprite = art.idle[(int)(animT * art.idleFps) % art.idle.Length];
             body.flipX = faceLeft;
-            float s = baseScale * (1f + 0.05f * (tier - 1));
+            float s = baseScale * Db.TierScale(tier);
             if (pulse > 0) s *= 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f));
             if (dragging) s *= 1.15f;
             body.transform.localScale = Vector3.one * s;
@@ -250,7 +252,7 @@ namespace SB
                 if (stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
                 float k = Mathf.Clamp01(deathT / 0.35f);
                 body.color = new Color(1, 1, 1, 1 - k);
-                body.transform.localScale = Vector3.one * baseScale * (1f + 0.05f * (tier - 1)) * (1f - 0.3f * k);
+                body.transform.localScale = Vector3.one * baseScale * Db.TierScale(tier) * (1f - 0.3f * k);
                 shadow.color = new Color(1, 1, 1, ShadowA * (1 - k));
                 SetFlash(1 - k, Color.white);
                 return deathT < 0.4f;

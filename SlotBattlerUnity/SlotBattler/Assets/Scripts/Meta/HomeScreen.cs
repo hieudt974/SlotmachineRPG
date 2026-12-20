@@ -441,7 +441,7 @@ namespace SB
             }
 
             // ---- camp card ----
-            var card = UI.Panel(box, "panel_parchment", false, "camp").TC(0, 190, 1000, 990);
+            var card = UI.Panel(box, "panel_parchment", false, "camp").TC(0, 190, 1000, 1090);   // 990 + the taller enemy panel
             var ct = card.transform;
             var band = UI.Panel(ct, "panel_wood", false, "band").TC(0, -24, 440, 100);
             UI.Label(band.transform, "CAMP " + camp, 5, Pal.Cream, TextAnchor.MiddleCenter, true, true).Fill(10, 10, 10, 6);
@@ -454,39 +454,57 @@ namespace SB
                 3, Pal.Ink, TextAnchor.MiddleCenter).TC(0, 204, 920, 44);
 
             // enemy preview
-            var en = UI.Panel(ct, "panel_inset", false, "enemies").TC(0, 262, 920, 240);
+            const float EnH = 340f, EnBase = 58f;
+            var en = UI.Panel(ct, "panel_inset", false, "enemies").TC(0, 262, 920, EnH);
             UI.Label(en.transform, "ENEMIES", 2, Pal.Light, TextAnchor.MiddleLeft, true, true).TL(28, 16, 300, 32);
             var ids = new List<string>();
             var kinds = new List<int>();   // 0 normal, 1 elite, 2 boss
             if (def.slots != null) foreach (var s in def.slots) { ids.Add(s); kinds.Add(0); }
             if (def.elites != null) foreach (var s in def.elites) { ids.Add(s); kinds.Add(1); }
             if (def.boss != null) { ids.Add(def.boss); kinds.Add(2); }
-            // every unit at x3 of its art (32 px cells -> 96, 48 px elites / bosses -> 144), bottom aligned
+            // Packed by the part of each icon that is drawn (icons are square, the characters are not), as large as
+            // one row allows: normals up to 192 canvas units, elites / bosses 1.25x that, bottom aligned
             var sprites = new List<string>();
-            var sizes = new List<float>();
-            float sum = 0f;
+            var arts = new List<UnitArt>();
+            float wsum = 0f, nMax = 192f;
+            const float EnGap = 18f, EnW = 880f;
             for (int i = 0; i < ids.Count; i++)
             {
                 string spr = Db.Enemies.TryGetValue(ids[i], out var ed) ? ed.sprite : ids[i];
-                float sz = MetaUi.UnitSize(spr, kinds[i] == 0 ? 96f : 144f);
-                sprites.Add(spr); sizes.Add(sz); sum += sz;
+                var ua = Art.Unit(spr);
+                float mul = kinds[i] == 0 ? 1f : 1.25f;
+                sprites.Add(spr); arts.Add(ua);
+                wsum += mul * ua.iconContent.width;
+                // the drawn part (feet to head) must stay under the ENEMIES label
+                nMax = Mathf.Min(nMax, (EnH - EnBase - 50f) / (mul * (1f - ua.iconContent.y)));
             }
-            float egap = ids.Count > 1 ? Mathf.Min(16f, (868f - sum) / (ids.Count - 1)) : 0f;
-            float ex = -(sum + egap * (ids.Count - 1)) / 2f;
+            float n = ids.Count > 0 ? Mathf.Min(nMax, (EnW - EnGap * (ids.Count - 1)) / wsum) : 0f;
+            var sizes = new List<float>();
+            float total = EnGap * Mathf.Max(0, ids.Count - 1);
             for (int i = 0; i < ids.Count; i++)
             {
-                float x = Mathf.Round(ex + sizes[i] / 2f);
-                MetaUi.Portrait(en.transform, sprites[i], sizes[i]).Pin(0.5f, 0f, x, 58f);
+                float sz = MetaUi.UnitSize(sprites[i], Mathf.Floor(n * (kinds[i] == 0 ? 1f : 1.25f)));
+                sizes.Add(sz); total += sz * arts[i].iconContent.width;
+            }
+            float ex = -total / 2f;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var c = arts[i].iconContent;
+                float dw = sizes[i] * c.width;
+                float cx = ex + dw / 2f;                                   // middle of the drawn part
+                float x = Mathf.Round(cx - (c.center.x - 0.5f) * sizes[i]);
+                MetaUi.Portrait(en.transform, sprites[i], sizes[i]).Pin(0.5f, 0f, x, EnBase);
                 if (kinds[i] > 0)
-                    UI.Icon(en.transform, kinds[i] == 2 ? "skull_boss" : "skull_elite", 48).Pin(0.5f, 0f, x, 8f);
-                ex += sizes[i] + egap;
+                    UI.Icon(en.transform, kinds[i] == 2 ? "skull_boss" : "skull_elite", 48).Pin(0.5f, 0f, Mathf.Round(cx), 8f);
+                ex += dw + EnGap;
             }
 
-            // best progress
+            // best progress (everything below moves with the enemy panel height)
+            const float Dy = EnH - 240f;
             int best = Mathf.Min(Meta.BestWave(camp), def.waves);
-            UI.Label(ct, "Best progress: Wave " + best + "/" + def.waves, 3, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 516, 900, 46);
+            UI.Label(ct, "Best progress: Wave " + best + "/" + def.waves, 3, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 516 + Dy, 900, 46);
             var fill = UI.Bar(ct, Pal.Green, out var barRt);
-            barRt.TC(0, 566, 860, 48);
+            barRt.TC(0, 566 + Dy, 860, 48);
             MetaUi.SetBar(fill, def.waves > 0 ? best / (float)def.waves : 0f);
 
             // star chests
@@ -496,7 +514,7 @@ namespace SB
                 int star = s;
                 bool claimed = Meta.ChestClaimed(camp, star), can = Meta.CanClaimChest(camp, star);
                 var b = UI.Btn(ct, "panel_inset", null, () => ChestTap(camp, star));
-                b.TC((s - 2) * 300f, 634, 280, 310);
+                b.TC((s - 2) * 300f, 634 + Dy, 280, 310);
                 var bt = b.transform;
                 var row = new List<RectTransform>();
                 for (int k = 0; k < star; k++)

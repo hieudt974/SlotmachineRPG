@@ -210,7 +210,7 @@ namespace SB
             }
 
             float y = 456f;
-            var tn = UI.Label(body, "Stats at Tier 1 (" + Db.TierName[1] + "). Merge heroes in battle to raise their Tier; stats scale with the Tier multiplier.",
+            var tn = UI.Label(body, "Stats at Tier 1 (" + Db.TierName[1] + "): a fresh hero only has its basic attack. Merge 2 in battle to raise the Tier: Tier " + Db.SkillTier + " unlocks the skill, Tier " + Db.PassiveTier + " the passive, and stats scale with the Tier multiplier.",
                 2, Pal.Light, TextAnchor.UpperLeft, false, true);
             float tnh = tn.HeightFor(W - 20f);
             tn.TL(10, y, W - 20f, tnh);

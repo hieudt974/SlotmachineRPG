@@ -1,0 +1,77 @@
+{
+ "mon_melee_basic": {
+  "cell": 138,
+  "scale": 2.4,
+  "feet": 3
+ },
+ "mon_melee_shield": {
+  "cell": 172,
+  "scale": 2.118,
+  "feet": 3
+ },
+ "mon_melee_spear": {
+  "cell": 160,
+  "scale": 1.8,
+  "feet": 3
+ },
+ "mon_ranger_bow": {
+  "cell": 172,
+  "scale": 1.385,
+  "feet": 3
+ },
+ "mon_thief_dagger": {
+  "cell": 166,
+  "scale": 2.0,
+  "feet": 3
+ },
+ "mon_elite_giant": {
+  "cell": 172,
+  "scale": 1.565,
+  "feet": 3
+ },
+ "mon_elite_spear": {
+  "cell": 160,
+  "scale": 1.8,
+  "feet": 3
+ },
+ "mon_elite_crossbow": {
+  "cell": 172,
+  "scale": 1.385,
+  "feet": 3
+ },
+ "mon_elite_knockback": {
+  "cell": 188,
+  "scale": 1.895,
+  "feet": 3
+ },
+ "mon_elite_shield1": {
+  "cell": 156,
+  "scale": 1.895,
+  "feet": 3
+ },
+ "mon_elite_thief": {
+  "cell": 166,
+  "scale": 2.0,
+  "feet": 3
+ },
+ "mon_boss_spear": {
+  "cell": 160,
+  "scale": 1.8,
+  "feet": 3
+ },
+ "mon_boss_knockback": {
+  "cell": 200,
+  "scale": 1.286,
+  "feet": 3
+ },
+ "mon_boss_thief": {
+  "cell": 222,
+  "scale": 1.0,
+  "feet": 3
+ },
+ "mon_boss_giant": {
+  "cell": 172,
+  "scale": 1.565,
+  "feet": 3
+ }
+}

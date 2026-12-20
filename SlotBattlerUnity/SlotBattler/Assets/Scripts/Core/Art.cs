@@ -36,6 +36,7 @@ namespace SB
         public bool big;               // elite / boss size class: wider bars and shadow
         public bool ownShadow;         // the sheet already draws a ground shadow
         public int iconPx;             // icon side in source pixels
+        public Rect iconContent = new Rect(0, 0, 1, 1);   // drawn part of the icon, fractions of the side, y from the top
     }
 
     [System.Serializable]
@@ -47,6 +48,7 @@ namespace SB
         public string id;
         public bool big;
         public int fw, fh, cols, icon;
+        public int[] iconBox;
         public float ppu = 16f, scale = 1f, pivotX = 0.5f, pivotY = 0f, topPx, halfWidthPx;
         public UnitAnim idle, walk, attack;
     }
@@ -206,16 +208,29 @@ namespace SB
         }
 
         public static Sprite Icon(string name) => Flat("Icons/" + name);
-        public static Sprite Card(string id) => Has("Cards/" + id) ? Flat("Cards/" + id) : Flat("Cards/card_generic");
+        public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 
         static Dictionary<string, UnitItem> unitManifest;
 
         /// Animated unit art. Units listed in Resources/Art/units.json (built by ArtSource/units/build_units_tinyswords.py)
         /// use their own cell size, frame counts and pixels per unit; any other unit falls back to the old 9-frame sheet.
-        public static UnitArt Unit(string id)
+        /// A hero at merge tier 2+ uses its own sheet <id>_t<tier> (same frames, drawn with the tier's rim and gilding);
+        /// units without tier sheets use the base one.
+        public static UnitArt Unit(string id, int tier)
         {
-            if (unitArt.TryGetValue(id, out var ua)) return ua;
+            if (tier <= 1) return Unit(id);
+            string key = id + "_t" + tier;
+            if (unitArt.TryGetValue(key, out var ua)) return ua;
+            ua = RawTex("Units/" + key) ? Unit(id, key) : Unit(id);
+            unitArt[key] = ua;
+            return ua;
+        }
+
+        public static UnitArt Unit(string id, string sheet = null)
+        {
+            string cacheKey = sheet ?? id;
+            if (unitArt.TryGetValue(cacheKey, out var ua)) return ua;
             if (unitManifest == null)
             {
                 unitManifest = new Dictionary<string, UnitItem>();
@@ -227,7 +242,7 @@ namespace SB
                     if (m != null && m.items != null) foreach (var it in m.items) unitManifest[it.id] = it;
                 }
             }
-            var t = RawTex("Units/" + id);
+            var t = RawTex("Units/" + (sheet ?? id));
             var icon = RawTex("Units/" + id + "_icon");
             if (t && icon && unitManifest.TryGetValue(id, out var u) && u.fw > 0 && u.fh > 0)
             {
@@ -254,6 +269,11 @@ namespace SB
                     scale = u.scale > 0 ? u.scale : 1f, big = u.big, ownShadow = true, iconPx = u.icon,
                     topWorld = u.topPx / u.ppu, halfWidth = u.halfWidthPx / u.ppu,
                 };
+                if (u.iconBox != null && u.iconBox.Length == 4 && u.icon > 0)
+                {
+                    float k = 1f / u.icon;
+                    ua.iconContent = new Rect(u.iconBox[0] * k, u.iconBox[1] * k, (u.iconBox[2] - u.iconBox[0]) * k, (u.iconBox[3] - u.iconBox[1]) * k);
+                }
             }
             else
             {
@@ -268,7 +288,7 @@ namespace SB
                     topWorld = cell * 0.8f / PPU, halfWidth = cell * 0.35f / PPU,
                 };
             }
-            unitArt[id] = ua;
+            unitArt[cacheKey] = ua;
             return ua;
         }
 

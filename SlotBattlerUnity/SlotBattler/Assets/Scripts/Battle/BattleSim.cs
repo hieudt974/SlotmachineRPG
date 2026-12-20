@@ -8,9 +8,14 @@ namespace SB
     public static class Balance
     {
         public static float EnemyHp = 1.6f, EnemyAtk = 1.25f;
-        public static float EliteHp = 0.8f, BossHp = 0.55f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
+        /// Waves hold few enemies now, so each normal enemy is much tougher and hits harder than its GDD stat line.
+        public static float NormalHp = 3.2f, NormalAtk = 1.8f;
+        public static float EliteHp = 0.7f, BossHp = 0.28f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
         /// Extra difficulty per camp (HP x m, ATK x (1 + (m - 1) / 2)), tuned with BalanceBot so that each camp asks for about one more hero level.
-        public static float[] CampMult = { 1f, 1.8f, 0.62f, 1.3f, 1.4f, 1.8f, 8f };
+        public static float[] CampMult = { 0.53f, 0.67f, 0.48f, 0.83f, 1.16f, 1.6f, 2.2f };
+        /// Enemy stats per wave: (1 + WaveStep * (wave - 1)) ^ WavePow. Teams grow about one merge at a time, so the
+        /// waves follow a power curve instead of the old exponential one (which outran any team by wave 15).
+        public static float WaveStep = 0.35f, WavePow = 1.5f;
         public static bool EnemyArmorScalesWithWave = false;
         public static float HeroArmorTierPow = 0.5f;              // armour grows with sqrt(tier coef)
     }
@@ -45,10 +50,6 @@ namespace SB
         public Action<float> onWallHit;
         public Action onRush, onOvertime;
 
-        // card timers
-        float springT, stormT, manaT, boulderT, starT;
-        bool candleDone, hornDone, lastStandDone;
-        Unit oathUnit;
         int normalCount;
 
         /// Battle test scene: no wave spawns, no overtime / rush / end of battle; enemies come from SpawnTest.
@@ -83,121 +84,50 @@ namespace SB
         // =====================================================================================
         void BuildHeroes()
         {
-            int tierSum = 0, maxTier = 0, minTier = 99;
-            for (int i = 0; i < run.field.Length; i++)
+            foreach (var p in run.units)
             {
-                var p = run.field[i];
-                if (p == null) continue;
-                tierSum += p.tier; maxTier = Mathf.Max(maxTier, p.tier); minTier = Mathf.Min(minTier, p.tier);
-            }
-            Unit champion = null;
-            for (int i = 0; i < run.field.Length; i++)
-            {
-                var p = run.field[i];
-                if (p == null) continue;
                 var def = run.deck[p.deckIdx]; var sv = run.deckSave[p.deckIdx];
                 float m = Db.LevelMult(Mathf.Max(1, sv.level)) * Db.StarMult(sv.star);
                 float tc = Db.TierCoef[p.tier];
                 var u = new Unit
                 {
-                    uid = ++uidSeq, isHero = true, hero = def, piece = p, tier = p.tier, star = sv.star, spriteId = def.sprite,
+                    uid = ++uidSeq, isHero = true, hero = def, piece = p, tier = p.tier, spriteId = def.sprite,
                     role = def.role, melee = def.melee,
                     baseAtk = def.atk * m * tc, baseHp = def.hp * m * tc, baseAmr = def.amr * m * Mathf.Pow(tc, Balance.HeroArmorTierPow),
-                    aspdRate = def.aspd, range = def.range, moveSpd = def.moveSpd, radius = Db.RadiusNormal, skillCdBase = def.skillCd,
-                    pos = RunState.SlotPos(new Loc(false, i)),
+                    aspdRate = def.aspd, range = def.range, moveSpd = def.moveSpd, radius = Db.RadiusNormal,
+                    // a fresh hero only has its basic attack: the skill comes with the first merge, the passive with the second
+                    skillCdBase = p.tier >= Db.SkillTier ? def.skillCd : 0f,
+                    star = p.tier >= Db.PassiveTier ? Mathf.Max(1, sv.star) : 0,
+                    pos = p.pos,
                 };
-                u.atkPct += p.bonusAtk; u.movePct += p.bonusMove;
-                ApplyStaticCards(u, tierSum);
-                if (run.Has("rlt_champion_cape") && p.tier == maxTier && champion == null) { champion = u; u.atkPct += 2f; u.hpPct += 2f; }
-                if (run.Has("rlt_squire_oath") && p.tier == minTier && oathUnit == null) oathUnit = u;
                 u.RecalcMaxHp(); u.hp = u.maxHp;
                 u.atkTimer = u.AttackInterval * Rand(0.1f, 0.4f);
                 if (u.star >= 1 && def.id == "H_FLAGMAN") u.skillTimer = u.SkillCd * 0.5f;
-                if (run.Has("rlt_sundial")) u.skillTimer = Mathf.Max(u.skillTimer, u.SkillCd * 0.5f);
-                if (run.Has("rlt_untouched_quiver") && !u.melee) u.AddBuff("quiver", -1, atk: 0.35f);
                 p.unit = u; p.kills = 0;
                 heroes.Add(u);
             }
-            if (oathUnit != null) foreach (var h in heroes) h.AddBuff("oath", -1, aspd: 0.4f, move: 0.4f);
         }
 
-        void ApplyStaticCards(Unit u, int tierSum)
-        {
-            int n;
-            if ((n = run.CardCount("rlt_war_drum")) > 0) u.atkPct += 0.10f * n;
-            if ((n = run.CardCount("rlt_swift_gauntlets")) > 0) u.aspdPct += 0.15f * n;
-            if ((n = run.CardCount("rlt_hearty_stew")) > 0) u.hpPct += 0.10f * n;
-            if ((n = run.CardCount("rlt_iron_buckler")) > 0) u.dr += 0.05f * n;
-            CardInst c;
-            if ((c = run.GetCard("rlt_whetstone")) != null) u.atkPct += Mathf.Min(0.35f, 0.07f * c.counter);
-            if ((c = run.GetCard("rlt_ration_pack")) != null) u.hpPct += Mathf.Min(0.35f, 0.07f * c.counter);
-            if ((c = run.GetCard("rlt_drill_manual")) != null) u.aspdPct += Mathf.Min(0.5f, 0.10f * c.counter);
-            if ((c = run.GetCard("rlt_laurel_wreath")) != null) { u.atkPct += 0.02f * c.counter; u.hpPct += 0.02f * c.counter; }
-            if (run.Has("rlt_brawler_knuckles")) u.basicDmgPct += 0.3f;
-            if (run.Has("rlt_arcane_tome")) u.skillDmgPct += 0.4f;
-            if (run.Has("rlt_saint_relic")) u.healPowerPct += 0.6f;
-            if (run.Has("rlt_bulwark_plate") && u.role == Role.Tanker) u.hpPct += 0.5f;
-            if (run.Has("rlt_war_paint") && u.role == Role.Attacker) { u.atkPct += 0.2f; u.hpPct += 0.2f; }
-            if (run.Has("rlt_war_chest")) { u.atkPct += 0.02f * run.cards.Count; u.hpPct += 0.02f * run.cards.Count; }
-            if (run.Has("rlt_focus_prism") && u.role == Role.Support) u.cdMult *= 0.75f;
-            if (run.Has("rlt_shard_crimson")) u.atkPct += 0.2f;
-            if (run.Has("rlt_shard_azure")) u.hpPct += 0.2f;
-            if (run.Has("rlt_shard_verdant")) u.aspdPct += 0.3f;
-            if (run.Has("rlt_shard_violet")) u.cdr += 0.10f;
-            if (run.Has("rlt_four_shard_crown")) { u.atkPct += 0.5f; u.hpPct += 0.5f; u.cdr += 0.3f; u.aspdPct += 1f; }
-            if (run.Has("rlt_campfire_pact")) { float v = Mathf.Max(0f, 0.20f - 0.05f * run.campfireDeaths); u.atkPct += v; u.hpPct += v; }
-            if (run.Has("rlt_chain_of_command")) { u.atkPct += 0.03f * tierSum; u.hpPct += 0.03f * tierSum; }
-        }
-
-        /// Wave composition from the Level Design budget: count = MAX(1, ROUND(budget * pct / weight)).
+        /// Wave composition from the Level Design table: few enemies, one every half second, spread over the columns.
         void BuildSpawns()
         {
-            var b = Db.Budget(camp, wave);
-            var list = new List<EnemyDef>();
-            for (int s = 0; s < b.pct.Length && s < camp.slots.Length; s++)
-            {
-                var def = Db.Enemy(camp.slots[s]);
-                int count = Mathf.Max(1, Mathf.RoundToInt(b.budget * b.pct[s] / 100f / def.weight));
-                for (int i = 0; i < count; i++) list.Add(def);
-            }
+            var list = Db.WaveEnemies(camp, wave);
             normalCount = list.Count;
-            // shuffle lightly so turns mix enemy kinds but keep melee in front
-            int turns = Mathf.Max(1, Db.SpawnTurns(camp, wave));
-            var perTurn = new List<EnemyDef>[turns];
-            for (int t = 0; t < turns; t++) perTurn[t] = new List<EnemyDef>();
-            for (int i = 0; i < list.Count; i++) perTurn[i % turns].Add(list[i]);
-            float[] cols = { -5f, -2.5f, 0f, 2.5f, 5f };
-            for (int t = 0; t < turns; t++)
+            float[] cols = { 0f, -2.5f, 2.5f, -4.6f, 4.6f };
+            for (int i = 0; i < list.Count; i++)
             {
-                float t0 = Db.FirstBatchTime + t * Db.BatchInterval;
-                var q = perTurn[t];
-                int idx = 0; int pack = 0;
-                while (idx < q.Count)
+                var d = list[i];
+                spawns.Add(new SpawnEvent
                 {
-                    // one pack per column, max 6 light or 3 heavy enemies; next packs follow 1.2 s later
-                    for (int c = 0; c < cols.Length && idx < q.Count; c++)
-                    {
-                        int col = (c * 2 + pack) % cols.Length;
-                        var def = q[idx];
-                        int size = def.weight < 2f ? 3 : 2;
-                        for (int k = 0; k < size && idx < q.Count; k++, idx++)
-                        {
-                            var d = q[idx];
-                            spawns.Add(new SpawnEvent
-                            {
-                                time = t0 + pack * 1.6f + k * 0.35f,
-                                def = d,
-                                pos = new Vector2(Mathf.Clamp(cols[col] + Rand(-0.5f, 0.5f), -Db.FieldHalfW + 0.3f, Db.FieldHalfW - 0.3f), Db.FieldTop + (d.melee ? 0f : 0.6f)),
-                            });
-                        }
-                    }
-                    pack++;
-                }
+                    time = Db.FirstBatchTime + i * 0.5f,
+                    def = d,
+                    pos = new Vector2(Mathf.Clamp(cols[i % cols.Length] + Rand(-0.5f, 0.5f), -Db.FieldHalfW + 0.3f, Db.FieldHalfW - 0.3f), Db.FieldTop + (d.melee ? 0f : 0.6f)),
+                });
             }
             if (kind == WaveType.Elite || kind == WaveType.Boss)
             {
                 string id = kind == WaveType.Boss ? camp.boss : Db.EliteOfWave(camp, wave);
-                spawns.Add(new SpawnEvent { time = run.elitesSeen == 0 ? Db.FirstEliteTime : Db.EliteBossTime, def = Db.Enemy(id), pos = new Vector2(0, Db.FieldTop) });
+                spawns.Add(new SpawnEvent { time = Db.FirstEliteTime, def = Db.Enemy(id), pos = new Vector2(0, Db.FieldTop) });
             }
             spawns.Sort((x, y) => x.time.CompareTo(y.time));
             totalEnemies = spawns.Count;
@@ -216,6 +146,7 @@ namespace SB
                 hpK *= Balance.EliteHp;
             }
             else if (d.type == EnemyType.Boss) hpK *= Balance.BossHp;
+            else { hpK *= Balance.NormalHp; atkK *= Balance.NormalAtk; }
             var u = new Unit
             {
                 uid = ++uidSeq, isHero = false, enemy = d, spriteId = d.sprite, scale = d.scale, melee = d.melee,
@@ -230,7 +161,7 @@ namespace SB
             u.skillTimer = u.skillCdBase * 0.4f;
             if (d.spawnShieldPct > 0) u.shields.Add(new ShieldLayer { amount = u.maxHp * d.spawnShieldPct * 0.5f, time = -1 });
             if (d.type == EnemyType.Normal) u.wallDamage = Mathf.Round((100f + 70f * wave) / Mathf.Max(1, normalCount));
-            else if (d.type == EnemyType.Elite) u.wallDamage = run.elitesSeen == 0 ? 300 : 500;
+            else if (d.type == EnemyType.Elite) u.wallDamage = wave <= 5 ? 300 : 500;
             else u.wallDamage = 5000;
             enemies.Add(u);
             onSpawn?.Invoke(u);
@@ -249,7 +180,6 @@ namespace SB
 
             if (!sandbox && !rush && (AliveHeroes == 0 || time >= Db.OvertimeTime + 40f)) { rush = true; onRush?.Invoke(); }   // also a failsafe: no endless battles
 
-            TickCards(dt);
             for (int i = 0; i < heroes.Count; i++) TickUnit(heroes[i], dt);
             for (int i = 0; i < enemies.Count; i++) TickUnit(enemies[i], dt);
             Separate(heroes); Separate(enemies);
@@ -552,26 +482,11 @@ namespace SB
             if (src != null)
             {
                 m *= src.DmgDealtMult(kind);
-                if (src.isHero)
-                {
-                    if (t.HasDebuff && run.Has("rlt_opportunist_blade")) m *= 1.3f;
-                    if (t.ShieldTotal > 0 && run.Has("rlt_siege_pick")) src.AddBuff("siege", 4f, dmg: 0.5f);
-                }
             }
             if (overtime) m *= Db.OvertimeDmgMult;
             if (kind != DmgKind.True) m *= 1f - Mathf.Min(Db.DrCap, t.Amr * Db.DrPerArmor);
             m *= t.DmgTakenMult;
             float dmg = amount * m;
-
-            if (t.isHero && !t.damagedThisWave)
-            {
-                t.damagedThisWave = true;
-                if (!t.melee)
-                {
-                    t.RemoveBuff("quiver");
-                    if (run.Has("rlt_guardian_mantle")) Shield(t, t, t.Atk * 2f, -1);
-                }
-            }
 
             float left = dmg;
             for (int i = 0; i < t.shields.Count && left > 0; i++)
@@ -599,60 +514,12 @@ namespace SB
                 if (src != null && src.isHero)
                 {
                     src.kills++; if (src.piece != null) src.piece.kills++;
-                    if (run.Has("rlt_bloodthirst_blade"))
-                    {
-                        var b = src.GetBuff("blood");
-                        if (b == null) b = src.AddBuff("blood", -1);
-                        if (b.atk < 1f) { b.atk += 0.1f; b.aspd += 0.1f; }
-                    }
                     if (src.star >= 1 && src.hero.id == "H_ZEUS") src.AddBuff("zeus", 5f, atk: 0.2f);
                 }
             }
             else
             {
                 onSfx?.Invoke("hero_die");
-                OnHeroDeath(t);
-            }
-        }
-
-        void OnHeroDeath(Unit dead)
-        {
-            if (run.Has("rlt_campfire_pact")) run.campfireDeaths++;
-            if (run.Has("rlt_martyr_charm"))
-            {
-                onVfx?.Invoke("explosion_big", dead.pos + new Vector2(0, 0.5f), 1.3f);
-                onSfx?.Invoke("explosion");
-                foreach (var e in InRadius(enemies, dead.pos, 2.5f)) Damage(null, e, dead.maxHp * 1.5f, DmgKind.Skill);
-            }
-            if (run.Has("rlt_fallen_banner"))
-                foreach (var h in heroes)
-                {
-                    if (h.dead) continue;
-                    h.atkPct += 0.15f; h.hpPct += 0.15f; h.RecalcMaxHp();
-                    onVfx?.Invoke("buff_up", h.pos, 1f);
-                }
-            if (run.Has("rlt_avenger_horn") && !hornDone)
-            {
-                hornDone = true;
-                foreach (var h in heroes)
-                {
-                    if (h.dead) continue;
-                    Heal(null, h, h.maxHp * 0.2f);
-                    h.AddBuff("horn", -1, aspd: 0.3f);
-                }
-            }
-            if (dead == oathUnit) foreach (var h in heroes) h.RemoveBuff("oath");
-            if (run.Has("rlt_last_stand_sigil") && !lastStandDone && AliveHeroes == 1)
-            {
-                lastStandDone = true;
-                foreach (var h in heroes)
-                {
-                    if (h.dead) continue;
-                    h.AddBuff("laststand", -1, aspd: 2f, dr: 0.6f);
-                    h.cdMult *= 0.4f;
-                    onVfx?.Invoke("buff_up", h.pos, 1.3f);
-                    onText?.Invoke(h, "LAST STAND!", Pal.Gold);
-                }
             }
         }
 
@@ -748,90 +615,9 @@ namespace SB
             return null;
         }
 
-        // =====================================================================================
-        // roguelike cards with timers
-        // =====================================================================================
-        void TickCards(float dt)
-        {
-            if (run.cards.Count == 0) return;
-            if (run.Has("rlt_healing_spring"))
-            {
-                springT += dt;
-                if (springT >= 5f) { springT -= 5f; foreach (var h in heroes) if (!h.dead) { Heal(null, h, h.maxHp * 0.06f); onVfx?.Invoke("heal", h.pos + new Vector2(0, 0.5f), 1f); } }
-            }
-            if (run.Has("rlt_storm_charm"))
-            {
-                stormT += dt;
-                if (stormT >= 10f) { stormT -= 10f; foreach (var h in heroes) if (!h.dead) { h.AddBuff("storm", 5f, aspd: 0.8f); onVfx?.Invoke("buff_up", h.pos, 1f); } }
-            }
-            if (run.Has("rlt_mana_crystal"))
-            {
-                manaT += dt;
-                if (manaT >= 10f) { manaT -= 10f; foreach (var h in heroes) if (!h.dead) h.FillSkill(0.4f); }
-            }
-            if (run.Has("rlt_patience_candle") && !candleDone && time >= 15f)
-            {
-                candleDone = true;
-                foreach (var h in heroes) if (!h.dead) { h.atkPct += 1f; h.hpPct += 1f; h.RecalcMaxHp(); onVfx?.Invoke("buff_up", h.pos, 1.3f); }
-            }
-            if (run.Has("rlt_boulder_trap"))
-            {
-                boulderT += dt;
-                if (boulderT >= 8f && AliveEnemies > 0)
-                {
-                    boulderT = 0;
-                    var e = RandomOf(enemies);
-                    float x = e != null ? e.pos.x : 0f;
-                    float atk = AvgHeroAtk();
-                    var hit = new HashSet<int>();
-                    AddZone(new Zone
-                    {
-                        kind = ZoneKind.Vfx, vfx = "boulder", pos = new Vector2(x, Db.WallY + 2.4f), radius = 1f, dur = 1.6f, tick = 0.05f,
-                        onTick = z =>
-                        {
-                            z.pos.y += 12f * 0.05f;
-                            foreach (var o in InRadius(enemies, z.pos, 1.1f))
-                                if (hit.Add(o.uid)) { Damage(null, o, atk * 1.5f, DmgKind.Skill); Knockback(o, Vector2.up, 2.5f, 0.3f); }
-                        },
-                    });
-                }
-            }
-            if (run.Has("rlt_starfall_altar"))
-            {
-                starT += dt;
-                if (starT >= 4f)
-                {
-                    var e = RandomOf(enemies);
-                    if (e != null)
-                    {
-                        starT = 0;
-                        Vector2 at = e.pos; float atk = MaxHeroAtk();
-                        AddZone(new Zone
-                        {
-                            kind = ZoneKind.Vfx, vfx = "star_fall", pos = at, radius = 1.5f, dur = 0.45f, tick = 99f,
-                            onEnd = z =>
-                            {
-                                onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 1.2f); onSfx?.Invoke("explosion");
-                                foreach (var o in InRadius(enemies, at, 1.5f)) Damage(null, o, atk * 3f, DmgKind.Skill);
-                            },
-                        });
-                    }
-                }
-            }
-        }
-
-        float AvgHeroAtk() { float s = 0; int n = 0; foreach (var h in heroes) { s += h.Atk; n++; } return n > 0 ? s / n : 0; }
-        float MaxHeroAtk() { float s = 0; foreach (var h in heroes) s = Mathf.Max(s, h.Atk); return s; }
-
-        /// End-of-wave bookkeeping (Headhunter's Mark).
+        /// End-of-wave bookkeeping: the pieces let go of their battle units.
         public void ApplyEndOfWave()
         {
-            if (run.Has("rlt_headhunter_mark"))
-            {
-                Unit best = null;
-                foreach (var h in heroes) if (h.kills > 0 && (best == null || h.kills > best.kills)) best = h;
-                if (best != null && best.piece != null) { best.piece.bonusAtk += 0.10f; best.piece.bonusMove += 0.03f; }
-            }
             foreach (var h in heroes) if (h.piece != null) h.piece.unit = null;
         }
     }

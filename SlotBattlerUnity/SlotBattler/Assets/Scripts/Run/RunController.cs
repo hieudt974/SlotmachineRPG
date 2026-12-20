@@ -29,13 +29,14 @@ namespace SB
 
         // world
         Transform worldRoot;
-        readonly List<SpriteRenderer> slotMarks = new List<SpriteRenderer>();
+        readonly List<SpriteRenderer> zoneMarks = new List<SpriteRenderer>();   // the zone heroes may stand in
+        readonly List<float> zoneAlpha = new List<float>();
         float marksAlpha = 1f, marksTarget = 1f;
         float shakeT;
 
         // hud
         RectTransform hud, topBar, battleBar, slotPanel;
-        PixelLabel waveLabel, wallLabel, gemLabel, battleInfo, infoLabel, nudgeLabel;
+        PixelLabel waveLabel, wallLabel, gemLabel, battleInfo, infoLabel;
         Image wallFill;
         readonly List<Image> pips = new List<Image>();
         RectTransform cardStrip;
@@ -74,7 +75,7 @@ namespace SB
             Time.timeScale = 1f;
             StopAllCoroutines();
             if (bview != null) { bview.Dispose(); bview = null; }
-            foreach (var p in run.AllPieces()) if (p.view != null) { p.view.Destroy(); p.view = null; }
+            foreach (var p in run.units) if (p.view != null) { p.view.Destroy(); p.view = null; }
             if (dragPiece != null && dragPiece.view != null) dragPiece.view.Destroy();
             if (worldRoot) Destroy(worldRoot.gameObject);
             if (hud) Destroy(hud.gameObject);
@@ -95,19 +96,18 @@ namespace SB
             var bg = WorldSprite(Art.World("Bg/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
             bg.name = "bg";
             WorldSprite(Art.World("Bg/wall", 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall).name = "wall";
-            for (int i = 0; i < Db.FieldSlots; i++)
+            // placement zone: a soft plate with a brighter rim, shown while the slot machine is open
+            float x0 = Db.ZoneXMin - 0.7f, x1 = Db.ZoneXMax + 0.7f, y0 = Db.ZoneYMin - 0.35f, y1 = Db.ZoneYMax + 1.7f;
+            void Mark(float cx, float cy, float w, float h, float a)
             {
-                var p = RunState.SlotPos(new Loc(false, i));
-                var m = WorldSprite(Art.World("UI/field_slot"), p + new Vector2(0, 0.45f), Z.Slots);
-                m.transform.localScale = Vector3.one * 1.35f;
-                slotMarks.Add(m);
+                var m = WorldSprite(Art.WhiteSprite, new Vector2(cx, cy), Z.Slots);
+                m.transform.localScale = new Vector3(w, h, 1);
+                m.color = new Color(Pal.Cream.r, Pal.Cream.g, Pal.Cream.b, a);
+                zoneMarks.Add(m); zoneAlpha.Add(a);
             }
-            for (int i = 0; i < Db.BenchSlots; i++)
-            {
-                var p = RunState.SlotPos(new Loc(true, i));
-                var m = WorldSprite(Art.World("UI/bench_slot"), p + new Vector2(0, 0.5f), Z.Slots);
-                slotMarks.Add(m);
-            }
+            Mark((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0.10f);
+            Mark((x0 + x1) / 2, y0, x1 - x0, 0.08f, 0.45f); Mark((x0 + x1) / 2, y1, x1 - x0, 0.08f, 0.45f);
+            Mark(x0, (y0 + y1) / 2, 0.08f, y1 - y0, 0.45f); Mark(x1, (y0 + y1) / 2, 0.08f, y1 - y0, 0.45f);
         }
 
         SpriteRenderer WorldSprite(Sprite s, Vector2 pos, int order)
@@ -149,8 +149,8 @@ namespace SB
             var wf = UI.Bar(topBar, Pal.Green, out var barRoot);
             wallFill = wf; barRoot.TR(16, 22, 224, 48);
             wallLabel = UI.Label(barRoot, "", 2, Color.white, TextAnchor.MiddleCenter, true, true).Fill();
-            UI.Icon(topBar, "gem", 52).TR(246, 86, 52, 52);
-            gemLabel = UI.Label(topBar, "0", 4, Pal.Cyan, TextAnchor.MiddleLeft, true, true).TR(16, 84, 224, 56);
+            UI.Icon(topBar, "gold", 52).TR(246, 86, 52, 52);
+            gemLabel = UI.Label(topBar, "0", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TR(16, 84, 224, 56);
 
             // owned roguelike cards
             cardStrip = UI.Rect(hud, "cards").TopBar(158, 70, 12, 12);
@@ -182,7 +182,7 @@ namespace SB
             UI.SetBar(wallFill, run.wallHp / (float)Db.WallHp);
             wallFill.color = run.wallHp > 500 ? Pal.Green : run.wallHp > 250 ? Pal.Gold : Pal.Red;
             wallLabel.text = run.wallHp + "/" + Db.WallHp;
-            gemLabel.text = run.gems.ToString();
+            gemLabel.text = run.gold.ToString();
             if (speedBtn)
             {
                 bool unlocked = Meta.Unlocked("speed2");
@@ -198,7 +198,7 @@ namespace SB
             for (int i = 0; i < n && i < 18; i++)
             {
                 var c = run.cards[i];
-                var b = UI.Btn(cardStrip, c.def.rarity == Rarity.Legendary ? "btn_yellow" : c.def.rarity == Rarity.Epic ? "btn_blue" : "btn_grey", null, ShowOwnedCards);
+                var b = UI.Btn(cardStrip, c.def.rarity == Rarity.Legendary ? "btn_yellow" : c.def.rarity == Rarity.Rare ? "btn_blue" : "btn_grey", null, ShowOwnedCards);
                 b.GetComponent<PressFx>().sfx = null;
                 b.TL(i < 9 ? 0 : 1080 - 24 - 70, (i % 9) * 74, 70, 70);
                 var ic = UI.Img(b.transform, Art.Card(c.def.id)); ic.C(0, 3, 50, 50);
@@ -228,15 +228,29 @@ namespace SB
                 Sfx.Music("music_slot");
             }
             infoLabel.text = "";
+            mergeMode = false;
             RefreshHud(); RefreshCardStrip(); RefreshBoard(); RefreshSlotUI(true);
-            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!" : run.WaveKind == WaveType.Elite ? "ELITE enemies" : "+" + WaveGemsNow() + " gem", run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red);
+            string income = "+" + run.lastIncome + " gold";
+            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!  " + income : run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red);
             TutorialOnReady();
+            if (run.Has("slot_ban_stamp")) Tw.Delay(1.2f, () => { if (!disposed && phase == RunPhase.Ready) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => { run.bannedHero = h; }); });
         }
 
-        int WaveGemsNow()
+        /// Pick one of the 5 deck heroes (Ban Stamp, Old Crown). onClose without a pick = no hero.
+        void PickHeroPopup(string title, string text, System.Action<int> onPick, System.Action onDone = null)
         {
-            int g = Db.WaveGems(run.camp, run.wave);
-            return run.Has("rlt_lucky_purse") ? Mathf.RoundToInt(g * 1.25f) : g;
+            var p = new Popup(title, 980, 620, true);
+            p.onClose = onDone;
+            UI.Label(p.body, text, 3, Pal.Cream, TextAnchor.MiddleCenter).TC(0, 10, 880, 60);
+            for (int i = 0; i < 5; i++)
+            {
+                int h = i;
+                var b = UI.Btn(p.body, "btn_green", null, () => { onPick(h); Sfx.Play("card_pick"); p.Close(); RefreshSlotUI(); });
+                b.TC((i - 2) * 178, 110, 164, 164);
+                UI.Img(b.transform, Art.UnitIcon(run.deck[h].sprite)).C(0, 8, 128, 128);
+                var n = UI.Label(p.body, run.deck[h].name, 2, Color.white, TextAnchor.MiddleCenter, true, true);
+                n.wrap = false; n.TC((i - 2) * 178, 290, 176, 40);
+            }
         }
 
         void TweenCamera(float toBottom, float dur)
@@ -249,13 +263,14 @@ namespace SB
         public void StartBattle()
         {
             if (phase != RunPhase.Ready || spinning) return;
-            if (run.FieldCount == 0) { UI.Toast("You need at least 1 hero on the field!"); Sfx.Play("error"); return; }
+            if (run.units.Count == 0) { UI.Toast("You need at least 1 hero on the field!"); Sfx.Play("error"); return; }
             if (run.tutorial && tutStep < TutFreeSpins && run.wave == 1) return;
             Tutorial.Clear();
             CancelDrag();
+            mergeMode = false; run.x2Armed = false;
             phase = RunPhase.Busy;
             marksTarget = 0f;
-            foreach (var p in run.AllPieces()) if (p.view != null) p.view.pulse = 0;
+            foreach (var p in run.units) if (p.view != null) p.view.pulse = 0;
             Tw.Move(slotPanel, new Vector2(0, -PanelH - 40), 0.35f, null, () => slotPanel.gameObject.SetActive(false));
             TweenCamera(BattleBottom, 0.4f);
             Sfx.Play("battle_start"); Sfx.Music("music_battle");
@@ -287,7 +302,7 @@ namespace SB
             if (!Mathf.Approximately(marksAlpha, marksTarget))
             {
                 marksAlpha = Mathf.MoveTowards(marksAlpha, marksTarget, Time.unscaledDeltaTime * 4f);
-                foreach (var m in slotMarks) m.color = new Color(1, 1, 1, marksAlpha);
+                for (int i = 0; i < zoneMarks.Count; i++) { var c = zoneMarks[i].color; c.a = zoneAlpha[i] * marksAlpha; zoneMarks[i].color = c; }
             }
             if (shakeT > 0)
             {
@@ -300,14 +315,13 @@ namespace SB
                 int steps = Mathf.Max(1, Mathf.CeilToInt(sdt / 0.034f));
                 for (int i = 0; i < steps && !sim.finished; i++) sim.Step(sdt / steps);
                 bview.Tick(dt);
-                foreach (var p in run.bench) if (p != null && p.view != null) p.view.TickIdle(dt);
                 battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + Mathf.FloorToInt(sim.time) + "s" + (sim.overtime ? "  OVERTIME" : sim.SpeedMult > 1f ? "  speed up" : "");
                 if (sim.finished) EndWave();
             }
             else
             {
                 if (bview != null) bview.Tick(dt);
-                foreach (var p in run.AllPieces())
+                foreach (var p in run.units)
                     if (p.view != null && p.view.unit == null) p.view.TickIdle(Time.unscaledDeltaTime);
             }
         }
@@ -319,9 +333,9 @@ namespace SB
             phase = RunPhase.WaveEnd;
             Time.timeScale = 1f;
             bool lost = run.wallHp <= 0;
-            bool heroesDown = sim.AliveHeroes == 0;
+            int alive = sim.AliveHeroes;
+            bool heroesDown = alive == 0;
             sim.ApplyEndOfWave();
-            if (run.WaveKind != WaveType.Normal) run.elitesSeen++;
             Meta.Track("kill", sim.killed);
             RefreshHud();
             // the battle view keeps ticking (death fades, idle heroes) while the last effects play out
@@ -336,24 +350,22 @@ namespace SB
                 return;
             }
             int gold = Db.WaveGold(run.camp, run.wave);
-            if (run.Has("rlt_golden_lever")) gold = Mathf.RoundToInt(gold * 1.25f);
-            run.goldEarned += gold;
-            run.wavesCleared = run.wave;
-            run.OnWaveCleared();
+            run.goldEarned += gold;                 // camp reward, paid out on the result screen
+            int stored = run.chalice;
+            int ess = run.WinBattle(sim.time, alive, sim.heroes.Count);
             Meta.Track("wave");
             Sfx.Play("wave_clear");
-            Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", "+" + gold + " gold", Pal.Gold);
+            Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", "+" + ess + " Essence" + (stored > 0 ? "   Chalice +" + stored + " gold" : ""), Pal.Gold);
             // wait for the effects to finish, then heroes teleport home, revived and healed
             Tw.Delay(WaveEndWait, () =>
             {
                 if (disposed) return;
                 Sfx.Play("summon", 0.6f);
-                for (int i = 0; i < run.field.Length; i++)
+                foreach (var p in run.units)
                 {
-                    var p = run.field[i];
-                    if (p == null || p.view == null) continue;
+                    if (p.view == null) continue;
                     var v = p.view;
-                    Vector2 from = v.Pos, to = RunState.SlotPos(new Loc(false, i));
+                    Vector2 from = v.Pos, to = p.pos;
                     bool wasDead = v.unit != null && v.unit.dead;
                     v.ResetLook();
                     if (!wasDead && (from - to).sqrMagnitude > 0.01f) Fx.Play("smoke_poof", from + new Vector2(0, 0.5f), 0.8f);

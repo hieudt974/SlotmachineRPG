@@ -27,7 +27,7 @@ namespace SB
         readonly List<Button> heroBtns = new List<Button>();
         readonly List<EnemyDef> queue = new List<EnemyDef>();
         readonly List<string> log = new List<string>();
-        int tier = 1, level = 1;
+        int tier = Db.SkillTier, level = 1;   // tier 1 heroes have no skill yet
         bool god, dummy;
         static readonly float[] Speeds = { 1f, 2f, 0.5f, 0.25f };
         int speedIdx;
@@ -67,8 +67,8 @@ namespace SB
             worldRoot.SetParent(Game.I.world, false);
             WorldSprite(Art.World("Bg/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
             WorldSprite(Art.World("Bg/wall", 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall);
-            for (int i = 0; i < Db.FieldSlots; i++)
-                WorldSprite(Art.World("UI/field_slot"), RunState.SlotPos(new Loc(false, i)) + new Vector2(0, 0.45f), Z.Slots).transform.localScale = Vector3.one * 1.35f;
+            for (int i = 0; i < grid.Length; i++)
+                WorldSprite(Art.World("UI/field_slot"), GridPos(i) + new Vector2(0, 0.45f), Z.Slots).transform.localScale = Vector3.one * 1.35f;
         }
 
         SpriteRenderer WorldSprite(Sprite s, Vector2 pos, int order)
@@ -196,17 +196,22 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ heroes
+        /// The sandbox keeps the 3x3 grid (front, middle, back row) to place its heroes.
+        readonly HeroPiece[] grid = new HeroPiece[9];
+        static readonly float[] GridX = { -2.5f, 0f, 2.5f };
+        static Vector2 GridPos(int i) => new Vector2(GridX[i % 3], Db.RowY[i / 3]);
+
         public void AddHero(int deckIdx)
         {
             if (Fighting) return;
             var def = run.deck[deckIdx];
             int row = def.role == Role.Tanker ? 0 : def.role == Role.Attacker ? 1 : 2;
             int slot = -1;
-            foreach (int c in new[] { 1, 0, 2 }) if (run.field[row * 3 + c] == null) { slot = row * 3 + c; break; }
-            if (slot < 0) for (int i = 0; i < run.field.Length; i++) if (run.field[i] == null) { slot = i; break; }
+            foreach (int c in new[] { 1, 0, 2 }) if (grid[row * 3 + c] == null) { slot = row * 3 + c; break; }
+            if (slot < 0) for (int i = 0; i < grid.Length; i++) if (grid[i] == null) { slot = i; break; }
             if (slot < 0) { UI.Toast("Field is full: tap a hero on the field to remove it"); Sfx.Play("error"); return; }
-            var p = new HeroPiece { deckIdx = deckIdx, tier = tier };
-            run.field[slot] = p;
+            var p = new HeroPiece { deckIdx = deckIdx, tier = tier, pos = GridPos(slot) };
+            grid[slot] = p; run.units.Add(p);
             MakeView(p, slot);
             Sfx.Play("hero_spawn", 0.6f);
         }
@@ -215,30 +220,30 @@ namespace SB
         {
             p.view = new UnitView(run.deck[p.deckIdx].sprite, true);
             p.view.SetTier(p.tier);
-            p.view.SetPos(RunState.SlotPos(new Loc(false, slot)));
+            p.view.SetPos(p.pos);
         }
 
         void RemoveHero(int slot)
         {
-            var p = run.field[slot];
+            var p = grid[slot];
             if (p == null) return;
             if (p.view != null) p.view.Destroy();
-            run.field[slot] = null;
+            grid[slot] = null; run.units.Remove(p);
             Sfx.Play("ui_back");
         }
 
         public void ClearHeroes()
         {
             if (Fighting) { UI.Toast("Stop the fight first"); return; }
-            for (int i = 0; i < run.field.Length; i++) RemoveHero(i);
+            for (int i = 0; i < grid.Length; i++) RemoveHero(i);
         }
 
         public void Tap(Vector2 screen)
         {
             if (Fighting) return;
             Vector2 w = Game.I.ScreenToWorld(screen);
-            for (int i = 0; i < run.field.Length; i++)
-                if (run.field[i] != null && Vector2.Distance(w, RunState.SlotPos(new Loc(false, i)) + new Vector2(0, 0.6f)) < 1.1f) { RemoveHero(i); return; }
+            for (int i = 0; i < grid.Length; i++)
+                if (grid[i] != null && Vector2.Distance(w, GridPos(i) + new Vector2(0, 0.6f)) < 1.1f) { RemoveHero(i); return; }
         }
 
         // ------------------------------------------------------------------ enemies
@@ -267,7 +272,7 @@ namespace SB
         public void ToggleFight()
         {
             if (Fighting) { StopFight(); return; }
-            if (run.FieldCount == 0) { UI.Toast("Place at least 1 hero"); Sfx.Play("error"); return; }
+            if (run.units.Count == 0) { UI.Toast("Place at least 1 hero"); Sfx.Play("error"); return; }
             sim = new BattleSim(run, true);
             bview = new BattleView(sim);
             var onSkill = sim.onSkill;
@@ -294,9 +299,9 @@ namespace SB
             bview = null; sim = null;
             Time.timeScale = 1f;
             // rebuild hero views: dead heroes faded out, living ones walked away from their slots
-            for (int i = 0; i < run.field.Length; i++)
+            for (int i = 0; i < grid.Length; i++)
             {
-                var p = run.field[i];
+                var p = grid[i];
                 if (p == null) continue;
                 if (p.view != null) p.view.Destroy();
                 p.unit = null;
@@ -327,8 +332,8 @@ namespace SB
             }
             else
             {
-                foreach (var p in run.field) if (p != null && p.view != null) p.view.TickIdle(Time.unscaledDeltaTime);
-                statusLabel.text = run.FieldCount + " heroes  " + queue.Count + " enemies queued";
+                foreach (var p in grid) if (p != null && p.view != null) p.view.TickIdle(Time.unscaledDeltaTime);
+                statusLabel.text = run.units.Count + " heroes  " + queue.Count + " enemies queued";
             }
         }
 

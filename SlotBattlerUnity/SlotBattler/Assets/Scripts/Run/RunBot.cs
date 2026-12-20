@@ -8,9 +8,17 @@ namespace SB
     {
         int botShotWave = -1, botBattleShots;
         float botBattleT;
+        bool botMoved;
         AutoPlay botAp;      // set while AutoPlay drives the run (screenshots of slot effects)
 
-        Vector2 BotScreen(Loc l) => Game.I.cam.WorldToScreenPoint(RunState.SlotPos(l) + new Vector2(0, 0.6f));
+        Vector2 BotScreen(Vector2 world) => Game.I.cam.WorldToScreenPoint(world + new Vector2(0, 0.6f));
+
+        void BotDrag(Vector2 from, Vector2 to, string shot)
+        {
+            BoardDown(from); BoardDrag(from + new Vector2(60, 60)); BoardDrag(to);
+            if (shot != null) botAp.ShotOnce(shot);
+            BoardUp(to);
+        }
 
         public void BotStep(AutoPlay ap)
         {
@@ -20,43 +28,45 @@ namespace SB
                 case RunPhase.Ready:
                 {
                     if (spinning) return;
-                    if (run.wave == 1) ap.ShotOnce("run" + run.camp.index + "_ready_start");
-                    // merge pairs with a double tap
-                    foreach (var p in run.AllPieces())
+                    string tag = "run" + run.camp.index;
+                    if (run.wave == 1) ap.ShotOnce(tag + "_ready_start");
+                    // merge pairs: MERGE on, drag one hero onto its twin
+                    foreach (var p in run.units)
                     {
-                        if (run.MergePartner(p) == null) continue;
-                        ap.ShotOnce("run" + run.camp.index + "_merge_hint");
-                        var sp = BotScreen(run.Find(p));
-                        BoardDown(sp); BoardUp(sp); BoardDown(sp); BoardUp(sp);
-                        ap.ShotOnce("run" + run.camp.index + "_merged");
+                        var o = run.MergePartner(p);
+                        if (o == null) continue;
+                        if (!mergeMode) { mergeTool.onClick.Invoke(); ap.ShotOnce(tag + "_merge_mode"); return; }
+                        BotDrag(BotScreen(p.pos), BotScreen(o.pos), tag + "_merge_drag");
+                        ap.ShotOnce(tag + "_merged");
                         return;
                     }
-                    // drag bench heroes onto free field slots
-                    for (int b = 0; b < run.bench.Length; b++)
+                    if (mergeMode) { mergeTool.onClick.Invoke(); return; }
+                    if (Tutorial.Active && run.tutorial && tutStep != TutDone && tutStep != TutFreeSpins && tutStep != TutW2Free) return;   // a forced step is handled by AutoPlay
+                    var slot = run.slot;
+                    bool free = !run.tutorial || tutStep == TutDone;
+                    // once per run: move a hero to a free spot of the zone
+                    if (free && !botMoved && run.units.Count > 0)
                     {
-                        if (run.bench[b] == null) continue;
-                        for (int f = 0; f < run.field.Length; f++)
-                        {
-                            if (run.field[f] != null) continue;
-                            Vector2 a = BotScreen(new Loc(true, b)), to = BotScreen(new Loc(false, f));
-                            BoardDown(a); BoardDrag(a + new Vector2(60, 60)); BoardDrag(to);
-                            ap.ShotOnce("run" + run.camp.index + "_dragging");
-                            BoardUp(to);
-                            return;
-                        }
-                    }
-                    if (Tutorial.Active && run.tutorial && tutStep != TutMerge && tutStep != TutDone && tutStep != TutFreeSpins && tutStep != TutW2Free) return;   // a forced step is handled by AutoPlay
-                    if (run.gems >= run.SpinCost)
-                    {
-                        if (!run.tutorial && run.slot.hasBoard && run.holdsUsed == 0 && run.slot.holdCol < 0)
-                        {
-                            int col = HoldColumnHint();
-                            if (col >= 0) { colBtn[col].onClick.Invoke(); ap.ShotOnce("run" + run.camp.index + "_hold"); }
-                        }
-                        spinBtn.onClick.Invoke();
+                        botMoved = true;
+                        BotDrag(BotScreen(run.units[0].pos), BotScreen(new Vector2(Db.ZoneXMin + 0.5f, Db.ZoneYMin + 0.5f)), tag + "_dragging");
+                        ap.ShotOnce(tag + "_moved");
                         return;
                     }
-                    if (run.slot.hintValid && run.NudgeCost == 0) { arrowBtn[HintArrow()].onClick.Invoke(); return; }
+                    if (free && slot.hasBoard)
+                    {
+                        if (run.fangReady && slot.FangHint() >= 0) { cellBtn[slot.FangHint()].onClick.Invoke(); ap.ShotOnce(tag + "_fang"); return; }
+                        if (slot.hintValid && run.nudgeCharges > 0) { arrowBtn[HintArrow()].onClick.Invoke(); ap.ShotOnce(tag + "_nudge"); return; }
+                    }
+                    // field full and no pair: sell the weakest hero to open the slot machine again
+                    if (free && run.AtLimit && run.gold + Db.SellPrice(1) >= run.SpinCost && run.units.Count > 1)
+                    {
+                        var weak = run.units[0];
+                        foreach (var p in run.units) if (p.tier < weak.tier) weak = p;
+                        ap.ShotOnce(tag + "_full");
+                        BotDrag(BotScreen(weak.pos), RectTransformUtility.WorldToScreenPoint(Game.I.cam, spinBtn.transform.position), tag + "_sell");
+                        return;
+                    }
+                    if (run.CanAffordSpin && !run.AtLimit) { spinBtn.onClick.Invoke(); return; }
                     if (botShotWave != run.wave && (run.wave <= 3 || run.wave % 5 == 0)) { botShotWave = run.wave; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_ready_end"); }
                     botBattleShots = 0; botBattleT = Time.realtimeSinceStartup;
                     battleBtn.onClick.Invoke();
@@ -87,7 +97,7 @@ namespace SB
                     var btns = overlay.GetComponentsInChildren<Button>();
                     if (btns.Length > 0)
                     {
-                        ap.Log("camp " + run.camp.index + " wave " + run.wave + " cleared, wall " + run.wallHp + ", pieces " + (run.FieldCount + run.BenchCount));
+                        ap.Log("camp " + run.camp.index + " wave " + run.wave + " cleared, wall " + run.wallHp + ", gold " + run.gold + ", heroes " + run.units.Count);
                         btns[0].onClick.Invoke();
                     }
                     break;

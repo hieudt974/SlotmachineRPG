@@ -31,8 +31,8 @@ public static class BotMain
             {
                 if (camps != null && camps.IndexOf((char)('0' + c)) < 0) continue;
                 float target = float.Parse(tg[Math.Min(c - 1, tg.Length - 1)], CultureInfo.InvariantCulture);
-                float lo = 0.4f, hi = 40f;
-                for (int it = 0; it < 7; it++)
+                float lo = 0.1f, hi = 12f;
+                for (int it = 0; it < 9; it++)
                 {
                     float mid = (lo + hi) / 2f; Balance.CampMult[c - 1] = mid;
                     int wins = 0;
