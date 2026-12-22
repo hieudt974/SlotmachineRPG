@@ -281,7 +281,15 @@ namespace SB
         // =================================================================================
         void RunOnboarding()
         {
-            ShowUnlock(Meta.PendingUnlocks(), 0);
+            ShowNewHeroes(Meta.PendingHeroes(), 0);
+        }
+
+        void ShowNewHeroes(List<HeroDef> list, int i)
+        {
+            if (!this) return;
+            if (i >= list.Count) { ShowUnlock(Meta.PendingUnlocks(), 0); return; }
+            Save.SetFlag("hero_" + list[i].id);
+            NewHeroPopup.Show(list[i], () => ShowNewHeroes(list, i + 1));
         }
 
         void ShowUnlock(List<string> list, int i)
@@ -432,12 +440,12 @@ namespace SB
             }
 
             // ---- header between the side buttons ----
-            if (allDone)
-                UI.Label(box, "You have finished the demo!", 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 24, 600, 140);
-            else
             {
-                UI.Label(box, "Team Power", 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TC(0, 36, 600, 34);
-                UI.Label(box, team.ToString(), 5, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 74, 600, 76);
+                UI.Label(box, allDone ? "You have finished the demo!" : "Team Power  <#ffd76e>" + team + "</>", 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(0, 14, 600, 44);
+                // the team at a glance: tap to change it
+                var tb = UI.Btn(box, "panel_dark", null, () => home.OnTab(HomeScreen.TabHeroes));
+                tb.TC(0, 62, 560, 116);
+                for (int i = 0; i < Save.D.deck.Count; i++) UI.Img(tb.transform, Art.Face(Db.Hero(Save.D.deck[i]).sprite)).C((i - 2) * 104f, 4, 96, 96);
             }
 
             // ---- camp card ----
@@ -449,14 +457,15 @@ namespace SB
 
             UI.Label(ct, def.name, 4, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 90, 780, 60);
             UI.Label(ct, def.waves + " Waves" + (def.boss != null ? " - Boss fight" : ""), 3, Pal.Brown, TextAnchor.MiddleCenter).TC(0, 152, 780, 44);
-            string cpCol = team >= def.recCp ? "#3e8948" : "#a22633";
-            UI.Label(ct, "Recommended power: <#733e39>" + def.recCp + "</>   Yours: <" + cpCol + ">" + team + "</>",
+            string cpCol = team >= def.recCp ? "#2f7a4a" : "#8c2f3d";
+            UI.Label(ct, "Recommended power: <#6b4238>" + def.recCp + "</>   Yours: <" + cpCol + ">" + team + "</>",
                 3, Pal.Ink, TextAnchor.MiddleCenter).TC(0, 204, 920, 44);
 
             // enemy preview
             const float EnH = 340f, EnBase = 58f;
-            var en = UI.Panel(ct, "panel_inset", false, "enemies").TC(0, 262, 920, EnH);
-            UI.Label(en.transform, "ENEMIES", 2, Pal.Light, TextAnchor.MiddleLeft, true, true).TL(28, 16, 300, 32);
+            var en = UI.Btn(ct, "panel_inset", null, () => CampInfoPopup.Show(def)).TC(0, 262, 920, EnH);
+            UI.Label(en.transform, def.ruleName != null ? "<#ffd76e>" + def.ruleName + ":</> " + def.ruleDesc : "ENEMIES", 2, Pal.Light, TextAnchor.MiddleLeft, true, true).TL(28, 14, 800, 34);
+            UI.Icon(en.transform, "info", 56).TR(16, 14, 56, 56);
             var ids = new List<string>();
             var kinds = new List<int>();   // 0 normal, 1 elite, 2 boss
             if (def.slots != null) foreach (var s in def.slots) { ids.Add(s); kinds.Add(0); }
@@ -496,6 +505,11 @@ namespace SB
                 MetaUi.Portrait(en.transform, sprites[i], sizes[i]).Pin(0.5f, 0f, x, EnBase);
                 if (kinds[i] > 0)
                     UI.Icon(en.transform, kinds[i] == 2 ? "skull_boss" : "skull_elite", 48).Pin(0.5f, 0f, Mathf.Round(cx), 8f);
+                else
+                {   // what this monster is good at
+                    var tr = Db.Enemy(ids[i]).Traits();
+                    if (tr.Count > 0) UI.Icon(en.transform, tr[0][0], 48).Pin(0.5f, 0f, Mathf.Round(cx), 8f);
+                }
                 ex += dw + EnGap;
             }
 

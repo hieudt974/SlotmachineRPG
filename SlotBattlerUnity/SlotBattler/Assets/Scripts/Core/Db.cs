@@ -9,15 +9,32 @@ namespace SB
     public enum WaveType { Normal, Elite, Boss }
     public enum Rarity { Common, Uncommon, Rare, Legendary }
 
+    /// One of the two skills offered at an evolution. Active skills run on their own cooldown, the others are always on.
+    public class SkillDef
+    {
+        public string id, name, desc;
+        public float cd;                          // seconds, 0 = passive / changed attack
+        public bool Active => cd > 0;
+        public string Kind => Active ? "ACTIVE  " + cd.ToString("0.#") + "s" : kind;
+        public string kind = "PASSIVE";
+    }
+
     public class HeroDef
     {
-        public string id, name, sprite;
-        public int diamondValue;      // 1500 = common pool, 6000 = rare pool
+        public string id, name, title, blurb;
+        public string art;                        // sheet name without the form suffix
         public Role role;
         public bool melee;
-        public float atk, hp, amr, aspd, range, skillCd, moveSpd;
-        public string skillName, skillDesc, star1Desc;
-        public bool IsRare => diamondValue >= 6000;
+        public float atk, hp, amr, aspd, range, moveSpd;
+        public string proj;                       // projectile of the basic attack (ranged heroes)
+        public string[] forms;                    // names of the 4 forms
+        public string traitName, traitDesc;       // what makes the hero different from level 1 on
+        public int unlock;                        // joins after this many cleared camps (0 = from the start)
+        public HeroDef Trait(string name, string desc) { traitName = name; traitDesc = desc; return this; }
+        public HeroDef After(int camps) { unlock = camps; return this; }
+        public SkillDef[][] skills;               // [evolution 0..2][choice 0..1]
+        public string Sprite(int form) => art + "_f" + Mathf.Clamp(form, 1, Db.MaxForm);
+        public string sprite => art + "_f1";
     }
 
     public class EnemyDef
@@ -31,7 +48,59 @@ namespace SB
         public float spawnShieldPct;  // A1
         public float knockbackChance; // D1
         public float scale = 1f;
+        public string proj = "arrow_thorn"; public float projArc;
         public float weight;          // level-design weight, computed
+        // what the monster is good at: every trait has heroes that answer it
+        public bool flying;           // melee heroes deal half damage
+        public bool armored;          // basic attacks deal half damage, skills and poison go through
+        public float thorns;          // share of melee basic damage thrown back
+        public float dodge;           // chance that a basic attack passes through
+        public bool runner;           // ignores the heroes and runs for the wall
+        public bool bomber;           // blows up next to the first hero it meets
+        public bool pack;             // gets faster each time another monster falls
+        public string splitInto;      // leaves two of these behind
+        public float splash;          // radius of its projectile
+
+        /// (icon, name, what it does) of every trait, for the campaign page and the enemy sheet.
+        public List<string[]> Traits()
+        {
+            var l = new List<string[]>();
+            if (flying) l.Add(new[] { "tr_fly", "Flying", "Melee heroes deal half damage to it." });
+            if (armored) l.Add(new[] { "tr_armor", "Armored", "Basic attacks deal half damage. Skills, fire and poison go through." });
+            if (thorns > 0) l.Add(new[] { "tr_thorns", "Thorns", "Throws " + Mathf.RoundToInt(thorns * 100) + "% of melee damage back." });
+            if (dodge > 0) l.Add(new[] { "tr_dodge", "Ghostly", Mathf.RoundToInt(dodge * 100) + "% of basic attacks pass through it." });
+            if (runner) l.Add(new[] { "tr_run", "Runner", "Ignores your heroes and runs for the wall." });
+            if (bomber) l.Add(new[] { "tr_bomb", "Bomber", "Blows up next to the first hero it meets." });
+            if (pack) l.Add(new[] { "tr_pack", "Pack", "Gets faster each time another monster falls." });
+            if (splitInto != null) l.Add(new[] { "tr_split", "Splitter", "Breaks into two small ones when it dies." });
+            if (spawnShieldPct > 0) l.Add(new[] { "tr_armor", "Shielded", "Arrives with a shield." });
+            if (splash > 0) l.Add(new[] { "tr_bomb", "Splash", "Its shots hit everyone around the target." });
+            string sk = SkillText(skill);
+            if (sk != null) l.Add(new[] { type == EnemyType.Boss ? "skull_boss" : "skull_elite", "Skill", sk });
+            return l;
+        }
+
+        static string SkillText(string s)
+        {
+            switch (s)
+            {
+                case "stomp": case "boss_stomp": return "Stomps the ground: damage and stun all around.";
+                case "thrust": case "boss_thrust": return "Charges a line and throws heroes back.";
+                case "boss_charge": return "Runs down a lane and scatters everyone in it.";
+                case "sweep": case "boss_sweep": return "Sweeps a wide arc and knocks heroes away.";
+                case "heavy_bolt": return "Aims a heavy bolt at the hero furthest away.";
+                case "heal_slam": return "Slams the ground and heals.";
+                case "blink": case "boss_blink": return "Jumps onto your weakest hero.";
+                case "boss_breath": return "Breathes fire in a cone. It keeps burning.";
+                case "wail": return "Wails: heroes around move and attack 40% slower.";
+                case "barrage": return "Throws three bombs at random heroes.";
+                case "shaman": return "Heals and shields the other monsters.";
+                case "boss_howl": return "Howls: the pack gets faster and two wolves join.";
+                case "boss_raid": return "Throws five daggers, vanishes and calls two Looters.";
+                case "boss_quake": return "Shakes the ground while boulders fall on your heroes.";
+                default: return null;
+            }
+        }
     }
 
     public class CampDef
@@ -44,6 +113,8 @@ namespace SB
         public string boss;           // may be null
         public float coef;            // camp stat coefficient
         public int recCp;
+        public string rule, ruleName, ruleDesc;   // what is special about the map (null = nothing)
+        public string tip;            // who does well here
         public int totalGold;
     }
 
@@ -57,36 +128,43 @@ namespace SB
     /// Static game data transcribed from the GDD workbook ([SM] Slot Machine Master.xlsx).
     public static class Db
     {
-        // ---------------- Tier (Hero Design, section 6) ----------------
-        public const int MaxTier = 7;
-        public static readonly string[] TierName = { "", "Recruit", "Squire", "Knight I", "Knight II", "Commander I", "Commander II", "Warlord" };
-        public static readonly float[] TierCoef = { 0, 1f, 2.5f, 5.8f, 12.3f, 25f, 57f, 121f };
-        /// Selling a hero gives back half a base spin, doubled per tier.
-        public static int SellPrice(int tier) => 50 * (1 << (tier - 1));
-        /// A freshly summoned hero only has its basic attack: merging unlocks the skill, then the passive.
-        public const int SkillTier = 2, PassiveTier = 3;
-        /// Higher tiers are drawn bigger so they stand out from fresh recruits.
-        public static float TierScale(int tier) => 1f + 0.12f * (tier - 1);
+        // ---------------- Unit levels and evolution ----------------
+        /// A summoned hero is level 1 and worth 1 XP. Absorbing a hero takes over all of its XP (+1 when it is the same hero),
+        /// so nothing is ever lost by feeding. A level costs 1 XP up to level 5, then 2, 3 and 4 (one more per form).
+        /// At levels 5, 10 and 15 a hero evolves: new look, a stat jump and a choice of 1 of 2 skills.
+        public const int MaxLevel = 20, MaxForm = 4, SameHeroBonus = 1;
+        public static readonly int[] EvolveLevel = { 5, 10, 15 };
+        public static readonly float[] FormMult = { 0, 1f, 1.25f, 1.6f, 2.1f };
+        public static int Form(int unitLevel) { int f = 1; foreach (int l in EvolveLevel) if (unitLevel >= l) f++; return f; }
+        /// Total XP of a level: 1, 2, 3, 4, 5, 7, 9 .. 15 (level 10) .. 30 (level 15) .. 50 (level 20).
+        public static int XpFor(int unitLevel) { int x = 1; for (int l = 1; l < unitLevel; l++) x += 1 + Mathf.Min(3, l / 5); return x; }
+        public static int LevelOf(int xp) { int l = 1; while (l < MaxLevel && xp >= XpFor(l + 1)) l++; return l; }
+        /// Progress to the next level, 0..1 (1 at the cap).
+        public static float LevelProgress(int xp) { int l = LevelOf(xp); return l >= MaxLevel ? 1f : (xp - XpFor(l)) / (float)(XpFor(l + 1) - XpFor(l)); }
+        public static float UnitMult(int unitLevel) => (1f + 0.3f * (unitLevel - 1)) * FormMult[Form(unitLevel)];
+        public static int SellPrice(int unitLevel) => 40 + 30 * unitLevel;
 
         // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
-        /// The n-th paid spin of a wave costs 100 + 50(n - 1) Gold; the price is back to 100 on the next wave.
-        public const int SpinCostBase = 100, SpinCostStep = 50;
+        /// The n-th paid spin of a wave costs 100 * n Gold; the price is back to 100 on the next wave.
+        public const int SpinCostBase = 100, SpinCostStep = 100;
         public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
-        public const int NudgePerWave = 1, GoldenCrestRefunds = 2;
+        /// Free tools: every spin comes with one Nudge (a column one step down), every wave with one Bomb (blows up a symbol).
+        public const int NudgePerSpin = 1, NudgeMax = 3, BombPerWave = 1, GoldenCrestRefunds = 2;
         /// Gold of a wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
-        public const int WaveGoldBase = 400, WaveGoldWin = 100, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
+        public const int WaveGoldBase = 350, WaveGoldWin = 50, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
         public const float SpeedBonusFullTime = 15f, SpeedBonusZeroTime = 45f;
         /// Essence (card rerolls): 1 per cleared wave, +3 at wave 5, +5 at wave 10.
         public const int EssencePerWave = 1, RerollCost = 1;
         public static int EssenceMilestone(int wave) => wave == 5 ? 3 : wave == 10 ? 5 : 0;
-        /// Heroes on the field. At the limit the slot machine is closed until a merge or a sale frees a place.
-        public const int UnitLimit = 5;
+        /// Heroes on the field. At the limit the slot machine is closed until an absorb or a sale frees a place.
+        public const int UnitLimit = 6;
         public const float FirstReelStop = 0.2f, ReelStopInterval = 0.1f, AnticipationDelay = 0.25f;
 
         // ---------------- Battle config (Battle Logic) ----------------
         public const float WallY = -6.5f, FieldTop = 14f, FieldHalfW = 5.5f;
+        public const float DiveY = 5f;         // Shadowstep waits until an enemy is this deep (or has stopped to fight)
         public const float EngageY = 7.5f;     // heroes only walk up to enemies that came below this line
         /// Heroes stand anywhere inside this zone (free drag and drop). New heroes land on the row of their role.
         public const float ZoneXMin = -4.7f, ZoneXMax = 4.7f, ZoneYMin = -4.4f, ZoneYMax = 3.2f;
@@ -105,15 +183,28 @@ namespace SB
         // ---------------- Heroes (Heroes DOC) ----------------
         public static readonly List<HeroDef> Heroes = new List<HeroDef>();
         static readonly Dictionary<string, HeroDef> heroById = new Dictionary<string, HeroDef>();
-        public static readonly string[] StarterDeck = { "H_FLAGMAN", "H_COMBO", "H_SPLASH", "H_LASERBEAM", "H_RADIANCE" };
+        public static readonly List<string> StarterDeck = new List<string>();
 
-        static void H(string id, string name, string sprite, int dv, Role role, bool melee, float atk, float hp, float amr, float aspd, float range, float cd, float move,
-            string skillName, string skillDesc, string star1)
+        static HeroDef H(string id, string name, string title, string art, Role role, bool melee, float atk, float hp, float amr, float aspd, float range, float move, string proj, string blurb, string[] forms, params SkillDef[] sk)
         {
-            var h = new HeroDef { id = id, name = name, sprite = sprite, diamondValue = dv, role = role, melee = melee, atk = atk, hp = hp, amr = amr, aspd = aspd, range = range, skillCd = cd / 1000f, moveSpd = move, skillName = skillName, skillDesc = skillDesc, star1Desc = star1 };
+            var h = new HeroDef
+            {
+                id = id, name = name, title = title, art = art, role = role, melee = melee, atk = atk, hp = hp, amr = amr, aspd = aspd, range = range, moveSpd = move,
+                proj = proj, blurb = blurb, forms = forms, skills = new[] { new[] { sk[0], sk[1] }, new[] { sk[2], sk[3] }, new[] { sk[4], sk[5] } },
+            };
             Heroes.Add(h); heroById[id] = h;
+            return h;
         }
-        public static HeroDef Hero(string id) => heroById.TryGetValue(id, out var h) ? h : Heroes[0];
+        static SkillDef Act(string id, string name, float cd, string desc) => new SkillDef { id = id, name = name, cd = cd, desc = desc };
+        static SkillDef Pas(string id, string name, string desc) => new SkillDef { id = id, name = name, desc = desc };
+        static SkillDef Atk(string id, string name, string desc) => new SkillDef { id = id, name = name, desc = desc, kind = "ATTACK" };
+        public static HeroDef Hero(string id) => id != null && heroById.TryGetValue(id, out var h) ? h : Heroes[0];
+        public static bool IsHero(string id) => id != null && heroById.ContainsKey(id);
+
+        /// Things heroes build or raise in battle. atk / hp / amr are multiples of their owner's stats.
+        public static readonly Dictionary<string, HeroDef> Summons = new Dictionary<string, HeroDef>();
+        static void S(string id, string name, string art, bool melee, float atk, float hp, float amr, float aspd, float range, float move, string proj = null) =>
+            Summons[id] = new HeroDef { id = id, name = name, art = art, role = Role.Attacker, melee = melee, atk = atk, hp = hp, amr = amr, aspd = aspd, range = range, moveSpd = move, proj = proj };
 
         // ---------------- Enemies (Enemies List) ----------------
         public static readonly Dictionary<string, EnemyDef> Enemies = new Dictionary<string, EnemyDef>();
@@ -124,6 +215,7 @@ namespace SB
             Enemies[id] = e;
             return e;
         }
+        static void Shot(EnemyDef e, string proj, float arc = 0f) { e.proj = proj; e.projArc = arc; }
         public static EnemyDef Enemy(string id) => Enemies[id];
 
         // ---------------- Campaign ----------------
@@ -157,12 +249,13 @@ namespace SB
 
         // ---------------- Level Design (few enemies per wave, one letter = one enemy of camp slot A..D) ----------------
         // Elite / boss waves add their elite or boss on top of the escort listed here.
-        static readonly string[] Waves8 = { "A", "AAA", "AABB", "AB", "AABBC", "AABBCC", "AAABBBCC", "ABC" };
-        static readonly string[] Waves10 = { "A", "AAA", "AAB", "AABB", "AA", "AABBC", "AAABBC", "AABBCC", "AAABBCC", "ABC" };
+        // Slots: A = melee, B = ranged, C = tough, D = swarm.
+        static readonly string[] Waves8 = { "A", "AAA", "AABB", "AB", "AADDC", "AABBCC", "AAADDBCC", "ABC" };
+        static readonly string[] Waves10 = { "A", "AAA", "AAB", "ADDD", "AA", "AABBC", "AADDDB", "AABBCC", "AADDBBC", "ABC" };
         static readonly string[] Waves15 =
         {
-            "A", "AAA", "AAB", "AABB", "AA", "AABBC", "AABCC", "AABBCC", "AABBCCD", "ABC",
-            "AABBCDD", "AABBCCDD", "AAABBCCDD", "AAABBBCCDD", "ABCD",
+            "A", "AAA", "AAB", "ADDD", "AA", "AABBC", "AADDDB", "AABBCC", "ADDDDBC", "ABC",
+            "AABBCDD", "AABBCCDD", "AAABBCCDD", "AAABBDDDD", "ABCD",
         };
         /// Normal enemies of a wave, in spawn order.
         public static List<EnemyDef> WaveEnemies(CampDef c, int wave)
@@ -211,7 +304,7 @@ namespace SB
         /// CP Hero = 120 * m_level * m_rank * (0.3 f_atk + 0.3 f_hp + S f_skill) with neutral secondary stats.
         public static int HeroCp(int level, int star)
         {
-            float s = star >= 1 ? 0.52f : 0.4f;
+            float s = 0.4f;
             return Mathf.RoundToInt(120f * LevelMult(level) * StarMult(star) * (0.3f + 0.3f + s));
         }
 
@@ -219,52 +312,169 @@ namespace SB
 
         static void Build()
         {
-            // id, name, sprite, value, role, melee, atk, hp, amr, aspd, range, cd(ms), move
-            H("H_FLAGMAN", "Banner Guard", "hero_banner_guard", 1500, Role.Tanker, true, 75, 550, 34.4f, 75, 1.25f, 8500, 3f,
-                "Guardian Banner", "Shields self for 20% of max HP and nearby allies for 10% of own max HP, for 3s.", "Starts each battle with 50% cooldown charged.");
-            H("H_COMBO", "Whirl Axe", "hero_whirl_axe", 1500, Role.Attacker, true, 118, 442, 27.6f, 50, 1.25f, 3500, 2.75f,
-                "Whirling Axe", "Spins the axe, dealing 150% ATK to enemies around.", "+25% spin radius.");
-            H("H_SPLASH", "Blastcap", "hero_blastcap", 1500, Role.Attacker, false, 150, 409, 25.6f, 50, 6f, 5000, 2.5f,
-                "Bomb Toss", "Throws a bomb dealing 200% ATK to all enemies in the blast.", "+25% blast radius.");
-            H("H_LASERBEAM", "Prism Caster", "hero_prism_caster", 1500, Role.Attacker, false, 150, 450, 28.1f, 50, 6.5f, 6000, 2.25f,
-                "Scorching Beam", "Charges, then fires a beam for 2s, dealing 20% ATK every 0.1s to all enemies in it.", "+25% beam radius.");
-            H("H_RADIANCE", "Dawn Mystic", "hero_dawn_mystic", 1500, Role.Support, false, 94, 436, 27.3f, 50, 5f, 6000, 2.75f,
-                "Sunlight", "Calls sunlight for 4s: every 0.5s deals 30% ATK to enemies and heals allies in the area for 20% ATK.", "+2s sunlight duration.");
-            H("H_SLOW", "Frost Matron", "hero_frost_matron", 1500, Role.Support, false, 99, 357, 22.3f, 50, 6.5f, 7500, 2.5f,
-                "Ice Orb", "Fires an ice orb that shatters into shards, each dealing 200% damage and stunning for 1.2s.", "Enemies hit by the skill are slowed by 50% for 3s.");
-            H("H_DEVOURER", "Gulp Ooze", "hero_gulp_ooze", 1500, Role.Tanker, true, 67, 495, 30.9f, 50, 1.25f, 6000, 3f,
-                "Devour", "Swallows 1 enemy and heals 5% max HP (Elite/Boss: deals 200% damage). Each cast: +1% max HP.", "Heals 2.5% max HP every 5s.");
-            H("H_ASSASSIN", "Veilknife", "hero_veilknife", 1500, Role.Attacker, true, 112, 375, 23.4f, 75, 1.5f, 5500, 3f,
-                "Assassinate", "Dashes to the enemy with the lowest max HP, instantly deals 200% ATK, then stealths for 1.5s.", "+50% ATK while in stealth.");
-            H("H_SPLASHPOTION", "Vial Tosser", "hero_vial_tosser", 1500, Role.Support, false, 105, 417, 26.1f, 50, 5f, 6000, 2.75f,
-                "Potion Toss", "Throws a potion healing the 2 lowest-HP allies for 100% ATK, then deals 100% ATK to enemies nearby.", "Healed allies recover an extra 10% ATK per second for 3s.");
-            H("H_ZEUS", "Storm Colossus", "hero_storm_colossus", 6000, Role.Attacker, false, 144, 393, 24.6f, 50, 6f, 6000, 2.5f,
-                "Thunder Strike", "Strikes random enemies with lightning 3 times, each dealing 80% ATK in an area.", "+20% ATK for 5s after a kill.");
-            H("H_POSEIDON", "Tidebreaker", "hero_tidebreaker", 6000, Role.Tanker, true, 64, 603, 37.7f, 50, 1.25f, 7000, 3f,
-                "Raging Wave", "Summons a wave that knocks enemies back, dealing 250% ATK.", "The wave pushes farther and slows by 50% for 3s.");
-            H("H_MISSILE", "Spark Sage", "hero_spark_sage", 6000, Role.Attacker, false, 151, 374, 23.4f, 50, 5.5f, 5500, 2.5f,
-                "Spark Shower", "Fires 10 sparks, each dealing 40% ATK (repeat hits on the same target deal 50%).", "Each cast: +6% spark damage (up to 4 times).");
+            // id, name, title, sheet, role, melee, atk, hp, amr, aspd, range, move, projectile
+            H("H_KNIGHT", "Rowan", "the Shield", "hero_knight", Role.Tanker, true, 78, 640, 38f, 60, 1.25f, 3f, null,
+                "Holds the line and keeps the others standing.", new[] { "Squire", "Iron Knight", "Royal Guardian", "Dawn Paladin" },
+                Act("shield_bash", "Shield Bash", 5f, "Slams the shield into the target and everyone beside it: 180% ATK and a 1.2s stun."),
+                Pas("iron_skin", "Iron Skin", "Takes 25% less damage and throws 30% of melee damage back at the attacker."),
+                Act("guardian_banner", "Guardian Banner", 8f, "Plants a banner: nearby allies get a shield worth 15% of Rowan's max HP and +15% ATK for 4s."),
+                Atk("cleave", "Cleave", "Sword swings now cut a wide arc and hit every enemy in front."),
+                Act("sunfall", "Sunfall", 9f, "Calls down the sun: 260% ATK to enemies in a large area, and heals nearby allies for 12% of Rowan's max HP."),
+                Pas("undying", "Undying", "Once per battle, a deadly hit instead leaves Rowan at 50% HP and burns nearby enemies for 250% ATK."))
+                .Trait("Taunt", "Nearby enemies go for Rowan first.");
+            H("H_AXE", "Brunn", "the Axe", "hero_axe", Role.Attacker, true, 112, 470, 27f, 55, 1.35f, 2.9f, null,
+                "Jumps into the crowd and swings until it is gone.", new[] { "Woodcutter", "Raider", "Bear Chief", "Storm Jarl" },
+                Act("whirlwind", "Whirlwind", 4.5f, "Spins three times, each spin dealing 70% ATK to all enemies around."),
+                Pas("bloodlust", "Bloodlust", "Each hit gives +6% attack speed (up to 10 times) and heals for 10% of the damage dealt."),
+                Act("earthsplitter", "Earthsplitter", 6f, "Splits the ground in a line: 230% ATK, and enemies on it are stunned for 0.8s."),
+                Atk("twin_axes", "Twin Axes", "Every attack strikes twice, the second hit deals 65% damage."),
+                Pas("jarl_rage", "Jarl's Rage", "The lower his HP the harder he hits: up to +100% ATK. Attacks heal for 15% of the damage dealt."),
+                Act("meteor_axe", "Meteor Axe", 9f, "Leaps onto the biggest group of enemies: 330% ATK in a large area and a 1.2s stun."))
+                .Trait("Crowd Fighter", "+8% ATK for every enemy close to him, up to +40%.");
+            H("H_BLADE", "Nyx", "the Blade", "hero_blade", Role.Attacker, true, 104, 400, 23f, 85, 1.3f, 3.6f, null,
+                "Fast, fragile, and always behind the weakest enemy.", new[] { "Cutpurse", "Duelist", "Shadow Stalker", "Void Reaper" },
+                Act("shadowstep", "Shadowstep", 5f, "Appears behind the weakest enemy for 240% ATK, then cannot be targeted for 1.2s."),
+                Pas("deadly_precision", "Deadly Precision", "Every hit has a 25% chance to deal 250% damage."),
+                Atk("fan_of_knives", "Fan of Knives", "Every 3rd attack also throws 5 knives at nearby enemies, 60% ATK each."),
+                Pas("venom", "Venom", "Hits poison the target for 5s: 14% ATK per second, up to 5 stacks."),
+                Pas("execute", "Execute", "Kills enemies below 20% HP outright (elites and bosses below 8%). Each kill refreshes half of the cooldowns."),
+                Act("phantom_legion", "Phantom Legion", 8f, "Phantoms strike 8 times at random enemies, 100% ATK each."))
+                .Trait("Backstab", "+35% damage to enemies that are busy with somebody else.");
+            H("H_BOW", "Fern", "the Bow", "hero_bow", Role.Attacker, false, 104, 350, 20f, 65, 6.2f, 2.5f, "arrow",
+                "Picks enemies off from the back row.", new[] { "Hunter", "Ranger", "Leaf Marksman", "Sylvan Queen" },
+                Act("multishot", "Multishot", 4.5f, "Fires 5 arrows spread over the closest enemies, 100% ATK each."),
+                Act("power_shot", "Power Shot", 5f, "A heavy arrow that goes through every enemy in its path for 280% ATK."),
+                Atk("frost_arrows", "Frost Arrows", "Arrows slow by 35% for 2s and deal +20% damage to slowed enemies."),
+                Pas("eagle_eye", "Eagle Eye", "+2.5 range, and up to +45% damage the farther away the target is."),
+                Act("arrow_rain", "Arrow Rain", 8f, "Arrows rain on an area for 3s: 45% ATK ten times to everyone inside."),
+                Atk("ricochet", "Ricochet Gale", "Arrows bounce to 2 more enemies for 65% damage each."))
+                .Trait("Hawk Eye", "+40% damage to flying and ranged enemies.");
+            H("H_MAGE", "Pip", "the Mage", "hero_mage", Role.Support, false, 128, 350, 20f, 48, 5.8f, 2.4f, "orb_arcane",
+                "Slow to cast, but the whole field feels it.", new[] { "Apprentice", "Wizard", "Archmage", "Astral Sage" },
+                Act("fireball", "Fireball", 5f, "Explodes for 210% ATK in an area and burns for 25% ATK per second for 3s."),
+                Atk("chain_spark", "Chain Spark", "Attacks turn into lightning that jumps to 2 more enemies for 55% damage."),
+                Act("frost_nova", "Frost Nova", 7f, "Freezes a large area for 1.5s and deals 150% ATK."),
+                Pas("arcane_focus", "Arcane Focus", "Skills recharge 30% faster and deal +25% damage. Every 4th attack explodes for 120% ATK."),
+                Act("meteor_storm", "Meteor Storm", 9f, "Drops 7 meteors on random enemies, 140% ATK each in an area."),
+                Act("astral_beam", "Astral Beam", 8f, "Fires a beam for 2s that deals 30% ATK every 0.1s to everything in it."))
+                .Trait("Arcane Splash", "His orbs burst: everyone next to the target takes 50% of the damage.");
+
+            H("H_HOOK", "Bo", "the Harpoon", "hero_hook", Role.Attacker, false, 98, 560, 28f, 55, 3.4f, 2.7f, "harpoon",
+                "Decides where the fight happens: hooks, pulls, holds.", new[] { "Deckhand", "Harpooner", "Sea Captain", "Kraken Lord" },
+                Act("reel_in", "Reel In", 5f, "Harpoons the enemy furthest away and yanks it next to him: 200% ATK and a 1.5s stun."),
+                Pas("barbed", "Barbed Hook", "Hooked enemies bleed for 12% ATK per second (up to 4 stacks) and take 15% more damage for 4s."),
+                Act("tidal_wave", "Tidal Wave", 8f, "A wave throws back everyone nearby: 160% ATK, then 40% slower for 3s."),
+                Atk("anchor_smash", "Anchor Smash", "Every 3rd attack the anchor lands on the target: 180% ATK around it and a 1s stun."),
+                Act("kraken", "Kraken", 10f, "Tentacles hold everyone in a large area for 2.5s: 60% ATK five times."),
+                Pas("captains_orders", "Captain's Orders", "The whole team deals 30% more damage to stunned and slowed enemies."))
+                .Trait("Drag", "Each hit pulls the target closer and brings flying enemies down for 3s.").After(1);
+            H("H_NECRO", "Morrow", "the Grave", "hero_necro", Role.Support, false, 84, 380, 20f, 55, 5.2f, 2.3f, "skull_bolt",
+                "The more monsters fall, the bigger his army.", new[] { "Gravedigger", "Bone Caller", "Lich", "Death King" },
+                Act("raise_dead", "Raise Dead", 7f, "Raises 2 skeletons at once."),
+                Atk("soul_curse", "Soul Curse", "His bolts curse: the target takes 25% more damage for 4s, and always rises as a skeleton when it dies."),
+                Act("corpse_blast", "Corpse Blast", 7f, "All of his skeletons burst: 220% ATK around each of them."),
+                Pas("grave_guard", "Grave Guard", "Skeletons get +60% HP and ATK, and he can keep 5 of them."),
+                Act("bone_colossus", "Bone Colossus", 16f, "Raises a giant of bones that sweeps through whole groups. It fights until it falls."),
+                Pas("endless_army", "Endless Army", "Every monster that dies rises for him. +3 skeletons at once."))
+                .Trait("Gravecall", "Starts with a skeleton. Every 3rd monster that dies rises as another one (up to 3).").After(2);
+            H("H_TINK", "Otto", "the Tinker", "hero_tink", Role.Support, false, 80, 400, 24f, 60, 4.6f, 2.3f, "bolt",
+                "Never fights alone: he brings the guns.", new[] { "Scrapper", "Engineer", "Steam Baron", "Clockwork King" },
+                Pas("flame_turret", "Flame Turret", "His turrets spit fire: short range, but they burn everyone in front of them."),
+                Pas("twin_turrets", "Twin Turrets", "He keeps 2 turrets running."),
+                Act("barricade", "Barricade", 9f, "Builds a spiked wall that enemies attack first. It throws 30% of melee damage back."),
+                Pas("overclock", "Overclock", "Turrets fire 60% faster."),
+                Act("titan", "Clockwork Titan", 16f, "Builds a walking machine that smashes groups for 14s."),
+                Pas("scrap_bombs", "Scrap Bombs", "A broken turret explodes for 300% ATK and is rebuilt after 2s."))
+                .Trait("Turret", "Sets up a turret ahead of him. A broken one is rebuilt after 8s.").After(3);
+            H("H_HEAL", "Mira", "the Light", "hero_heal", Role.Support, false, 92, 390, 22f, 60, 5.4f, 2.4f, "orb_holy",
+                "Keeps everyone standing, and hits back when they are.", new[] { "Acolyte", "Priestess", "High Oracle", "Seraph" },
+                Act("sanctuary", "Sanctuary", 8f, "Blesses the ground for 4s: allies in it heal 40% ATK twice a second."),
+                Pas("overflow", "Overflow", "Healing above full HP becomes a shield, up to 25% of max HP."),
+                Act("purify", "Purify", 7f, "Frees the team from stuns, slows and poison, keeps them off for 3s and cuts damage taken by 20%."),
+                Atk("chain_light", "Chain of Light", "Her light jumps to 2 more wounded allies for 60%."),
+                Pas("second_dawn", "Second Dawn", "The first hero to fall in each battle gets up again with 60% HP."),
+                Act("judgement", "Judgement", 9f, "Light strikes every enemy for 170% ATK and heals the whole team for 80% ATK."))
+                .Trait("Mending Light", "Heals the most wounded ally for 100% ATK. Attacks only when nobody is hurt.").After(4);
+            H("H_LUCK", "Jinx", "the Gambler", "hero_luck", Role.Attacker, false, 107, 370, 20f, 70, 5.4f, 2.6f, "card",
+                "Lives off luck, gold and other people's skills.", new[] { "Hustler", "Card Sharp", "High Roller", "Fortune King" },
+                Act("dice_roll", "Dice Roll", 5f, "Throws a die: 60% ATK in an area for every pip. A 6 also stuns for 1.2s."),
+                Pas("pickpocket", "Pickpocket", "Every monster your team kills drops 8 gold for the next spins (up to 80 a wave)."),
+                Atk("full_house", "Full House", "Every 4th throw is a royal card: it hits 3 enemies at full luck."),
+                Act("wild_card", "Wild Card", 9f, "Readies all skills of your strongest other hero, who also attacks 30% faster for 5s."),
+                Act("jackpot", "Jackpot", 10f, "Spins 3 reels: swords hit all enemies, hearts heal the team, stars stun. Three of a kind count triple."),
+                Pas("high_roller", "High Roller", "+1% damage for every 10 gold you still hold, up to +60%."))
+                .Trait("Lucky Draw", "Each card deals between 50% and 200% damage.").After(5);
+            foreach (var h in Heroes) if (h.unlock == 0) StarterDeck.Add(h.id);
+
+            S("S_TURRET", "Turret", "sum_turret", false, 0.53f, 0.85f, 1f, 85, 5.8f, 0f, "shell");
+            S("S_FLAMER", "Flame Turret", "sum_flamer", false, 0.36f, 1.05f, 1.2f, 130, 2.7f, 0f);
+            S("S_WALL", "Barricade", "sum_barricade", true, 0f, 1.8f, 2f, 0, 0f, 0f);
+            S("S_TITAN", "Clockwork Titan", "sum_titan", true, 1.4f, 2.6f, 2f, 55, 1.7f, 2.6f);
+            S("S_SKEL", "Skeleton", "sum_skeleton", true, 0.5f, 0.4f, 0.5f, 70, 1.2f, 3f);
+            S("S_COLOSSUS", "Bone Colossus", "sum_colossus", true, 1.5f, 2.4f, 1.5f, 50, 1.7f, 2.4f);
+            S("S_TENTACLE", "Tentacle", "sum_tentacle", true, 0f, 1f, 1f, 0, 0f, 0f);
 
             // id, name, type, melee, role, atk, hp, amr, aspd, speed, range, cd(ms), skill
-            E("mon_melee_basic", "Soldier", EnemyType.Normal, true, "Melee", 19.5f, 375, 23.4f, 50, 2f, 1.25f);
-            E("mon_melee_shield", "Shield Soldier", EnemyType.Normal, true, "Melee", 39f, 469, 29.3f, 50, 2.5f, 1.25f).spawnShieldPct = 1f;
-            E("mon_melee_spear", "Spear Soldier", EnemyType.Normal, true, "Melee", 17.5f, 375, 23.4f, 50, 1.75f, 2f).knockbackChance = 0.1f;
-            E("mon_ranger_bow", "Archer", EnemyType.Normal, false, "Ranged", 19.5f, 281, 17.6f, 50, 1.75f, 4f);
-            E("mon_wolf_basic", "Wolf", EnemyType.Normal, true, "Swarmer", 9.7f, 188, 11.8f, 100, 4f, 1.25f);
-            E("mon_thief_dagger", "Dagger Thief", EnemyType.Normal, true, "Assassin", 19.5f, 263, 16.4f, 50, 3f, 1.25f);
-            E("mon_elite_giant", "Elite Giant", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 2f, 1.25f, 7500, "stomp");
-            E("mon_elite_spear", "Elite Spearman", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 2.5f, 3f, 4500, "thrust");
-            E("mon_elite_crossbow", "Elite Crossbowman", EnemyType.Elite, false, "Ranged", 36f, 6773, 423.3f, 75, 2f, 6.25f, 4500, "heavy_bolt");
-            E("mon_elite_knockback", "Elite Sweeping Warrior", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 2f, 1.25f, 6000, "sweep");
-            E("mon_elite_shield1", "Elite Healing Shield", EnemyType.Elite, true, "Brute", 34.1f, 7875, 492.2f, 50, 2.5f, 1.25f, 8000, "heal_slam");
-            E("mon_elite_thief", "Elite Assassin", EnemyType.Elite, true, "Assassin", 35.1f, 6095, 380.9f, 75, 2f, 1.25f, 9500, "blink");
-            E("mon_boss_spear", "Boss Spearman", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2.5f, 4f, 4500, "boss_thrust").scale = 1.95f;
-            E("mon_boss_knockback", "Boss Sweeping Warrior", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 7500, "boss_sweep").scale = 1.95f;
-            E("mon_boss_thief", "Boss Assassin", EnemyType.Boss, true, "Assassin", 39.4f, 10206, 637.9f, 75, 2f, 3.5f, 8500, "boss_blink").scale = 1.95f;
-            E("mon_boss_giant", "Boss Giant", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 3.5f, 8000, "boss_stomp").scale = 1.95f;
+            // Camp 1: Redthorn Glade
+            E("mon_thorn_goblin", "Thorn Goblin", EnemyType.Normal, true, "Melee", 19.5f, 375, 23.4f, 50, 2f, 1.25f);
+            E("mon_thorn_archer", "Thorn Archer", EnemyType.Normal, false, "Ranged", 18f, 281, 17.6f, 50, 1.75f, 4.2f);
+            E("mon_thorn_sentry", "Thorn Sentry", EnemyType.Normal, true, "Melee", 18.5f, 430, 26f, 50, 1.75f, 2f).knockbackChance = 0.1f;
+            E("mon_thorn_briar", "Briarling", EnemyType.Normal, true, "Swarmer", 9.7f, 188, 11.8f, 100, 3.6f, 1.1f);
+            E("mon_thorn_shroom", "Elder Shroom", EnemyType.Elite, true, "Brute", 37f, 7000, 440f, 50, 1.9f, 1.4f, 7000, "heal_slam");
+            E("mon_thorn_boar", "Redthorn Boar", EnemyType.Boss, true, "Brute", 52f, 11340, 708.8f, 50, 2.4f, 2.2f, 5000, "boss_charge");
+            // Camp 2: Glowmire
+            E("mon_mire_tadling", "Tadling", EnemyType.Normal, true, "Swarmer", 9.7f, 188, 11.8f, 100, 3.8f, 1.1f);
+            E("mon_mire_shellback", "Shellback", EnemyType.Normal, true, "Melee", 28f, 440, 29.3f, 50, 2.2f, 1.25f).spawnShieldPct = 1f;
+            Shot(E("mon_mire_dartfly", "Dartfly", EnemyType.Normal, false, "Ranged", 14f, 260, 15f, 75, 2.2f, 4f), "stinger");
+            Enemies["mon_mire_dartfly"].flying = true;
+            E("mon_mire_eel", "Eel Lancer", EnemyType.Normal, true, "Melee", 19f, 375, 23.4f, 50, 2f, 2f).knockbackChance = 0.1f;
+            Shot(E("mon_mire_hexer", "Mire Hexer", EnemyType.Elite, false, "Ranged", 36f, 6773, 423.3f, 75, 2f, 5.5f, 4500, "heavy_bolt"), "orb_poison");
+            E("mon_mire_gnash", "Gnash the Maw", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 2.6f, 6500, "boss_sweep");
+            // Camp 3: Sunken Sands
+            E("mon_sand_scarab", "Scarab", EnemyType.Normal, true, "Swarmer", 9.7f, 200, 14f, 100, 3.8f, 1.1f).armored = true;
+            E("mon_sand_cactling", "Cactling", EnemyType.Normal, true, "Melee", 21f, 390, 23.4f, 50, 2f, 1.25f).thorns = 0.25f;
+            E("mon_sand_jackal", "Jackal Spear", EnemyType.Normal, true, "Melee", 18.5f, 375, 23.4f, 50, 2.4f, 2f).knockbackChance = 0.1f;
+            Shot(E("mon_sand_mummy", "Pot Mummy", EnemyType.Normal, false, "Ranged", 19.5f, 300, 17.6f, 50, 1.6f, 4f), "pot", 1.6f);
+            E("mon_sand_golem", "Ruin Golem", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 1.9f, 1.5f, 7000, "stomp");
+            E("mon_sand_scorpion", "Dune Scorpion", EnemyType.Elite, true, "Assassin", 35.1f, 6095, 380.9f, 75, 2.2f, 1.7f, 8500, "blink");
+            Shot(E("mon_sand_tyrant", "Sun Tyrant", EnemyType.Boss, false, "Brute", 50f, 11340, 708.8f, 50, 1.9f, 4.5f, 7000, "boss_stomp"), "orb_sun");
 
-            // Level-design weight = SQRT(EHP rel * DPS rel) * K role * K mechanic, relative to mon_melee_basic.
-            var basic = Enemies["mon_melee_basic"];
+            // Camp 4: Red Rock Hills (armour and explosives in a narrow canyon)
+            E("mon_rock_miner", "Kobold Miner", EnemyType.Normal, true, "Melee", 20f, 390, 24f, 55, 2f, 1.25f);
+            var bl = E("mon_rock_blaster", "Kobold Blaster", EnemyType.Normal, false, "Ranged", 20f, 280, 16f, 38, 1.7f, 4.6f); Shot(bl, "dynamite", 1.8f); bl.splash = 1.2f;
+            E("mon_rock_boulderback", "Boulderback", EnemyType.Normal, true, "Brute", 24f, 470, 30f, 45, 1.5f, 1.25f).armored = true;
+            E("mon_rock_bat", "Ember Bat", EnemyType.Normal, true, "Swarmer", 9.7f, 175, 11f, 100, 3.6f, 1.1f).flying = true;
+            E("mon_rock_geode", "Geode Golem", EnemyType.Elite, true, "Brute", 42f, 5600, 440f, 50, 1.7f, 1.5f, 7000, "stomp").armored = true;
+            E("mon_rock_foreman", "Drill Foreman", EnemyType.Elite, true, "Brute", 40f, 6700, 423f, 55, 2.1f, 1.8f, 6000, "thrust");
+            E("mon_rock_cinderjaw", "Cinderjaw", EnemyType.Boss, true, "Brute", 54f, 11340, 708.8f, 50, 2f, 2.4f, 6000, "boss_breath");
+            // Camp 5: Howling Woods (a pack that speeds up, and ghosts)
+            E("mon_howl_wolf", "Dire Wolf", EnemyType.Normal, true, "Melee", 17f, 340, 18f, 70, 3f, 1.25f).pack = true;
+            var ow = E("mon_howl_owl", "Owl Witch", EnemyType.Normal, false, "Ranged", 17f, 270, 15f, 55, 2f, 4.4f); Shot(ow, "feather"); ow.flying = true;
+            E("mon_howl_stump", "Hollow Stump", EnemyType.Normal, true, "Brute", 21f, 440, 28f, 45, 1.6f, 1.4f).splitInto = "mon_howl_sprout";
+            E("mon_howl_sprout", "Sprout", EnemyType.Normal, true, "Swarmer", 8f, 130, 8f, 90, 3f, 1.1f);
+            E("mon_howl_wisp", "Wisp", EnemyType.Normal, true, "Swarmer", 9.7f, 170, 8f, 100, 3.2f, 1.1f).dodge = 0.4f;
+            Shot(E("mon_howl_banshee", "Banshee", EnemyType.Elite, false, "Ranged", 32f, 6300, 380f, 60, 2f, 4.8f, 6500, "wail"), "feather");
+            E("mon_howl_werewolf", "Werewolf", EnemyType.Elite, true, "Assassin", 36f, 6200, 380f, 80, 2.6f, 1.6f, 7500, "blink").pack = true;
+            E("mon_howl_moonfang", "Moonfang", EnemyType.Boss, true, "Brute", 50f, 11340, 640f, 70, 2.5f, 2f, 7000, "boss_howl").pack = true;
+            // Camp 6: Bandit Hideout (runners, snipers and a queen of thieves)
+            E("mon_band_cutthroat", "Cutthroat", EnemyType.Normal, true, "Melee", 21f, 360, 20f, 65, 2.4f, 1.25f);
+            Shot(E("mon_band_crossbow", "Crossbow Fox", EnemyType.Normal, false, "Ranged", 23f, 270, 16f, 45, 1.9f, 5.2f), "bolt");
+            E("mon_band_barrel", "Barrel Brute", EnemyType.Normal, true, "Brute", 23f, 420, 28f, 45, 1.7f, 1.4f).spawnShieldPct = 1.2f;
+            E("mon_band_looter", "Looter", EnemyType.Normal, true, "Swarmer", 8f, 230, 12f, 90, 2.3f, 1.1f).runner = true;
+            Shot(E("mon_band_powder", "Powder Baron", EnemyType.Elite, false, "Ranged", 38f, 6500, 400f, 45, 1.8f, 5f, 6000, "barrage"), "bomb", 1.8f);
+            Enemies["mon_band_powder"].splash = 1.2f;
+            E("mon_band_duelist", "Blade Dancer", EnemyType.Elite, true, "Assassin", 34f, 6000, 380f, 90, 2.6f, 1.8f, 6500, "sweep").dodge = 0.25f;
+            Shot(E("mon_band_raven", "Raven Queen", EnemyType.Boss, false, "Assassin", 46f, 11000, 640f, 70, 2.2f, 4.6f, 6500, "boss_raid"), "knife");
+            // Camp 7: Giant's Fortress (heavy hitters and living bombs)
+            E("mon_fort_guard", "Gate Guard", EnemyType.Normal, true, "Melee", 21f, 430, 30f, 50, 1.9f, 1.9f).armored = true;
+            var th = E("mon_fort_thrower", "Rock Thrower", EnemyType.Normal, false, "Ranged", 25f, 340, 18f, 34, 1.6f, 5.6f); Shot(th, "boulder", 2.4f); th.splash = 1.1f;
+            E("mon_fort_hammer", "Hammer Ogre", EnemyType.Normal, true, "Brute", 30f, 520, 30f, 42, 1.6f, 1.5f).knockbackChance = 0.25f;
+            E("mon_fort_sapper", "Sapper", EnemyType.Normal, true, "Swarmer", 16f, 170, 8f, 100, 3.4f, 1.1f).bomber = true;
+            Shot(E("mon_fort_shaman", "Rune Shaman", EnemyType.Elite, false, "Ranged", 32f, 6600, 400f, 55, 1.8f, 5f, 6000, "shaman"), "orb_ice");
+            E("mon_fort_king", "King Gorrum", EnemyType.Boss, true, "Brute", 60f, 12600, 740f, 45, 1.8f, 2.6f, 6500, "boss_quake");
+
+            // Level-design weight = SQRT(EHP rel * DPS rel) * K role * K mechanic, relative to mon_thorn_goblin.
+            var basic = Enemies["mon_thorn_goblin"];
             float baseDps = basic.atk * basic.aspd;
             foreach (var e in Enemies.Values)
             {
@@ -276,7 +486,8 @@ namespace SB
                 e.weight = Mathf.Sqrt(ehp * dps) * Mathf.Min(2.5f, k);
             }
 
-            // Campaign (Enemies Campaign Arrange + Campaign Design). Rec CP -> coef = ROUND(RecCP*6/11/100, 2)
+            // Campaign (Enemies Campaign Arrange + Campaign Design). GDD rec CP -> coef = ROUND(RecCP*6/11/100, 2).
+            // The recommended power on screen is what the balance is tuned for: a team of rank = camp number.
             int[] rec = { 165, 169, 172, 174, 184, 204, 237 };
             int gold = 600;
             void AddCamp(string name, string theme, int waves, string[] slots, string[] elites, string boss)
@@ -286,44 +497,54 @@ namespace SB
                 Camps.Add(new CampDef
                 {
                     index = idx, name = name, theme = theme, waves = waves, slots = slots, elites = elites, boss = boss,
-                    recCp = rec[idx - 1], coef = Mathf.Round(rec[idx - 1] * 6f / 11f) / 100f, totalGold = gold
+                    recCp = HeroCp(idx, 0), coef = Mathf.Round(rec[idx - 1] * 6f / 11f) / 100f, totalGold = gold
                 });
             }
-            AddCamp("Border Meadow", "bg_meadow", 10, new[] { "mon_melee_basic", "mon_melee_spear", "mon_melee_shield" }, new[] { "mon_elite_spear", "mon_elite_giant" }, null);
-            AddCamp("Greenwood Edge", "bg_meadow", 10, new[] { "mon_melee_shield", "mon_ranger_bow", "mon_melee_spear" }, new[] { "mon_elite_knockback", "mon_elite_crossbow" }, null);
-            AddCamp("Sand Canyon", "bg_desert", 15, new[] { "mon_melee_spear", "mon_ranger_bow", "mon_melee_shield", "mon_melee_basic" }, new[] { "mon_elite_spear", "mon_elite_crossbow" }, "mon_boss_spear");
-            AddCamp("Red Rock Hills", "bg_desert", 15, new[] { "mon_melee_shield", "mon_ranger_bow", "mon_melee_basic", "mon_melee_spear" }, new[] { "mon_elite_giant", "mon_elite_knockback" }, "mon_boss_knockback");
-            AddCamp("Howling Woods", "bg_darkwood", 15, new[] { "mon_melee_basic", "mon_ranger_bow", "mon_wolf_basic", "mon_melee_spear" }, new[] { "mon_elite_crossbow", "mon_elite_shield1" }, "mon_boss_spear");
-            AddCamp("Bandit Hideout", "bg_darkwood", 15, new[] { "mon_melee_spear", "mon_wolf_basic", "mon_ranger_bow", "mon_thief_dagger" }, new[] { "mon_elite_spear", "mon_elite_thief" }, "mon_boss_thief");
-            AddCamp("Giant's Fortress", "bg_darkwood", 8, new[] { "mon_melee_basic", "mon_ranger_bow", "mon_wolf_basic" }, new[] { "mon_elite_giant" }, "mon_boss_giant");
+            void Rule(int camp, string id, string name, string desc, string tip) { var c = Camps[camp - 1]; c.rule = id; c.ruleName = name; c.ruleDesc = desc; c.tip = tip; }
+            AddCamp("Redthorn Glade", "bg_meadow", 10, new[] { "mon_thorn_goblin", "mon_thorn_archer", "mon_thorn_sentry", "mon_thorn_briar" }, new[] { "mon_thorn_shroom" }, "mon_thorn_boar");
+            AddCamp("Glowmire", "bg_mire", 10, new[] { "mon_mire_eel", "mon_mire_dartfly", "mon_mire_shellback", "mon_mire_tadling" }, new[] { "mon_mire_hexer" }, "mon_mire_gnash");
+            AddCamp("Sunken Sands", "bg_desert", 15, new[] { "mon_sand_cactling", "mon_sand_mummy", "mon_sand_jackal", "mon_sand_scarab" }, new[] { "mon_sand_golem", "mon_sand_scorpion" }, "mon_sand_tyrant");
+            AddCamp("Red Rock Hills", "bg_redrock", 15, new[] { "mon_rock_miner", "mon_rock_blaster", "mon_rock_boulderback", "mon_rock_bat" }, new[] { "mon_rock_foreman", "mon_rock_geode" }, "mon_rock_cinderjaw");
+            AddCamp("Howling Woods", "bg_darkwood", 15, new[] { "mon_howl_wolf", "mon_howl_owl", "mon_howl_stump", "mon_howl_wisp" }, new[] { "mon_howl_banshee", "mon_howl_werewolf" }, "mon_howl_moonfang");
+            AddCamp("Bandit Hideout", "bg_hideout", 15, new[] { "mon_band_cutthroat", "mon_band_crossbow", "mon_band_barrel", "mon_band_looter" }, new[] { "mon_band_powder", "mon_band_duelist" }, "mon_band_raven");
+            AddCamp("Giant's Fortress", "bg_fortress", 8, new[] { "mon_fort_guard", "mon_fort_thrower", "mon_fort_hammer", "mon_fort_sapper" }, new[] { "mon_fort_shaman" }, "mon_fort_king");
+            Rule(1, null, null, null, "A good place to learn. Any team works.");
+            Rule(2, "bog", "Deep Mud", "Everyone walks 25% slower.", "Ranged heroes shine. Fern and Bo handle the flying Dartflies.");
+            Rule(3, "heat", "Scorching Heat", "Healing is 30% weaker. Fire and poison deal 30% more damage.", "Pip burns, Nyx poisons. Keep melee heroes off the Cactlings.");
+            Rule(4, "canyon", "Narrow Canyon", "Monsters come in one tight column.", "Area skills hit everybody: Pip, Brunn, or a turret from Otto.");
+            Rule(5, "night", "Dark Night", "Ranged heroes see 1.2 tiles less far.", "Skills never miss the Wisps. Strong melee heroes hold the line.");
+            Rule(6, "ambush", "Ambush", "Every 3rd bandit jumps out in the middle of the field.", "Bo and skeletons stop the Looters before they reach the wall.");
+            Rule(7, "siege", "Siege", "Every 9s a boulder comes down on one of your heroes.", "Spread out, bring Mira, and let summons take the bombs.");
 
             // Roguelike cards: every card acts on the slot machine or the run economy, none buffs heroes directly.
-            C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free", "rlt_loaded_dice");
-            C("slot_double_ledger", "Double Ledger", Rarity.Common, "Once per spin: the cells of a winning line are cleared and new symbols drop in", "rlt_chain_reaction");
-            C("slot_ban_stamp", "Ban Stamp", Rarity.Common, "Each wave, ban 1 hero from the reels", "rlt_narrow_reels");
-            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 200 extra gold: every line of that spin summons twice", "rlt_jackpot_engine");
-            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence", "rlt_reel_resonance");
-            C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times", "rlt_oiled_gears");
-            C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often", "rlt_favored_hero");
-            C("slot_spare_battery", "Spare Battery", Rarity.Common, "A Nudge that makes no line comes back after your next spin", "rlt_spare_pin");
-            C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one", "rlt_crossroads");
-            C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker", "rlt_lucky_joker");
-            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker", "rlt_lucky_joker");
-            C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less", "rlt_sundial");
-            C("slot_copycap", "Copycap", Rarity.Uncommon, "After a miss, if a row starts and ends with the same symbol, its middle cell is replaced to match", "rlt_gilded_pin");
-            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Hitting the same hero as your previous hit summons 1 more", "rlt_storm_charm");
-            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (Jokers stay)", "rlt_patience_candle");
-            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won. A miss empties it", "rlt_piggy_bank");
-            C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free", "rlt_consolation_prize");
-            C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker", "rlt_wild_heart");
-            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more", "rlt_whetstone");
-            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center", "rlt_heart_lock");
-            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free", "rlt_steady_hand");
-            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more", "rlt_center_stage");
-            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave", "rlt_precision_reels");
-            C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more", "rlt_wild_heart");
-            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive 1 Tier higher", "rlt_golden_lever");
-            C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "A Nudge that makes a line costs no charge (twice per wave)", "rlt_master_locksmith");
+            C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free");
+            C("slot_double_ledger", "Double Ledger", Rarity.Common, "Once per spin: the cells of a winning line are cleared and new symbols drop in");
+            C("slot_ban_stamp", "Ban Stamp", Rarity.Common, "Each wave, ban 1 hero from the reels");
+            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 200 extra gold: every line of that spin summons twice");
+            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence");
+            C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times");
+            C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often");
+            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Unused Nudges are kept for later spins (up to 3)");
+            C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one");
+            C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker");
+            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker");
+            C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less");
+            C("slot_copycap", "Copycap", Rarity.Uncommon, "After a miss, if a row starts and ends with the same symbol, its middle cell is replaced to match");
+            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Hitting the same hero as your previous hit summons 1 more");
+            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (Jokers stay)");
+            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won. A miss empties it");
+            C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
+            C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
+            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center");
+            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
+            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more");
+            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge with every spin");
+            C("slot_long_fuse", "Long Fuse", Rarity.Uncommon, "After you use a Bomb, your next spin is free");
+            C("slot_powder_keg", "Powder Keg", Rarity.Rare, "+1 Bomb each wave");
+            C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more");
+            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive at level 3");
+            C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "A Nudge that makes a line costs no charge (twice per wave)");
         }
     }
 }

@@ -14,8 +14,11 @@ namespace SB
         public float time;                                    // seconds left, < 0 = until the wave ends
     }
 
+    /// An active skill of a hero with its own cooldown.
+    public class SkillInst { public SkillDef def; public float timer; }
+
     public class ShieldLayer { public float amount, time; }   // time < 0 = until broken
-    public class Dot { public Unit src; public float dps, time, tick, tickT; public string tag; }
+    public class Dot { public Unit src; public float dps, time, tick, tickT; public string tag; public int stacks = 1; }
 
     /// A combatant in the battle simulation (hero or enemy). Plain data, no Unity objects except the optional view.
     public class Unit
@@ -23,7 +26,7 @@ namespace SB
         public int uid;
         public bool isHero;
         public HeroDef hero; public EnemyDef enemy; public HeroPiece piece;
-        public int tier = 1, star;
+        public int level = 1, form = 1;
         public string spriteId; public float scale = 1f;
         public Role role; public bool melee;
 
@@ -32,6 +35,13 @@ namespace SB
         public float ccRes = 1f;
         // wave-static percentage modifiers
         public float atkPct, hpPct, aspdPct, movePct, dr, cdr, cdMult = 1f, basicDmgPct, skillDmgPct, healPowerPct, dmgPct;
+
+        // skills chosen at the evolutions
+        public readonly List<SkillInst> actives = new List<SkillInst>();
+        public readonly HashSet<string> perks = new HashSet<string>();
+        public bool Has(string perk) => perks.Contains(perk);
+        public float critChance, critMult = 2.5f, lifesteal;
+        public bool undyingUsed;
 
         // live state
         public float hp, maxHp;
@@ -44,6 +54,7 @@ namespace SB
         public float atkTimer, skillTimer, retargetT, idleT;
         public float stunT, airT, slowT, slowMovePct, slowAspdPct, stealthT, vulnT, vulnPct;
         public Vector2 kbVel; public float kbT;
+        public float airMax; public Vector2 airFrom, airTo;   // leap (Meteor Axe)
         public float spawnT;
         public bool dead; public float deadT;
         public bool damagedThisWave;
@@ -53,8 +64,15 @@ namespace SB
         public float skillActive;          // remaining time of a channelled skill (CD paused meanwhile)
         public float tickT; public Vector2 aimDir;
         public float castT; public string casting; public int castStage; public Vector2 castPos; public Unit castTarget;
-        public int stacks;                 // hero specific counter (Spark Sage, Gulp Ooze...)
-        public float regenT;
+
+        // summons (turrets, skeletons, ...)
+        public bool summon; public Unit owner; public float life = -1f;      // seconds left, < 0 = until it falls
+        public float taunt = 1f;           // enemies see it this much closer than it is
+        // hero traits
+        public int crowd, deaths; public float traitT;
+        public float immuneT;              // Purify: no stuns, slows or poison
+        public float groundT;              // a flying enemy that was pulled down
+        public Unit cursedBy; public float curseT;
 
         // enemy only
         public float wallDamage; public bool sieger; public float rushT;
@@ -70,13 +88,25 @@ namespace SB
         public bool IsBig => !isHero && enemy.type != EnemyType.Normal;
 
         float BuffSum(Func<Buff, float> f) { float s = 0; for (int i = 0; i < buffs.Count; i++) s += f(buffs[i]); return s; }
-        public float Atk => baseAtk * Mathf.Max(0.05f, 1f + atkPct + BuffSum(b => b.atk));
+        public float Atk => baseAtk * Mathf.Max(0.05f, 1f + atkPct + BuffSum(b => b.atk) + 0.08f * Mathf.Min(5, crowd) + (Has("jarl_rage") ? 1f - Mathf.Clamp01(hp / Mathf.Max(1f, maxHp)) : 0f));
         public float Amr => baseAmr;
         public float AspdMult => Mathf.Max(0.01f, 1f + aspdPct + BuffSum(b => b.aspd)) * (slowT > 0 ? 1f - slowAspdPct : 1f);
         public float AttackInterval => aspdRate <= 0 ? 999f : 1f / (aspdRate * 0.01f * AspdMult);
         public float MoveSpeed => moveSpd * Mathf.Min(2f, 1f + movePct + BuffSum(b => b.move)) * (slowT > 0 ? 1f - slowMovePct : 1f);
         public float SkillCd => skillCdBase * (1f - Mathf.Min(Db.CdrCap, cdr)) * cdMult;
-        public float SkillFill => skillCdBase <= 0 ? 0 : Mathf.Clamp01(skillTimer / SkillCd);
+        public float CdOf(SkillInst s) => s.def.cd * (1f - Mathf.Min(Db.CdrCap, cdr)) * cdMult;
+        public bool HasSkill => isHero ? actives.Count > 0 : skillCdBase > 0;
+        /// Charge of the skill that is closest to ready.
+        public float SkillFill
+        {
+            get
+            {
+                if (!isHero) return skillCdBase <= 0 ? 0 : Mathf.Clamp01(skillTimer / SkillCd);
+                float f = 0;
+                foreach (var s in actives) f = Mathf.Max(f, Mathf.Clamp01(s.timer / CdOf(s)));
+                return f;
+            }
+        }
         public float DmgTakenMult => (1f - Mathf.Clamp(dr + BuffSum(b => b.dr), -1f, 0.9f)) * (vulnT > 0 ? 1f + vulnPct : 1f);
         public float DmgDealtMult(DmgKind k)
         {
@@ -107,7 +137,7 @@ namespace SB
         public Buff GetBuff(string tag) { for (int i = 0; i < buffs.Count; i++) if (buffs[i].tag == tag) return buffs[i]; return null; }
         public void RemoveBuff(string tag) { buffs.RemoveAll(b => b.tag == tag); }
 
-        public void FillSkill(float pct) { if (skillCdBase > 0) skillTimer = Mathf.Min(SkillCd, skillTimer + SkillCd * pct); }
+        public void FillSkills(float pct) { foreach (var s in actives) s.timer = Mathf.Min(CdOf(s), s.timer + CdOf(s) * pct); }
     }
 
     public class Projectile
@@ -118,12 +148,12 @@ namespace SB
         public bool homing = true, vanishIfTargetDead = true;
         public string sprite = "arrow";
         public float scale = 1f;
-        public Action<Projectile> onHit;
+        public Action<Projectile> onHit, onMove;
         public bool done;
         public float rot;
     }
 
-    public enum ZoneKind { Vfx, Beam, TelegraphCircle, TelegraphCone }
+    public enum ZoneKind { Vfx, Beam, Spark, TelegraphCircle, TelegraphCone }
 
     /// A lasting area effect (also used for telegraphs and beams so the view can draw them).
     public class Zone

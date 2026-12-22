@@ -64,12 +64,16 @@ namespace SB
             Fix();
         }
 
+        /// Automated play-throughs start from a prepared profile (AutoPlay); null in the real game.
+        public static Action<SaveData> devProfile;
+
         public static SaveData NewGame()
         {
             var d = new SaveData();
             d.gold = 300; d.diamond = 100; d.tokenUp = 3;
             d.energy = Db.EnergyMax; d.energyTs = Now; d.patrolTs = Now;
             foreach (var id in Db.StarterDeck) { d.heroes.Add(new HeroSave { id = id }); d.deck.Add(id); }
+            devProfile?.Invoke(d);
             return d;
         }
 
@@ -77,13 +81,39 @@ namespace SB
         {
             if (D.heroes == null) D.heroes = new List<HeroSave>();
             if (D.deck == null) D.deck = new List<string>();
-            foreach (var id in Db.StarterDeck) if (GetHero(id) == null) D.heroes.Add(new HeroSave { id = id });
-            D.deck.RemoveAll(id => GetHero(id) == null);
-            foreach (var h in D.heroes) { if (D.deck.Count >= 5) break; if (!D.deck.Contains(h.id)) D.deck.Add(h.id); }
+            // five heroes are there from the start: progress on heroes of an older version moves over, best first
+            var old = D.heroes.FindAll(h => !Db.IsHero(h.id));
+            D.heroes.RemoveAll(h => !Db.IsHero(h.id));
+            old.Sort((a, b) => b.level != a.level ? b.level.CompareTo(a.level) : b.star.CompareTo(a.star));
+            int k = 0;
+            foreach (var id in Db.StarterDeck)
+            {
+                if (GetHero(id) != null) continue;
+                var n = new HeroSave { id = id };
+                if (k < old.Count) { n.level = Mathf.Max(1, old[k].level); n.star = old[k].star; n.souls = old[k].souls; k++; }
+                D.heroes.Add(n);
+            }
+            // the team: 5 different heroes the player owns
+            var seen = new HashSet<string>();
+            D.deck.RemoveAll(id => GetHero(id) == null || !seen.Add(id));
+            if (D.deck.Count > 5) D.deck.RemoveRange(5, D.deck.Count - 5);
+            foreach (var id in Db.StarterDeck) if (D.deck.Count < 5 && !D.deck.Contains(id)) D.deck.Add(id);
+            SyncHeroes();
             while (D.campBestWave.Count < Db.Camps.Count) D.campBestWave.Add(0);
             while (D.campChestMask.Count < Db.Camps.Count) D.campChestMask.Add(0);
             if (D.energyTs == 0) D.energyTs = Now;
             if (D.patrolTs == 0) D.patrolTs = Now;
+        }
+
+        /// Heroes join as camps are cleared. A new one arrives at the average rank of the team, so it can be used right away.
+        public static void SyncHeroes()
+        {
+            foreach (var h in Db.Heroes)
+            {
+                if (GetHero(h.id) != null || (D.campCleared < h.unlock && !HasFlag("debug_unlock"))) continue;
+                int sum = 0; foreach (var id in D.deck) { var o = GetHero(id); sum += o != null ? o.level : 1; }
+                D.heroes.Add(new HeroSave { id = h.id, level = Mathf.Clamp(sum / Mathf.Max(1, D.deck.Count), 1, Db.LevelCap(0)) });
+            }
         }
 
         public static void Write()
@@ -95,7 +125,7 @@ namespace SB
 
         public static void Reset()
         {
-            PlayerPrefs.DeleteKey(Key);
+            if (persist) PlayerPrefs.DeleteKey(Key);      // an automated run must never touch the real save
             D = NewGame(); Fix(); Write();
         }
 

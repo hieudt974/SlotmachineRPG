@@ -20,7 +20,7 @@ namespace SB
         public Reward reward;
     }
 
-    public class SummonResult { public HeroDef hero; public bool isNew; }
+    public class SummonResult { public HeroDef hero; public int souls; }
 
     /// Out-of-battle rules: currencies, hero growth, summon, quests, daily login, patrol, unlocks.
     /// Pure logic (no UI) so screens only call these methods and refresh.
@@ -35,13 +35,24 @@ namespace SB
         {
             switch (feature)
             {
-                case "heroes": case "speed2": return 1;
+                case "heroes": return 1;
                 case "summon": return 2;
                 case "quests": case "login": return 3;
                 default: return 0;
             }
         }
-        public static bool Unlocked(string feature) => Save.D.campCleared >= UnlockCamp(feature);
+        public static bool Unlocked(string feature) => Save.D.campCleared >= UnlockCamp(feature) || Save.HasFlag("debug_unlock");
+
+        /// Debug: opens every feature at once, without the unlock popups and the guided steps. CLEAR DATA undoes it.
+        public static void DebugUnlockAll()
+        {
+            if (!Save.HasFlag("unlock_summon")) Grant(new Reward("key_summon", 2), false);     // the gift of the skipped popup
+            foreach (var f in Features) Save.SetFlag("unlock_" + f);
+            foreach (var h in Db.Heroes) Save.SetFlag("hero_" + h.id);
+            Save.SetFlag("tut_levelup"); Save.SetFlag("tut_summon");
+            Save.SetFlag("debug_unlock");
+            Save.SyncHeroes(); Save.Write();
+        }
         public static string FeatureName(string f)
         {
             switch (f)
@@ -55,6 +66,25 @@ namespace SB
                 default: return f;
             }
         }
+        /// Heroes that joined and were not presented yet.
+        public static List<HeroDef> PendingHeroes()
+        {
+            Save.SyncHeroes();
+            var r = new List<HeroDef>();
+            foreach (var h in Db.Heroes) if (h.unlock > 0 && Save.GetHero(h.id) != null && !Save.HasFlag("hero_" + h.id)) r.Add(h);
+            return r;
+        }
+
+        public static bool InTeam(string id) => Save.D.deck.Contains(id);
+        /// Put a hero into the team in place of another one.
+        public static void SwapTeam(string outId, string inId)
+        {
+            int i = Save.D.deck.IndexOf(outId);
+            if (i < 0 || Save.GetHero(inId) == null || InTeam(inId)) return;
+            Save.D.deck[i] = inId;
+            Save.Write(); NotifyChanged();
+        }
+
         /// Features whose unlock popup has not been shown yet.
         public static List<string> PendingUnlocks()
         {
@@ -174,8 +204,8 @@ namespace SB
             new QuestDef { id = "d_run", desc = "Play 1 Campaign battle", stat = "run", target = 1, points = 20, reward = new Reward("gold", 200) },
             new QuestDef { id = "d_wave", desc = "Clear 10 waves", stat = "wave", target = 10, points = 20, reward = new Reward("token_up", 3) },
             new QuestDef { id = "d_spin", desc = "Spin the slot machine 30 times", stat = "spin", target = 30, points = 20, reward = new Reward("gold", 300) },
-            new QuestDef { id = "d_merge", desc = "Merge heroes 8 times", stat = "merge", target = 8, points = 20, reward = new Reward("token_up", 3) },
-            new QuestDef { id = "d_level", desc = "Upgrade a hero once", stat = "levelup", target = 1, points = 10, reward = new Reward("diamond", 20) },
+            new QuestDef { id = "d_merge", desc = "Absorb 8 heroes in battle", stat = "merge", target = 8, points = 20, reward = new Reward("token_up", 3) },
+            new QuestDef { id = "d_level", desc = "Raise the rank of a hero", stat = "levelup", target = 1, points = 10, reward = new Reward("diamond", 20) },
             new QuestDef { id = "d_summon", desc = "Summon a hero once", stat = "summon", target = 1, points = 10, reward = new Reward("diamond", 20) },
             new QuestDef { id = "d_patrol", desc = "Claim Patrol rewards once", stat = "patrol", target = 1, points = 10, reward = new Reward("gold", 150) },
         };
@@ -198,11 +228,9 @@ namespace SB
             foreach (int n in new[] { 100, 500, 2000, 5000 })
                 l.Add(new QuestDef { id = "a_kill" + n, desc = "Defeat " + n + " enemies", stat = "kill", target = n, reward = new Reward("gold", n * 2) });
             foreach (int n in new[] { 20, 100, 300 })
-                l.Add(new QuestDef { id = "a_merge" + n, desc = "Merge heroes " + n + " times", stat = "merge", target = n, reward = new Reward("token_up", n / 5) });
-            foreach (int n in new[] { 6, 8, 10, 12 })
-                l.Add(new QuestDef { id = "a_hero" + n, desc = "Own " + n + " heroes", stat = "heroes_owned", target = n, reward = new Reward("key_summon", 1) });
+                l.Add(new QuestDef { id = "a_merge" + n, desc = "Absorb " + n + " heroes in battle", stat = "merge", target = n, reward = new Reward("token_up", n / 5) });
             foreach (int n in new[] { 5, 10, 20 })
-                l.Add(new QuestDef { id = "a_lv" + n, desc = "Get a hero to level " + n, stat = "max_level", target = n, reward = new Reward("token_break", n) });
+                l.Add(new QuestDef { id = "a_lv" + n, desc = "Get a hero to rank " + n, stat = "max_level", target = n, reward = new Reward("token_break", n) });
             foreach (int n in new[] { 5, 20 })
                 l.Add(new QuestDef { id = "a_sum" + n, desc = "Summon " + n + " times", stat = "summon", target = n, reward = new Reward("diamond", n * 20) });
             return l;
@@ -258,7 +286,7 @@ namespace SB
         public static readonly Reward[] LoginRewards =
         {
             new Reward("gold", 500), new Reward("token_up", 10), new Reward("key_summon", 1), new Reward("diamond", 100),
-            new Reward("token_break", 10), new Reward("key_summon", 2), new Reward("hero", 1, "H_ZEUS"),
+            new Reward("token_break", 10), new Reward("key_summon", 2), new Reward("soul", 5, "H_KNIGHT"),
         };
         public static bool CanClaimLogin() => Unlocked("login") && Save.D.loginLastClaim != Save.Today;
         /// Index (0..6) of the day that is claimable today / next.
@@ -366,8 +394,8 @@ namespace SB
         /// null when the hero can level up, otherwise the reason (shown on the button / toast).
         public static string LevelUpBlock(HeroSave h)
         {
-            if (h.level >= 100) return "Max level reached";
-            if (h.level >= Db.LevelCap(h.star)) return "Evolve to raise the level cap";
+            if (h.level >= 100) return "Max rank reached";
+            if (h.level >= Db.LevelCap(h.star)) return "Star up to raise the rank cap";
             if (Save.D.gold < Db.LevelGold(h.level)) return "Not enough gold";
             if (Save.D.tokenUp < Db.LevelToken(h.level)) return "Not enough Upgrade Books";
             if (Db.NeedsBreakthrough(h.level) && Save.D.tokenBreak < Db.BreakthroughCost(h.level)) return "Not enough Breakthrough Stones";
@@ -414,17 +442,6 @@ namespace SB
             foreach (var id in Save.D.deck) { var h = Save.GetHero(id); if (h != null) { sum += Db.HeroCp(h.level, h.star); n++; } }
             return n > 0 ? sum / n : 0;
         }
-        /// Put hero into deck slot (0..4). If it is already in the deck the two slots swap.
-        public static void SetDeck(int slot, string heroId)
-        {
-            var deck = Save.D.deck;
-            int cur = deck.IndexOf(heroId);
-            if (cur == slot) return;
-            if (cur >= 0) { deck[cur] = deck[slot]; deck[slot] = heroId; }
-            else deck[slot] = heroId;
-            Save.Write(); NotifyChanged();
-        }
-
         // ---------------- summon ----------------
         public const int SummonDiamondCost = 300;
         public static bool CanSummon(int n) => Save.D.keySummon >= n || Save.D.diamond >= (long)SummonDiamondCost * (n - Mathf.Min(n, Save.D.keySummon));
@@ -437,32 +454,13 @@ namespace SB
             var res = new List<SummonResult>();
             for (int i = 0; i < n; i++)
             {
-                HeroDef pick = null;
+                // heroes join by clearing camps: a summon brings Souls for one of yours, every 10th a big bundle
                 d.summonCount++; d.summonSinceRare++;
-                if (d.summonCount == 1)
-                {
-                    // first summon: always a new common hero
-                    var pool = Db.Heroes.FindAll(h => !h.IsRare && Save.GetHero(h.id) == null);
-                    if (pool.Count > 0) pick = pool[UnityEngine.Random.Range(0, pool.Count)];
-                }
-                if (pick == null)
-                {
-                    bool forceRare = d.summonSinceRare >= 10;
-                    float total = 0;
-                    foreach (var h in Db.Heroes) if (!forceRare || h.IsRare) total += h.IsRare ? 3f : 10f;
-                    float roll = UnityEngine.Random.value * total;
-                    foreach (var h in Db.Heroes)
-                    {
-                        if (forceRare && !h.IsRare) continue;
-                        roll -= h.IsRare ? 3f : 10f;
-                        if (roll <= 0) { pick = h; break; }
-                    }
-                    if (pick == null) pick = Db.Heroes[Db.Heroes.Count - 1];
-                }
-                if (pick.IsRare) d.summonSinceRare = 0;
-                bool isNew = Save.GetHero(pick.id) == null;
-                Grant(new Reward("hero", 1, pick.id), false);
-                res.Add(new SummonResult { hero = pick, isNew = isNew });
+                var pick = Db.Hero(d.heroes[UnityEngine.Random.Range(0, d.heroes.Count)].id);
+                int souls = UnityEngine.Random.value < 0.15f ? 2 : 1;
+                if (d.summonSinceRare >= 10) { souls = 4; d.summonSinceRare = 0; }
+                Grant(new Reward("soul", souls, pick.id), false);
+                res.Add(new SummonResult { hero = pick, souls = souls });
                 Track("summon");
             }
             Save.Write(); NotifyChanged();

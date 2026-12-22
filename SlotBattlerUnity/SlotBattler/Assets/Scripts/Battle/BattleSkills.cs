@@ -10,13 +10,15 @@ namespace SB
         // =====================================================================================
         // casting entry point
         // =====================================================================================
-        bool TryCastSkill(Unit u)
+        bool TryCastSkill(Unit u, SkillInst sk = null)
         {
-            bool ok = u.isHero ? CastHero(u) : CastEnemy(u);
+            bool ok = sk != null ? CastHero(u, sk.def.id) : CastEnemy(u);
             if (!ok) return false;
-            u.skillTimer = 0; u.skillCount++;
+            if (sk != null) sk.timer = 0; else u.skillTimer = 0;
+            u.skillCount++;
             u.animAttackT = 0.35f;
             onSkill?.Invoke(u);
+            if (sk != null) onText?.Invoke(u, sk.def.name, Pal.Yellow);
             return true;
         }
 
@@ -42,237 +44,406 @@ namespace SB
             u.state = UState.Skill;
             u.skillActive -= dt;
             u.animAttackT = 0.12f;      // hold the strike pose while channelling
-            if (u.hero != null && u.hero.id == "H_LASERBEAM")
+            u.tickT -= dt;
+            while (u.tickT <= 0)
             {
-                u.tickT -= dt;
-                while (u.tickT <= 0)
-                {
-                    u.tickT += 0.1f;
-                    float half = 0.45f * (u.star >= 1 ? 1.25f : 1f);
-                    foreach (var e in InLine(enemies, u.pos + new Vector2(0, 0.2f), u.aimDir, 9f, half)) Damage(u, e, u.Atk * 0.2f, DmgKind.Skill);
-                }
+                u.tickT += 0.1f;
+                foreach (var e in InLine(enemies, u.pos + new Vector2(0, 0.2f), u.aimDir, 9f, 0.6f)) Damage(u, e, u.Atk * 0.3f, DmgKind.Skill);
             }
         }
 
         // =====================================================================================
         // heroes
         // =====================================================================================
-        bool CastHero(Unit u)
+        static readonly Vector2 Chest = new Vector2(0, 0.7f);
+
+        /// Run something a little later (follow-up strikes, falling meteors).
+        void After(float t, System.Action a) => AddZone(new Zone { kind = ZoneKind.Vfx, dur = t, tick = 99f, onEnd = z => a() });
+
+        /// The enemies closest to a point, nearest first.
+        List<Unit> Closest(Vector2 c, float r, Unit skip = null)
+        {
+            var l = InRadius(enemies, c, r);
+            l.RemoveAll(e => e == skip || !e.Targetable);
+            l.Sort((a, b) => (a.pos - c).sqrMagnitude.CompareTo((b.pos - c).sqrMagnitude));
+            return l;
+        }
+
+        /// The spot within reach that catches the most enemies.
+        Vector2 BestSpot(Unit u, float reach, float r)
+        {
+            Vector2 best = u.target != null ? u.target.pos : u.pos; int bn = -1;
+            foreach (var e in enemies)
+            {
+                if (!e.Targetable || Vector2.Distance(e.pos, u.pos) > reach) continue;
+                int n = InRadius(enemies, e.pos, r).Count;
+                if (n > bn) { bn = n; best = e.pos; }
+            }
+            return best;
+        }
+
+        void AddDot(Unit src, Unit t, string tag, float dps, float time, int maxStacks)
+        {
+            if (t.dead || t.immuneT > 0) return;
+            foreach (var d in t.dots)
+                if (d.tag == tag && d.src == src)
+                {
+                    if (d.stacks < maxStacks) { d.stacks++; d.dps += dps; }
+                    d.time = time;
+                    return;
+                }
+            t.dots.Add(new Dot { src = src, dps = dps, time = time, tick = 0.5f, tickT = 0.5f, tag = tag });
+        }
+
+        /// Things every weapon hit of a hero does on top of its damage.
+        void OnHeroHit(Unit u, Unit t)
+        {
+            if (u.Has("venom")) AddDot(u, t, "venom", u.Atk * 0.14f, 5f, 5);
+            if (u.Has("bloodlust"))
+            {
+                var b = u.AddBuff("bloodlust", 4f, aspd: 0.06f);
+                if (b.aspd < 0.6f && b.time >= 4f && u.basicCount > 1) b.aspd += 0.06f;
+            }
+        }
+
+        // ------------------------------------------------------------------ basic attacks
+        void HeroAttack(Unit u, Unit t, float dmg)
+        {
+            if (LaterHeroAttack(u, t, dmg)) return;
+            if (u.melee)
+            {
+                Vector2 dir = (t.pos - u.pos).sqrMagnitude > 0.001f ? (t.pos - u.pos).normalized : new Vector2(u.facing, 0);
+                if (u.Has("cleave"))
+                {
+                    onVfx?.Invoke("hit_slash", u.pos + dir * 1.1f + Chest, 1.7f);
+                    foreach (var e in InCone(enemies, u.pos, dir, u.range + 0.9f, 150f)) { Damage(u, e, dmg, DmgKind.Basic); OnHeroHit(u, e); }
+                    if (!t.dead && Vector2.Distance(t.pos, u.pos) > u.range + 0.9f + t.radius) Damage(u, t, dmg, DmgKind.Basic);
+                }
+                else
+                {
+                    Damage(u, t, dmg, DmgKind.Basic); OnHeroHit(u, t);
+                    onVfx?.Invoke("hit_slash", t.pos + Chest, 1f);
+                }
+                onSfx?.Invoke("hit_melee");
+                if (u.Has("twin_axes")) After(0.14f, () =>
+                {
+                    if (u.dead || t.dead) return;
+                    u.animAttackT = 0.22f;
+                    Damage(u, t, dmg * 0.65f, DmgKind.Basic); OnHeroHit(u, t);
+                    onVfx?.Invoke("hit_slash", t.pos + Chest + new Vector2(0.1f, -0.2f), 1f);
+                });
+                if (u.Has("fan_of_knives") && u.basicCount % 3 == 0)
+                {
+                    var l = Closest(u.pos, 5.5f);
+                    for (int i = 0; i < 5 && l.Count > 0; i++)
+                        Shoot(u, l[i % l.Count], u.Has("venom") ? "knife_venom" : "knife", 13f + i, p =>
+                        {
+                            if (p.target == null || p.target.dead) return;
+                            Damage(u, p.target, dmg * 0.6f, DmgKind.Skill); OnHeroHit(u, p.target);
+                            onVfx?.Invoke("hit_spark", p.target.pos + Chest, 0.8f);
+                        });
+                }
+                return;
+            }
+            if (u.Has("chain_spark")) { Chain(u, t, dmg); return; }
+            bool frost = u.Has("frost_arrows");
+            string sprite = frost ? "arrow_frost" : u.hero.id == "H_BOW" && u.form >= 3 ? "arrow_leaf" : u.hero.proj;
+            Shoot(u, t, sprite, 14f, p => ArrowHit(u, p.target, dmg, frost, sprite, u.Has("ricochet") ? 2 : 0));
+            if (u.Has("arcane_focus") && u.basicCount % 4 == 0) Burst(u, t, dmg);
+        }
+
+        void Burst(Unit u, Unit t, float dmg) => Shoot(u, t, "orb_arcane", 11f, p =>
+        {
+            Vector2 at = p.to - new Vector2(0, 0.6f);
+            onVfx?.Invoke("explosion_small", at + Chest, 1.2f);
+            foreach (var e in InRadius(enemies, at, 1.4f)) Damage(u, e, dmg * 1.2f, DmgKind.Skill);
+        }).scale = 1.6f;
+
+        void ArrowHit(Unit u, Unit t, float dmg, bool frost, string sprite, int bounces)
+        {
+            if (t == null || t.dead) return;
+            float k = 1f;
+            if (u.Has("eagle_eye")) k += 0.45f * Mathf.Clamp01((Vector2.Distance(u.pos, t.pos) - 2f) / 6f);
+            if (frost && t.slowT > 0) k += 0.2f;
+            Vector2 at = t.pos;
+            Damage(u, t, dmg * k, DmgKind.Basic); OnHeroHit(u, t);
+            if (u.hero.id == "H_MAGE") foreach (var e in InRadius(enemies, at, 1.1f)) if (e != t) Damage(u, e, dmg * 0.5f, DmgKind.Basic);
+            if (frost) Slow(t, 0.35f, 2f);
+            onVfx?.Invoke("hit_spark", at + Chest, 1f);
+            onSfx?.Invoke("hit_arrow");
+            if (bounces <= 0) return;
+            var l = Closest(at, 4f, t);
+            if (l.Count == 0) return;
+            var pr = Shoot(u, l[0], sprite, 14f, p => ArrowHit(u, p.target, dmg * (bounces == 2 ? 0.65f : 1f), frost, sprite, bounces - 1));
+            pr.pos = pr.from = at + Chest;
+        }
+
+        /// Chain Spark: the bolt lands at once and jumps from enemy to enemy.
+        void Chain(Unit u, Unit t, float dmg)
+        {
+            onSfx?.Invoke("lightning");
+            Vector2 from = u.pos + new Vector2(u.facing * 0.5f, 1.2f);
+            var hit = new List<Unit>();
+            for (int k = 0; k < 3 && t != null; k++)
+            {
+                hit.Add(t);
+                Vector2 to = t.pos + Chest;
+                SparkLine(from, to);
+                onVfx?.Invoke("hit_spark", to, 1f);
+                Vector2 at = t.pos;
+                Damage(u, t, dmg * (k == 0 ? 1f : 0.55f), DmgKind.Basic);
+                from = to; t = null;
+                foreach (var e in Closest(at, 3.5f)) if (!hit.Contains(e)) { t = e; break; }
+            }
+            if (u.Has("arcane_focus") && u.basicCount % 4 == 0 && hit.Count > 0) Burst(u, hit[0], dmg);
+        }
+
+        void SparkLine(Vector2 a, Vector2 b)
+        {
+            Vector2 d = b - a;
+            AddZone(new Zone { kind = ZoneKind.Spark, pos = a, angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, length = d.magnitude, width = 0.12f, dur = 0.14f, tick = 99f, color = Art.Hex("b9a4ff") });
+        }
+
+        // ------------------------------------------------------------------ active skills
+        bool CastHero(Unit u, string id)
         {
             var t = u.target;
-            float dist = t != null ? Vector2.Distance(u.pos, t.pos) : 99f;
-            switch (u.hero.id)
+            if (t == null) return false;
+            float dist = Vector2.Distance(u.pos, t.pos);
+            Vector2 dir = dist > 0.01f ? (t.pos - u.pos) / dist : new Vector2(u.facing, 0);
+            // nobody wastes a skill on an enemy that is still marching in
+            if (t.pos.y > Db.FieldTop - 1f) return false;
+            switch (id)
             {
-                case "H_FLAGMAN":   // Banner Guard: shields for self and nearby allies
+                // ---- Rowan
+                case "shield_bash":
+                {
+                    if (dist > u.range + t.radius + 0.4f) return false;
+                    foreach (var e in InCone(enemies, u.pos, dir, 2.2f, 120f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1.2f); }
+                    onVfx?.Invoke("shield_up", u.pos + dir * 0.9f + Chest, 1f); onVfx?.Invoke("crit_hit", t.pos + Chest, 1.2f);
+                    onSfx?.Invoke("hit_heavy");
+                    return true;
+                }
+                case "guardian_banner":
                 {
                     if (dist > 5f) return false;
-                    Shield(u, u, u.maxHp * 0.2f, 3f);
-                    foreach (var h in InRadius(heroes, u.pos, 3.2f)) if (h != u) Shield(u, h, u.maxHp * 0.1f, 3f);
-                    onVfx?.Invoke("magic_circle", u.pos, 1.6f);
+                    foreach (var h in InRadius(heroes, u.pos, 4f)) { Shield(u, h, u.maxHp * 0.15f, 4f); h.AddBuff("banner", 4f, atk: 0.15f); }
+                    onVfx?.Invoke("magic_circle", u.pos, 1.6f); onVfx?.Invoke("buff_up", u.pos + Chest, 1.2f);
                     onSfx?.Invoke("shield");
                     return true;
                 }
-                case "H_COMBO":     // Whirl Axe: spin
+                case "sunfall":
                 {
-                    float r = 1.9f * (u.star >= 1 ? 1.25f : 1f);
-                    if (dist > r + t.radius) return false;
-                    foreach (var e in InRadius(enemies, u.pos, r)) Damage(u, e, u.Atk * 1.5f, DmgKind.Skill);
-                    onVfx?.Invoke("axe_whirl", u.pos + new Vector2(0, 0.6f), r / 1.9f);
+                    if (dist > 5f) return false;
+                    Vector2 at = BestSpot(u, 5f, 2.4f); float dmg = u.Atk * 2.6f;
+                    AddZone(new Zone { kind = ZoneKind.Vfx, vfx = "sun_zone", pos = at, radius = 2.4f, dur = 0.9f, tick = 99f });
+                    After(0.3f, () =>
+                    {
+                        onVfx?.Invoke("ground_slam", at, 1.1f); onSfx?.Invoke("explosion");
+                        foreach (var e in InRadius(enemies, at, 2.4f)) Damage(u, e, dmg, DmgKind.Skill);
+                        foreach (var h in InRadius(heroes, u.pos, 4f)) { Heal(u, h, u.maxHp * 0.12f); onVfx?.Invoke("heal", h.pos + Chest, 0.8f); }
+                    });
+                    return true;
+                }
+                // ---- Brunn
+                case "whirlwind":
+                {
+                    if (dist > 1.9f + t.radius) return false;
+                    float dmg = u.Atk * 0.7f;
+                    for (int k = 0; k < 3; k++) After(0.01f + 0.2f * k, () =>
+                    {
+                        if (u.dead) return;
+                        u.animAttackT = 0.2f;
+                        onVfx?.Invoke("axe_whirl", u.pos + new Vector2(0, 0.6f), 1f); onSfx?.Invoke("hit_melee");
+                        foreach (var e in InRadius(enemies, u.pos, 1.9f)) { Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e); }
+                    });
+                    return true;
+                }
+                case "earthsplitter":
+                {
+                    if (dist > 4.5f) return false;
+                    for (int k = 1; k <= 4; k++) { Vector2 at = u.pos + dir * (1.3f * k); After(0.06f * k, () => onVfx?.Invoke("ground_slam", at, 0.55f)); }
+                    onSfx?.Invoke("hit_heavy");
+                    foreach (var e in InLine(enemies, u.pos, dir, 5.6f, 0.8f)) { Damage(u, e, u.Atk * 2.3f, DmgKind.Skill); Stun(e, 0.8f); }
+                    return true;
+                }
+                case "meteor_axe":
+                {
+                    if (dist > 7f) return false;
+                    Vector2 at = BestSpot(u, 7f, 2.3f);
+                    u.castPos = at; u.airT = 0.45f; u.airMax = 0.45f; u.airFrom = u.pos; u.airTo = at + new Vector2(at.x > u.pos.x ? -0.5f : 0.5f, 0);
+                    float dmg = u.Atk * 3.3f;
+                    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 0.45f, tick = 99f, color = Pal.Yellow });
+                    After(0.45f, () =>
+                    {
+                        if (u.dead) return;
+                        u.pos = u.airTo; ClampToField(u); u.animAttackT = 0.3f;
+                        onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 1.2f); onVfx?.Invoke("ground_slam", at, 1f); onSfx?.Invoke("explosion");
+                        foreach (var e in InRadius(enemies, at, 2.3f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 1.2f); }
+                    });
+                    return true;
+                }
+                // ---- Nyx
+                case "shadowstep":
+                {
+                    Unit best = null;
+                    foreach (var e in enemies)
+                    {   // no diving at enemies that are still marching in: they must be deep, stopped by a fight, or right next to Nyx
+                        bool ready = e.pos.y < Db.DiveY || e.pos.y < Db.EngageY + 1f && e.state == UState.Attack || Vector2.Distance(e.pos, u.pos) < 2f;
+                        if (ready && e.Targetable && (best == null || e.hp < best.hp)) best = e;
+                    }
+                    if (best == null) return false;
+                    Vector2 from = u.pos, side = new Vector2(best.pos.x >= u.pos.x ? 1 : -1, 0);
+                    u.pos = best.pos + side * (best.radius + 0.6f);
+                    ClampToField(u);
+                    u.facing = -side.x; u.target = best;
+                    onVfx?.Invoke("smoke_poof", from + Chest, 0.8f); onVfx?.Invoke("dash_trail", u.pos + Chest, 1f);
+                    onVfx?.Invoke("claw_swipe", best.pos + Chest, 1f); onSfx?.Invoke("hit_heavy");
+                    Damage(u, best, u.Atk * 2.4f, DmgKind.Skill); OnHeroHit(u, best);
+                    u.stealthT = 1.2f;
+                    u.atkTimer = Mathf.Min(u.atkTimer, 0.2f);
+                    return true;
+                }
+                case "phantom_legion":
+                {
+                    if (dist > 7f) return false;
+                    float dmg = u.Atk;
+                    onVfx?.Invoke("magic_circle", u.pos, 1.2f); onSfx?.Invoke("skill_cast");
+                    for (int k = 0; k < 8; k++) After(0.12f + 0.16f * k, () =>
+                    {
+                        var e = RandomOf(enemies);
+                        if (e == null || u.dead) return;
+                        onVfx?.Invoke("dash_trail", e.pos + Chest + new Vector2(Rand(-0.6f, 0.6f), 0), 0.9f); onVfx?.Invoke("claw_swipe", e.pos + Chest, 1f);
+                        onSfx?.Invoke("hit_melee");
+                        Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e);
+                    });
+                    return true;
+                }
+                // ---- Fern
+                case "multishot":
+                {
+                    if (dist > u.range + 0.5f) return false;
+                    var l = Closest(u.pos, u.range + 2f);
+                    if (l.Count == 0) return false;
+                    float dmg = u.Atk; bool frost = u.Has("frost_arrows"); string sprite = frost ? "arrow_frost" : u.form >= 3 ? "arrow_leaf" : "arrow";
+                    for (int i = 0; i < 5; i++) Shoot(u, l[i % l.Count], sprite, 12f + i, p => ArrowHit(u, p.target, dmg, frost, sprite, 0));
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }
-                case "H_SPLASH":    // Blastcap: bomb
+                case "power_shot":
+                {
+                    if (dist > u.range + 1f) return false;
+                    Vector2 a = u.pos; float dmg = u.Atk * 2.8f;
+                    var done = new HashSet<Unit>();
+                    var pr = ShootAt(u, u.pos + dir * 11f + new Vector2(0, 0.6f), "arrow_power", 18f, null);
+                    pr.onMove = p =>
+                    {
+                        Vector2 q = p.pos - new Vector2(0, 0.7f);
+                        foreach (var e in InRadius(enemies, q, 0.7f))
+                            if (done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", e.pos + Chest, 1f); onSfx?.Invoke("hit_heavy"); }
+                    };
+                    onSfx?.Invoke("skill_cast");
+                    return true;
+                }
+                case "arrow_rain":
                 {
                     if (dist > u.range + 1.5f) return false;
-                    float r = 1.6f * (u.star >= 1 ? 1.25f : 1f);
-                    Vector2 at = t.pos; float dmg = u.Atk * 2f;
-                    ShootAt(u, at, "bomb", 9f, p =>
+                    Vector2 at = BestSpot(u, u.range + 1.5f, 2.3f); float dmg = u.Atk * 0.45f;
+                    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 3f, tick = 99f, color = Pal.Green });
+                    AddZone(new Zone
                     {
-                        onVfx?.Invoke("explosion_big", at, r / 1.6f); onSfx?.Invoke("explosion");
-                        foreach (var e in InRadius(enemies, at, r)) Damage(u, e, dmg, DmgKind.Skill);
-                    }, 2.2f).scale = 1.4f;
+                        kind = ZoneKind.Vfx, pos = at, dur = 3.02f, tick = 0.3f,
+                        onTick = z =>
+                        {
+                            foreach (var e in InRadius(enemies, at, 2.3f)) Damage(u, e, dmg, DmgKind.Skill);
+                            for (int k = 0; k < 3; k++)
+                            {
+                                Vector2 q = at + new Vector2(Rand(-1.9f, 1.9f), Rand(-1.3f, 1.3f));
+                                var p = ShootAt(u, q, u.Has("frost_arrows") ? "arrow_frost" : "arrow_leaf", 26f, pp => onVfx?.Invoke("hit_spark", pp.to, 0.7f));
+                                p.pos = p.from = q + new Vector2(1.6f, 7f);
+                            }
+                            onSfx?.Invoke("hit_arrow");
+                        },
+                    });
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }
-                case "H_LASERBEAM": // Prism Caster: charge, then a 2 s beam
+                // ---- Pip
+                case "fireball":
+                {
+                    if (dist > u.range + 1.5f) return false;
+                    float dmg = u.Atk * 2.1f, burn = u.Atk * 0.25f;
+                    Shoot(u, t, "fireball", 10f, p =>
+                    {
+                        Vector2 at = p.to - new Vector2(0, 0.6f);
+                        onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 1f); onSfx?.Invoke("explosion");
+                        foreach (var e in InRadius(enemies, at, 1.7f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, "burn", burn, 3f, 1); }
+                    });
+                    onSfx?.Invoke("skill_cast");
+                    return true;
+                }
+                case "frost_nova":
+                {
+                    if (dist > u.range + 1f) return false;
+                    Vector2 at = BestSpot(u, u.range + 1f, 2.5f);
+                    onVfx?.Invoke("ice_burst", at + new Vector2(0, 0.4f), 1.6f); onVfx?.Invoke("frost_ground", at, 1.4f); onSfx?.Invoke("ice");
+                    foreach (var e in InRadius(enemies, at, 2.5f)) { Damage(u, e, u.Atk * 1.5f, DmgKind.Skill); Stun(e, 1.5f); Slow(e, 0.4f, 3f); }
+                    return true;
+                }
+                case "meteor_storm":
+                {
+                    if (dist > 8f) return false;
+                    float dmg = u.Atk * 1.4f;
+                    onVfx?.Invoke("magic_circle", u.pos, 1.3f); onSfx?.Invoke("skill_cast");
+                    for (int k = 0; k < 7; k++) After(0.1f + 0.26f * k, () =>
+                    {
+                        var e = RandomOf(enemies);
+                        if (e == null) return;
+                        Vector2 at = e.pos;
+                        var p = ShootAt(u, at + new Vector2(0, 0.4f), "fireball", 17f, pp =>
+                        {
+                            onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 0.85f); onSfx?.Invoke("explosion");
+                            foreach (var o in InRadius(enemies, at, 1.4f)) Damage(u, o, dmg, DmgKind.Skill);
+                        });
+                        p.pos = p.from = at + new Vector2(2.4f, 8f); p.scale = 1.3f;
+                    });
+                    return true;
+                }
+                case "astral_beam":
                 {
                     if (dist > 8f) return false;
                     BeginCast(u, "beam", 0.45f, t.pos, t);
                     onVfx?.Invoke("magic_circle", u.pos, 1f);
                     return true;
                 }
-                case "H_RADIANCE":  // Dawn Mystic: sunlight zone, hurts enemies and heals allies
-                {
-                    if (dist > u.range + 2f) return false;
-                    // drop it where the front line fights: between the target and the closest ally to it
-                    Vector2 at = t.pos;
-                    Unit ally = null; float bd = 6f;
-                    foreach (var h in heroes) { if (h.dead) continue; float d = Vector2.Distance(h.pos, t.pos); if (d < bd) { bd = d; ally = h; } }
-                    if (ally != null) at = (t.pos + ally.pos) * 0.5f;
-                    float dur = 4f + (u.star >= 1 ? 2f : 0f);
-                    AddZone(new Zone
-                    {
-                        kind = ZoneKind.Vfx, vfx = "sun_zone", pos = at, radius = 2.1f, dur = dur, tick = 0.5f,
-                        onTick = z =>
-                        {
-                            foreach (var e in InRadius(enemies, z.pos, z.radius)) Damage(u, e, u.Atk * 0.3f, DmgKind.Skill);
-                            foreach (var h in InRadius(heroes, z.pos, z.radius)) Heal(u, h, u.Atk * 0.2f);
-                        },
-                    });
-                    onSfx?.Invoke("heal");
-                    return true;
-                }
-                case "H_SLOW":      // Frost Matron: ice orb that shatters
-                {
-                    if (dist > u.range + 1.5f) return false;
-                    float dmg = u.Atk * 2f; bool slow = u.star >= 1;
-                    Shoot(u, t, "orb_ice", 10f, p =>
-                    {
-                        Vector2 at = p.to - new Vector2(0, 0.6f);
-                        onVfx?.Invoke("ice_burst", at, 0.8f); onSfx?.Invoke("ice");
-                        var list = InRadius(enemies, at, 2f);
-                        list.Sort((a, b) => (a.pos - at).sqrMagnitude.CompareTo((b.pos - at).sqrMagnitude));
-                        for (int i = 0; i < list.Count && i < 3; i++)
-                        {
-                            Damage(u, list[i], dmg, DmgKind.Skill);
-                            Stun(list[i], 1.2f);
-                            if (slow) Slow(list[i], 0.5f, 3f);
-                        }
-                    }).scale = 1.5f;
-                    onSfx?.Invoke("skill_cast");
-                    return true;
-                }
-                case "H_DEVOURER":  // Gulp Ooze: swallow one enemy
-                {
-                    if (dist > u.range + t.radius + 0.3f) return false;
-                    onVfx?.Invoke("devour_chomp", t.pos + new Vector2(0, 0.6f), 1f);
-                    onSfx?.Invoke("skill_cast");
-                    if (t.IsBig) Damage(u, t, u.Atk * 2f, DmgKind.Skill);
-                    else { onText?.Invoke(t, "GULP!", Pal.Green); Damage(u, t, t.hp + t.ShieldTotal + 999999f, DmgKind.True); }
-                    u.stacks++; u.hpPct += 0.01f; u.RecalcMaxHp();
-                    Heal(u, u, u.maxHp * 0.05f);
-                    return true;
-                }
-                case "H_ASSASSIN":  // Veilknife: dash to the frailest enemy, then stealth
-                {
-                    Unit best = null;
-                    foreach (var e in enemies) if (e.Targetable && (best == null || e.maxHp < best.maxHp)) best = e;
-                    if (best == null) return false;
-                    Vector2 from = u.pos;
-                    Vector2 side = new Vector2(best.pos.x >= u.pos.x ? -1 : 1, 0);
-                    u.pos = best.pos + side * (best.radius + 0.5f);
-                    ClampToField(u);
-                    u.facing = -side.x; u.target = best;
-                    onVfx?.Invoke("dash_trail", from + new Vector2(0, 0.6f), 1f);
-                    onVfx?.Invoke("crit_hit", best.pos + new Vector2(0, 0.7f), 1f);
-                    onSfx?.Invoke("hit_heavy");
-                    Damage(u, best, u.Atk * 2f, DmgKind.Skill);
-                    u.stealthT = 1.5f;
-                    u.AddBuff("stealth", 1.5f, atk: u.star >= 1 ? 0.5f : 0f);
-                    u.atkTimer = Mathf.Min(u.atkTimer, 0.2f);
-                    return true;
-                }
-                case "H_SPLASHPOTION": // Vial Tosser: heal the two weakest allies, splash enemies near them
-                {
-                    var list = new List<Unit>();
-                    foreach (var h in heroes) if (!h.dead) list.Add(h);
-                    list.Sort((a, b) => (a.hp / a.maxHp).CompareTo(b.hp / b.maxHp));
-                    if (list.Count == 0 || list[0].hp >= list[0].maxHp * 0.95f) return false;
-                    float heal = u.Atk, dmg = u.Atk; bool hot = u.star >= 1;
-                    for (int i = 0; i < list.Count && i < 2; i++)
-                    {
-                        var ally = list[i];
-                        Shoot(u, ally, "potion", 9f, p =>
-                        {
-                            if (p.target == null || p.target.dead) return;
-                            Heal(u, p.target, heal);
-                            if (hot) p.target.dots.Add(new Dot { src = u, dps = -u.Atk * 0.1f, time = 3f, tick = 1f, tickT = 1f, tag = "hot" });
-                            onVfx?.Invoke("heal", p.target.pos, 1f); onSfx?.Invoke("heal");
-                            foreach (var e in InRadius(enemies, p.target.pos, 1.6f)) Damage(u, e, dmg, DmgKind.Skill);
-                        }, 1.6f);
-                    }
-                    return true;
-                }
-                case "H_ZEUS":      // Storm Colossus: three lightning strikes
-                {
-                    if (dist > 9f) return false;
-                    float dmg = u.Atk * 0.8f;
-                    AddZone(new Zone
-                    {
-                        kind = ZoneKind.Vfx, vfx = null, pos = u.pos, dur = 0.76f, tick = 0.25f,
-                        onTick = z =>
-                        {
-                            var e = RandomOf(enemies);
-                            if (e == null) return;
-                            Vector2 at = e.pos;
-                            onVfx?.Invoke("lightning_strike", at, 1f); onSfx?.Invoke("lightning");
-                            foreach (var o in InRadius(enemies, at, 1.3f)) Damage(u, o, dmg, DmgKind.Skill);
-                        },
-                    }).tickT = 0.01f;
-                    return true;
-                }
-                case "H_POSEIDON":  // Tidebreaker: wave that pushes enemies back
-                {
-                    if (dist > 2.6f + t.radius) return false;
-                    Vector2 dir = (t.pos - u.pos).normalized;
-                    bool up = u.star >= 1;
-                    onVfx?.Invoke("water_wave", u.pos + dir * 1.4f, 1f); onSfx?.Invoke("skill_cast");
-                    foreach (var e in InCone(enemies, u.pos, dir, 3.4f, 140f))
-                    {
-                        Damage(u, e, u.Atk * 2.5f, DmgKind.Skill);
-                        Knockback(e, Vector2.up * 0.8f + dir * 0.4f, up ? 3.2f : 2f, 0.3f);
-                        if (up) Slow(e, 0.5f, 3f);
-                    }
-                    return true;
-                }
-                case "H_MISSILE":   // Spark Sage: 10 sparks
-                {
-                    if (dist > 9f) return false;
-                    float coef = 0.4f * (1f + (u.star >= 1 ? 0.06f * Mathf.Min(4, u.stacks) : 0f));
-                    u.stacks++;
-                    var hitCount = new Dictionary<int, int>();
-                    int n = 0;
-                    AddZone(new Zone
-                    {
-                        kind = ZoneKind.Vfx, vfx = null, follow = u, pos = u.pos, dur = 0.72f, tick = 0.07f,
-                        onTick = z =>
-                        {
-                            if (n++ >= 10) return;
-                            var e = RandomOf(enemies);
-                            if (e == null) return;
-                            Shoot(u, e, "spark", 14f, p =>
-                            {
-                                if (p.target == null || p.target.dead) return;
-                                hitCount.TryGetValue(p.target.uid, out int c);
-                                hitCount[p.target.uid] = c + 1;
-                                Damage(u, p.target, u.Atk * coef * (c > 0 ? 0.5f : 1f), DmgKind.Skill);
-                                onVfx?.Invoke("hit_spark", p.target.pos + new Vector2(0, 0.7f), 0.8f);
-                            }, 0.8f);
-                        },
-                    });
-                    onSfx?.Invoke("skill_cast");
-                    return true;
-                }
             }
-            return false;
+            return CastLater(u, id, t, dist, dir);
         }
 
         void ResolveHeroCast(Unit u, string id)
         {
-            if (id == "beam")
+            if (id != "beam") return;
+            Vector2 aim = (u.castTarget != null && !u.castTarget.dead ? u.castTarget.pos : u.castPos) - u.pos;
+            if (aim.sqrMagnitude < 0.01f) aim = Vector2.up;
+            u.aimDir = aim.normalized;
+            u.skillActive = 2f; u.tickT = 0f;
+            if (Mathf.Abs(u.aimDir.x) > 0.05f) u.facing = Mathf.Sign(u.aimDir.x);
+            AddZone(new Zone
             {
-                Vector2 aim = (u.castTarget != null && !u.castTarget.dead ? u.castTarget.pos : u.castPos) - u.pos;
-                if (aim.sqrMagnitude < 0.01f) aim = Vector2.up;
-                u.aimDir = aim.normalized;
-                u.skillActive = 2f; u.tickT = 0f;
-                if (Mathf.Abs(u.aimDir.x) > 0.05f) u.facing = Mathf.Sign(u.aimDir.x);
-                AddZone(new Zone
-                {
-                    kind = ZoneKind.Beam, vfx = "beam_arcane", follow = u, pos = u.pos, dur = 2f, tick = 99f,
-                    angle = Mathf.Atan2(u.aimDir.y, u.aimDir.x) * Mathf.Rad2Deg, length = 9f, width = 0.9f * (u.star >= 1 ? 1.25f : 1f),
-                });
-                onSfx?.Invoke("skill_cast");
-            }
+                kind = ZoneKind.Beam, vfx = "beam_arcane", follow = u, pos = u.pos, dur = 2f, tick = 99f,
+                angle = Mathf.Atan2(u.aimDir.y, u.aimDir.x) * Mathf.Rad2Deg, length = 9f, width = 1.1f,
+            });
+            onSfx?.Invoke("skill_cast");
+        }
+
+        /// Rowan's last stand: once per battle he gets up again in a burst of light.
+        void Undying(Unit u)
+        {
+            u.undyingUsed = true;
+            u.hp = u.maxHp * 0.5f;
+            onText?.Invoke(u, "UNDYING", Pal.Yellow);
+            onVfx?.Invoke("explosion_big", u.pos + new Vector2(0, 0.5f), 1.2f); onVfx?.Invoke("star_fall", u.pos + Chest, 1f); onSfx?.Invoke("shield");
+            foreach (var e in InRadius(enemies, u.pos, 2.4f)) { Damage(u, e, u.Atk * 2.5f, DmgKind.Skill); Knockback(e, (e.pos - u.pos).normalized, 1.2f, 0.25f); }
         }
 
         // =====================================================================================
@@ -302,6 +473,16 @@ namespace SB
                     u.aimDir = dir;
                     BeginCast(u, "thrust", boss ? 0.8f : 0.7f, u.pos);
                     AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = len, width = boss ? 1.6f : 1.2f, arcDeg = 0, dur = u.castT, tick = 99f, color = TeleColor });
+                    return true;
+                }
+                case "boss_charge":
+                {
+                    // the boar paws the ground, then runs its lane
+                    const float len = 6.5f;
+                    if (dist > len) return false;
+                    u.aimDir = dir;
+                    BeginCast(u, "charge", 0.9f, u.pos);
+                    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = len, width = 1.8f, arcDeg = 0, dur = u.castT, tick = 99f, color = TeleColor });
                     return true;
                 }
                 case "sweep": case "boss_sweep":
@@ -344,12 +525,13 @@ namespace SB
                     return true;
                 }
             }
-            return false;
+            return CastEnemyLater(u, t, dist, dir);
         }
 
         void ResolveEnemyCast(Unit u, string id)
         {
             bool boss = u.enemy.type == EnemyType.Boss;
+            if (ResolveEnemyLater(u, id)) return;
             switch (id)
             {
                 case "stomp":
@@ -366,6 +548,15 @@ namespace SB
                     foreach (var h in InLine(heroes, u.pos, u.aimDir, len, boss ? 0.8f : 0.6f)) { Damage(u, h, u.Atk * (boss ? 2.2f : 1.8f), DmgKind.Skill); Knockback(h, u.aimDir, boss ? 1.5f : 1f, 0.25f); }
                     break;
                 }
+                case "charge":
+                {
+                    Vector2 a = u.pos;
+                    onSfx?.Invoke("hit_heavy");
+                    foreach (var h in InLine(heroes, a, u.aimDir, 6.5f, 0.9f)) { Damage(u, h, u.Atk * 2.2f, DmgKind.Skill); Knockback(h, new Vector2(-u.aimDir.y, u.aimDir.x) * (Rand() < 0.5f ? 1 : -1), 1.4f, 0.25f); onVfx?.Invoke("crit_hit", h.pos + Chest, 1f); }
+                    for (int k = 0; k < 4; k++) onVfx?.Invoke("smoke_poof", a + u.aimDir * (1.2f * k), 0.9f);
+                    u.kbVel = u.aimDir * 18f; u.kbT = 0.26f;
+                    break;
+                }
                 case "sweep":
                 {
                     float r = boss ? 3.6f : 2.6f;
@@ -379,8 +570,8 @@ namespace SB
                     if (t == null || t.dead) t = Nearest(u, heroes);
                     if (t == null) break;
                     float dmg = u.Atk * 2.5f;
-                    var p = Shoot(u, t, "bolt", 16f, pr => { if (pr.target != null && !pr.target.dead) { Damage(u, pr.target, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", pr.target.pos + new Vector2(0, 0.7f), 1f); onSfx?.Invoke("hit_heavy"); } });
-                    p.scale = 1.5f;
+                    var p = Shoot(u, t, u.enemy.proj, 13f, pr => { if (pr.target != null && !pr.target.dead) { Damage(u, pr.target, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", pr.target.pos + new Vector2(0, 0.7f), 1f); onSfx?.Invoke("hit_heavy"); } });
+                    p.scale = 1.8f;
                     break;
                 }
                 case "heal_slam":

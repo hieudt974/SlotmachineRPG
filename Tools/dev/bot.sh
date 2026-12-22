@@ -1,6 +1,6 @@
 #!/bin/bash
 # Headless balance bot: compiles the game scripts and plays whole camps under Unity's bundled Mono (a few seconds).
-# Usage: bash Tools/dev/bot.sh [runs] [skill=0.7] [levels=1,2,3,4,5,6,7] [camps=123] [EnemyHp=1.6 ...] [mult=1,1.8,...] [tune=0.97,0.9,...]
+# Usage: bash Tools/dev/bot.sh [runs] [skill=0.7] [focus=1] [levels=1,2,3,4,5,6,7] [camps=123] [EnemyHp=1.6 ...] [mult=1,1.8,...] [tune=0.97,0.9,...]
 HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 U="${UNITY_DATA:-C:/Program Files/Unity/Hub/Editor/6000.0.85f2/Editor/Data}"
 B="$HERE/build"

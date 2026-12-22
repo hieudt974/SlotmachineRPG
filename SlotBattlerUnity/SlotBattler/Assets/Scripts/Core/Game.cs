@@ -191,7 +191,12 @@ namespace SB
             });
         }
 
-        public void StartRun(int camp)
+        public void StartRun(int camp) => StartRun(camp, false);
+
+        /// Debug: forget everything and start over with the tutorial, as on the first launch.
+        public void ClearDataAndRestart() => StartRun(1, true);
+
+        void StartRun(int camp, bool wipe)
         {
             Transition(() =>
             {
@@ -200,6 +205,12 @@ namespace SB
                 Popup.CloseAll();
                 if (home) { Destroy(home.gameObject); home = null; }
                 if (run) { run.Dispose(); run = null; }
+                if (wipe)
+                {   // only now: the old screen is gone and cannot write into the new save any more
+                    Save.Reset();
+                    Meta.CheckDailyReset();
+                    Sfx.RefreshMusic();
+                }
                 run = new GameObject("Run").AddComponent<RunController>();
                 run.Begin(camp);
             });

@@ -6,7 +6,7 @@ public static class BotMain
     public static int Main(string[] a)
     {
         Save.persist = false; Sfx.mute = true;
-        int runs = 30; string tune = null; string levels = null; string camps = null; float skill = 1f;
+        int runs = 30; string tune = null; string levels = null; string camps = null; float skill = 1f; System.Collections.Generic.List<string> deck;
         foreach (var s in a)
         {
             int eq = s.IndexOf('=');
@@ -15,6 +15,8 @@ public static class BotMain
             if (k == "levels") { levels = v; continue; }
             if (k == "camps") { camps = v; continue; }
             if (k == "skill") { skill = float.Parse(v, CultureInfo.InvariantCulture); continue; }
+            if (k == "focus") { BalanceBot.Focus = float.Parse(v, CultureInfo.InvariantCulture); continue; }
+            if (k == "deck") { deck = new System.Collections.Generic.List<string>(); foreach (var n in v.Split('+')) foreach (var h in Db.Heroes) if (h.name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) deck.Add(h.id); BalanceBot.DefaultDeck = deck; continue; }
             if (k == "tune") { tune = v; continue; }
             if (k == "mult") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Balance.CampMult[i] = float.Parse(q[i], CultureInfo.InvariantCulture); continue; }
             var f = typeof(Balance).GetField(k);

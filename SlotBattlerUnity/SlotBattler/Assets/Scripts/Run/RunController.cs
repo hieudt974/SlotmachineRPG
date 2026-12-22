@@ -227,8 +227,7 @@ namespace SB
                 TweenCamera(ReadyBottom, 0.35f);
                 Sfx.Music("music_slot");
             }
-            infoLabel.text = "";
-            mergeMode = false;
+            bombMode = false;
             RefreshHud(); RefreshCardStrip(); RefreshBoard(); RefreshSlotUI(true);
             string income = "+" + run.lastIncome + " gold";
             Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!  " + income : run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red);
@@ -239,7 +238,7 @@ namespace SB
         /// Pick one of the 5 deck heroes (Ban Stamp, Old Crown). onClose without a pick = no hero.
         void PickHeroPopup(string title, string text, System.Action<int> onPick, System.Action onDone = null)
         {
-            var p = new Popup(title, 980, 620, true);
+            var p = new Popup(title, 980, 500, true);
             p.onClose = onDone;
             UI.Label(p.body, text, 3, Pal.Cream, TextAnchor.MiddleCenter).TC(0, 10, 880, 60);
             for (int i = 0; i < 5; i++)
@@ -247,7 +246,7 @@ namespace SB
                 int h = i;
                 var b = UI.Btn(p.body, "btn_green", null, () => { onPick(h); Sfx.Play("card_pick"); p.Close(); RefreshSlotUI(); });
                 b.TC((i - 2) * 178, 110, 164, 164);
-                UI.Img(b.transform, Art.UnitIcon(run.deck[h].sprite)).C(0, 8, 128, 128);
+                UI.Img(b.transform, Art.Face(run.deck[h].sprite)).C(0, 8, 144, 144);
                 var n = UI.Label(p.body, run.deck[h].name, 2, Color.white, TextAnchor.MiddleCenter, true, true);
                 n.wrap = false; n.TC((i - 2) * 178, 290, 176, 40);
             }
@@ -265,9 +264,10 @@ namespace SB
             if (phase != RunPhase.Ready || spinning) return;
             if (run.units.Count == 0) { UI.Toast("You need at least 1 hero on the field!"); Sfx.Play("error"); return; }
             if (run.tutorial && tutStep < TutFreeSpins && run.wave == 1) return;
+            foreach (var p in run.units) if (p.NeedsPick) { ShowEvolve(p); return; }   // tapped BATTLE before the popup came up
             Tutorial.Clear();
             CancelDrag();
-            mergeMode = false; run.x2Armed = false;
+            bombMode = false; run.x2Armed = false;
             phase = RunPhase.Busy;
             marksTarget = 0f;
             foreach (var p in run.units) if (p.view != null) p.view.pulse = 0;
@@ -352,7 +352,7 @@ namespace SB
             int gold = Db.WaveGold(run.camp, run.wave);
             run.goldEarned += gold;                 // camp reward, paid out on the result screen
             int stored = run.chalice;
-            int ess = run.WinBattle(sim.time, alive, sim.heroes.Count);
+            int ess = run.WinBattle(sim.time, alive, sim.HeroCount);
             Meta.Track("wave");
             Sfx.Play("wave_clear");
             Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", "+" + ess + " Essence" + (stored > 0 ? "   Chalice +" + stored + " gold" : ""), Pal.Gold);

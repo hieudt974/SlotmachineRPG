@@ -142,7 +142,7 @@ namespace SB
             ResultLine(panel.transform, "gold", "Camp reward", "+" + UI.Num(run.goldEarned), ref y);
             string tip = won
                 ? (firstClear ? "New Camp unlocked! Check the camp for rewards." : "You conquered this Camp again.")
-                : "Tip: merge heroes to unlock their skills, then try again!";
+                : "Tip: heroes evolve at levels 5, 10 and 15!";
             UI.Label(panel.transform, tip, 3, Pal.Brown, TextAnchor.MiddleCenter).TC(0, y + 10, 800, 110);
             var ok = UI.Btn(panel.transform, "btn_green", "BACK TO CAMP", () => Game.I.ShowHome(), 5);
             ok.BC(0, 50, 520, 150);
@@ -160,12 +160,12 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ pause
-        void OpenPause()
+        public void OpenPause()
         {
             if (phase == RunPhase.Result || phase == RunPhase.Cards) return;
             if (Tutorial.Active && run.tutorial && tutStep < TutDone) { /* allow pausing but keep the hint */ }
             Time.timeScale = 0f;
-            var p = new Popup("PAUSED", 820, 840);
+            var p = new Popup("PAUSED", 820, 1000);
             p.onClose = () => { if (!disposed) Time.timeScale = phase == RunPhase.Battle ? BattleScale : 1f; };
             UI.Btn(p.body, "btn_green", "RESUME", p.Close, 5).TC(0, 30, 620, 130);
             Button sb = null, mb = null;
@@ -181,15 +181,17 @@ namespace SB
                 StopAllCoroutines(); spinning = false;
                 ShowResult(false);
             }, 4).TC(0, 520, 620, 120);
+            UI.Label(p.body, "DEBUG", 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 656, 620, 36);
+            SettingsPopup.ClearDataButton(p.body).TC(0, 698, 620, 120);
         }
 
         // ------------------------------------------------------------------ FTUE (camp 1)
         const int TutSpin1 = 0, TutSpin2 = 1, TutFreeSpins = 2, TutToBattle = 3;
         const int TutW2Spin = 10, TutW2Nudge = 11, TutW2Free = 12;
         const int TutDone = 99;
-        const int TutMerge = 50, TutMergeDrag = 51;
+        const int TutMerge = 50, TutBomb = 51;
         int tutStep = TutDone;
-        bool tutMergeDone, tutMergePending, tutDragTip;
+        bool tutMergeDone, tutMergePending, tutDragTip, tutBombDone;
         int tutResume;
 
         void TutorialOnReady()
@@ -199,7 +201,7 @@ namespace SB
             {
                 tutStep = TutSpin1;
                 Tutorial.Message("Commander! Monsters are marching on the wall.\nSpin the Slot to summon heroes!", () =>
-                    Tutorial.Point(spinBtn.RT(), "Tap SPIN (100 gold, +50 for each spin this wave).\n3 matching symbols in a line = 1 hero summoned!"));
+                    Tutorial.Point(spinBtn.RT(), "Tap SPIN (" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave).\n3 matching symbols in a line = 1 hero summoned!"));
             }
             else if (run.wave == 2)
             {
@@ -234,7 +236,7 @@ namespace SB
                     if (run.slot.hintValid)
                     {
                         tutStep = TutW2Nudge;
-                        Tutorial.Point(arrowBtn[HintArrow()].RT(), "So close! Tap an arrow to NUDGE a whole row/column by 1.\nYou get 1 free NUDGE each wave.");
+                        Tutorial.Point(arrowBtn[run.slot.hintIndex].RT(), "So close! NUDGE pushes a column down by one.\nEvery spin comes with 1 free NUDGE.");
                     }
                     else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
@@ -242,7 +244,7 @@ namespace SB
                     if (!tutDragTip && run.wave >= 3 && tutStep == TutDone)
                     {
                         tutDragTip = true;
-                        Tutorial.Hint("Tip: DRAG heroes anywhere inside the marked zone.\nDrag one onto the SPIN button to SELL it.", 890);
+                        Tutorial.Hint("Tip: DRAG heroes anywhere in the zone.\nDrop one on another hero to feed it,\nor on SPIN to SELL it.", 890);
                         Tw.Delay(6f, () => { if (!disposed && tutStep == TutDone && !tutMergePending) Tutorial.Clear(); });
                         break;
                     }
@@ -255,7 +257,7 @@ namespace SB
         {
             TutorialCheckMerge();
             if (tutMergePending) return;
-            if (!run.CanAffordSpin || run.AtLimit)
+            if (!run.CanAffordSpin || run.OverLimit)
             {
                 tutStep = TutToBattle;
                 Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
@@ -267,44 +269,54 @@ namespace SB
         {
             if (!run.tutorial) return;
             if (tutStep == TutW2Nudge) tutStep = TutW2Free;
+            if (!tutBombDone && run.bombCharges > 0)
+            {
+                tutBombDone = true; tutStep = TutBomb;
+                Tutorial.Point(bombTool.RT(), "You also get 1 free BOMB each wave.\nTap it to blow up all copies of one symbol!");
+                return;
+            }
             TutorialCheckMerge();
         }
 
-        void TutorialAfterMergeToggle()
+        void TutorialOnBombMode()
         {
-            if (!run.tutorial || tutStep != TutMerge || !mergeMode) return;
-            tutStep = TutMergeDrag;
-            foreach (var p in run.units)
-            {
-                if (run.MergePartner(p) == null) continue;
-                Tutorial.PointWorld(p.pos, 0.9f, "MERGE is on. DRAG this hero onto its twin!", false);
-                return;
-            }
+            if (!run.tutorial || tutStep != TutBomb) return;
+            if (bombMode) Tutorial.Hint("Now tap a symbol. All of its copies explode,\nthe others fall down and new ones drop in.", 700);
+            else { Tutorial.Clear(); tutStep = TutW2Free; }
+        }
+
+        void TutorialAfterBomb()
+        {
+            if (!run.tutorial) return;
+            if (tutStep == TutBomb) tutStep = TutW2Free;
+            TutorialCheckMerge();
         }
 
         void TutorialAfterMerge()
         {
-            if (!run.tutorial || (tutStep != TutMerge && tutStep != TutMergeDrag)) return;
-            tutMergeDone = true; tutMergePending = false;
+            if (!run.tutorial) return;
+            tutMergeDone = true;
+            if (tutStep != TutMerge) return;
+            tutMergePending = false;
             tutStep = tutResume;
             Tutorial.Clear();
-            UI.Toast("Merged! A merged hero is stronger and unlocks its skill.");
+            UI.Toast("Level up! At levels 5, 10 and 15 a hero evolves and learns a skill.");
             if (tutStep == TutFreeSpins && run.wave == 1) TutorialFreeSpins();
         }
 
-        /// The first time two identical heroes are on the field, teach the MERGE toggle.
+        /// The first time the field holds two of the same hero (or is getting crowded), teach the absorb.
         void TutorialCheckMerge()
         {
             if (!run.tutorial || tutMergeDone || tutMergePending || phase != RunPhase.Ready) return;
             if (tutStep != TutW2Free && tutStep != TutDone && tutStep != TutFreeSpins) return;
-            foreach (var p in run.units)
-            {
-                if (run.MergePartner(p) == null) continue;
-                tutMergePending = true;
-                tutResume = tutStep; tutStep = TutMerge;
-                Tutorial.Point(mergeTool.RT(), "Two identical heroes! Tap MERGE,\nthen drag one hero onto the other.", false);
-                return;
-            }
+            HeroPiece v = null; bool twin = false;
+            foreach (var a in run.units) foreach (var b in run.units) if (a != b && a.deckIdx == b.deckIdx && v == null) { v = a; twin = true; }
+            if (v == null && run.units.Count >= run.unitLimit - 1) v = run.units[run.units.Count - 1];
+            if (v == null) return;
+            tutMergePending = true;
+            tutResume = tutStep; tutStep = TutMerge;
+            Tutorial.PointWorld(v.pos + new Vector2(0, 0.6f), 0.9f, (twin ? "Two of the same hero! DRAG this one onto its twin" : "The field is filling up. DRAG this hero onto another one")
+                + "\nto feed it: the other hero levels up.", false);
         }
 
         void TutorialOnBattle()

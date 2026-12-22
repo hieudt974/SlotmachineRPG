@@ -79,7 +79,7 @@ namespace SB
             pn.TopBar(top, 322, 10, 10);
             var pt = pn.transform;
             float pw = w - 20f;
-            UI.Label(pt, "Activity: <#fee761>" + Mathf.Min(pts, max) + "</>/" + max, 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(36, 22, 620, 48);
+            UI.Label(pt, "Activity: <#ffd76e>" + Mathf.Min(pts, max) + "</>/" + max, 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(36, 22, 620, 48);
             UI.Label(pt, "Resets daily", 2, Pal.Light, TextAnchor.MiddleRight, false, true).TR(36, 26, 340, 40);
 
             float bx = 70f, bwid = pw - 140f;

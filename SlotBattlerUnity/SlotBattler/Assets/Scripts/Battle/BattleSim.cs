@@ -10,14 +10,15 @@ namespace SB
         public static float EnemyHp = 1.6f, EnemyAtk = 1.25f;
         /// Waves hold few enemies now, so each normal enemy is much tougher and hits harder than its GDD stat line.
         public static float NormalHp = 3.2f, NormalAtk = 1.8f;
-        public static float EliteHp = 0.7f, BossHp = 0.28f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
-        /// Extra difficulty per camp (HP x m, ATK x (1 + (m - 1) / 2)), tuned with BalanceBot so that each camp asks for about one more hero level.
-        public static float[] CampMult = { 0.53f, 0.67f, 0.48f, 0.83f, 1.16f, 1.6f, 2.2f };
-        /// Enemy stats per wave: (1 + WaveStep * (wave - 1)) ^ WavePow. Teams grow about one merge at a time, so the
+        public static float EliteHp = 0.5f, BossHp = 0.28f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
+        /// Extra difficulty per camp (HP x m, ATK x (1 + (m - 1) / 2)), tuned for an average player (BalanceBot skill=0.5 focus=0.6)
+        /// at hero rank = camp number: about 95% wins in camp 1, then 5-7% less per camp. The last camp has only 8 waves, hence its lower number.
+        public static float[] CampMult = { 0.33f, 0.62f, 0.96f, 1.39f, 1.58f, 1.16f, 0.74f };
+        /// Enemy stats per wave: (1 + WaveStep * (wave - 1)) ^ WavePow. Teams grow a few absorbed heroes at a time, so the
         /// waves follow a power curve instead of the old exponential one (which outran any team by wave 15).
-        public static float WaveStep = 0.35f, WavePow = 1.5f;
+        public static float WaveStep = 0.3f, WavePow = 1.2f;
         public static bool EnemyArmorScalesWithWave = false;
-        public static float HeroArmorTierPow = 0.5f;              // armour grows with sqrt(tier coef)
+        public static float HeroArmorPow = 0.5f;              // armour grows with sqrt(level multiplier)
     }
 
     /// Real-time battle of one wave. Pure simulation: the view listens to the events below.
@@ -56,7 +57,9 @@ namespace SB
         public readonly bool sandbox;
 
         public float SpeedMult => sandbox ? 1f : time >= (kind == WaveType.Normal ? Db.AutoSpeedNormal : Db.AutoSpeedElite) ? Db.AutoSpeedMult : 1f;
-        public int AliveHeroes { get { int n = 0; foreach (var h in heroes) if (!h.dead) n++; return n; } }
+        public int AliveHeroes { get { int n = 0; foreach (var h in heroes) if (!h.dead && !h.summon) n++; return n; } }
+        /// Heroes the player placed, without the things they build or raise.
+        public int HeroCount { get { int n = 0; foreach (var h in heroes) if (!h.summon) n++; return n; } }
         public int AliveEnemies { get { int n = 0; foreach (var e in enemies) if (!e.dead) n++; return n; } }
         public int EnemiesLeft => totalEnemies - killed - leaked;
 
@@ -88,21 +91,28 @@ namespace SB
             {
                 var def = run.deck[p.deckIdx]; var sv = run.deckSave[p.deckIdx];
                 float m = Db.LevelMult(Mathf.Max(1, sv.level)) * Db.StarMult(sv.star);
-                float tc = Db.TierCoef[p.tier];
+                float tc = Db.UnitMult(p.level);
                 var u = new Unit
                 {
-                    uid = ++uidSeq, isHero = true, hero = def, piece = p, tier = p.tier, spriteId = def.sprite,
+                    uid = ++uidSeq, isHero = true, hero = def, piece = p, level = p.level, form = p.Form, spriteId = def.Sprite(p.Form),
                     role = def.role, melee = def.melee,
-                    baseAtk = def.atk * m * tc, baseHp = def.hp * m * tc, baseAmr = def.amr * m * Mathf.Pow(tc, Balance.HeroArmorTierPow),
+                    baseAtk = def.atk * m * tc, baseHp = def.hp * m * tc, baseAmr = def.amr * m * Mathf.Pow(tc, Balance.HeroArmorPow),
                     aspdRate = def.aspd, range = def.range, moveSpd = def.moveSpd, radius = Db.RadiusNormal,
-                    // a fresh hero only has its basic attack: the skill comes with the first merge, the passive with the second
-                    skillCdBase = p.tier >= Db.SkillTier ? def.skillCd : 0f,
-                    star = p.tier >= Db.PassiveTier ? Mathf.Max(1, sv.star) : 0,
                     pos = p.pos,
                 };
+                foreach (var sk in run.SkillsOf(p)) { if (sk.Active) u.actives.Add(new SkillInst { def = sk, timer = sk.cd * 0.5f }); else u.perks.Add(sk.id); }
+                if (def.id == "H_KNIGHT") u.taunt = 0.35f;
+                if (camp.rule == "bog") u.movePct -= 0.25f;
+                if (camp.rule == "night" && !u.melee) u.range -= 1.2f;
+                if (u.Has("high_roller")) u.dmgPct += Mathf.Min(0.6f, run.gold / 1000f);
+                if (u.Has("iron_skin")) u.dr += 0.25f;
+                if (u.Has("bloodlust")) u.lifesteal += 0.10f;
+                if (u.Has("jarl_rage")) u.lifesteal += 0.15f;
+                if (u.Has("deadly_precision")) u.critChance = 0.25f;
+                if (u.Has("eagle_eye")) u.range += 2.5f;
+                if (u.Has("arcane_focus")) { u.cdr += 0.3f; u.skillDmgPct += 0.25f; }
                 u.RecalcMaxHp(); u.hp = u.maxHp;
                 u.atkTimer = u.AttackInterval * Rand(0.1f, 0.4f);
-                if (u.star >= 1 && def.id == "H_FLAGMAN") u.skillTimer = u.SkillCd * 0.5f;
                 p.unit = u; p.kills = 0;
                 heroes.Add(u);
             }
@@ -113,7 +123,7 @@ namespace SB
         {
             var list = Db.WaveEnemies(camp, wave);
             normalCount = list.Count;
-            float[] cols = { 0f, -2.5f, 2.5f, -4.6f, 4.6f };
+            float[] cols = camp.rule == "canyon" ? new[] { 0f, -0.9f, 0.9f, -1.6f, 1.6f } : new[] { 0f, -2.5f, 2.5f, -4.6f, 4.6f };
             for (int i = 0; i < list.Count; i++)
             {
                 var d = list[i];
@@ -123,6 +133,7 @@ namespace SB
                     def = d,
                     pos = new Vector2(Mathf.Clamp(cols[i % cols.Length] + Rand(-0.5f, 0.5f), -Db.FieldHalfW + 0.3f, Db.FieldHalfW - 0.3f), Db.FieldTop + (d.melee ? 0f : 0.6f)),
                 });
+                if (camp.rule == "ambush" && i % 3 == 2 && !d.runner) spawns[spawns.Count - 1].pos = new Vector2(i % 2 == 0 ? -4.9f : 4.9f, 7f + Rand(-0.6f, 0.6f));
             }
             if (kind == WaveType.Elite || kind == WaveType.Boss)
             {
@@ -156,6 +167,7 @@ namespace SB
                 radius = d.type == EnemyType.Normal ? Db.RadiusNormal : d.type == EnemyType.Elite ? Db.RadiusElite : Db.RadiusBoss,
                 pos = s.pos, spawnT = Db.SpawnEffectTime, facing = -1f,
             };
+            if (camp.rule == "bog") u.movePct -= 0.25f;
             u.RecalcMaxHp(); u.hp = u.maxHp;
             u.atkTimer = u.AttackInterval * Rand(0.3f, 0.6f);
             u.skillTimer = u.skillCdBase * 0.4f;
@@ -163,6 +175,7 @@ namespace SB
             if (d.type == EnemyType.Normal) u.wallDamage = Mathf.Round((100f + 70f * wave) / Mathf.Max(1, normalCount));
             else if (d.type == EnemyType.Elite) u.wallDamage = wave <= 5 ? 300 : 500;
             else u.wallDamage = 5000;
+            if (d.runner) u.wallDamage = Mathf.Round(u.wallDamage * 0.5f);
             enemies.Add(u);
             onSpawn?.Invoke(u);
             return u;
@@ -176,9 +189,12 @@ namespace SB
             if (finished) return;
             time += dt;
             if (!sandbox && !overtime && time >= Db.OvertimeTime) { overtime = true; onOvertime?.Invoke(); }
+            if (!started) { started = true; StartTraits(); }
             while (spawnIdx < spawns.Count && spawns[spawnIdx].time <= time) SpawnEnemy(spawns[spawnIdx++]);
+            RunLater();
+            TickRules(dt);
 
-            if (!sandbox && !rush && (AliveHeroes == 0 || time >= Db.OvertimeTime + 40f)) { rush = true; onRush?.Invoke(); }   // also a failsafe: no endless battles
+            if (!sandbox && !rush && (AliveHeroes == 0 || time >= Db.OvertimeTime + 40f)) { rush = true; foreach (var h in heroes.ToArray()) if (h.summon) Kill(h, null); onRush?.Invoke(); }   // also a failsafe: no endless battles
 
             for (int i = 0; i < heroes.Count; i++) TickUnit(heroes[i], dt);
             for (int i = 0; i < enemies.Count; i++) TickUnit(enemies[i], dt);
@@ -187,7 +203,7 @@ namespace SB
             TickZones(dt);
 
             if (sandbox) { run.wallHp = Db.WallHp; return; }
-            if (spawnIdx >= spawns.Count && AliveEnemies == 0)
+            if (spawnIdx >= spawns.Count && AliveEnemies == 0 && later.Count == 0)
             {
                 finished = true; won = run.wallHp > 0;
             }
@@ -200,10 +216,18 @@ namespace SB
             if (u.spawnT > 0) { u.spawnT -= dt; return; }
             // timers
             if (u.stunT > 0) u.stunT -= dt;
-            if (u.airT > 0) u.airT -= dt;
+            if (u.airT > 0)
+            {
+                u.airT -= dt;
+                if (u.airMax > 0) { u.pos = Vector2.Lerp(u.airTo, u.airFrom, Mathf.Clamp01(u.airT / u.airMax)); if (u.airT <= 0) u.airMax = 0; }
+            }
             if (u.slowT > 0) u.slowT -= dt;
             if (u.stealthT > 0) { u.stealthT -= dt; if (u.stealthT <= 0) u.RemoveBuff("stealth"); }
             if (u.vulnT > 0) u.vulnT -= dt;
+            if (u.immuneT > 0) u.immuneT -= dt;
+            if (u.groundT > 0) u.groundT -= dt;
+            if (u.curseT > 0) { u.curseT -= dt; if (u.curseT <= 0) u.cursedBy = null; }
+            if (u.isHero && !TickTrait(u, dt)) return;
             if (u.hitFlash > 0) u.hitFlash -= dt;
             if (u.animAttackT > 0) u.animAttackT -= dt;
             for (int i = u.buffs.Count - 1; i >= 0; i--)
@@ -238,24 +262,19 @@ namespace SB
                 u.pos += u.kbVel * dt;
                 ClampToField(u);
             }
-            if (u.isHero && u.star >= 1 && u.hero.id == "H_DEVOURER")
-            {
-                u.regenT += dt;
-                if (u.regenT >= 5f) { u.regenT -= 5f; Heal(u, u, u.maxHp * 0.025f); }
-            }
-
             // skill cooldown runs unless a channel is active
             if (u.skillCdBase > 0 && u.skillActive <= 0 && u.casting == null) u.skillTimer = Mathf.Min(u.SkillCd, u.skillTimer + dt);
+            if (u.skillActive <= 0 && u.casting == null) for (int i = 0; i < u.actives.Count; i++) { var a = u.actives[i]; a.timer = Mathf.Min(u.CdOf(a), a.timer + dt); }
             if (u.HardCc) { u.state = UState.Idle; return; }
 
             if (u.casting != null) { TickCast(u, dt); return; }
             if (u.skillActive > 0) { TickChannel(u, dt); return; }
 
-            // enemies with nobody left to fight rush the wall
-            if (!u.isHero && rush)
+            // enemies with nobody left to fight rush the wall, runners never do anything else
+            if (!u.isHero && (rush || u.enemy.runner))
             {
                 u.state = UState.Move; u.target = null; u.facing = -1f;
-                u.pos.y -= Mathf.Max(u.MoveSpeed, 3.5f) * 1.4f * dt;
+                u.pos.y -= (rush ? Mathf.Max(u.MoveSpeed, 3.5f) * 1.4f : u.MoveSpeed) * dt;
                 u.pos.x = Mathf.MoveTowards(u.pos.x, Mathf.Clamp(u.pos.x, -Db.FieldHalfW + 0.5f, Db.FieldHalfW - 0.5f), dt * 3f);
                 if (u.pos.y <= Db.WallY + 2.4f) HitWall(u);
                 return;
@@ -282,9 +301,11 @@ namespace SB
             float dx = t.pos.x - u.pos.x;
             if (Mathf.Abs(dx) > 0.05f) u.facing = Mathf.Sign(dx);
 
-            if (u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
+            if (!u.isHero && u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
+            for (int i = 0; i < u.actives.Count; i++) if (u.actives[i].timer >= u.CdOf(u.actives[i]) && TryCastSkill(u, u.actives[i])) return;
 
             u.atkTimer -= dt;
+            if (u.isHero && u.atkTimer <= 0 && u.hero.id == "H_HEAL" && Mend(u)) { u.atkTimer = u.AttackInterval; u.animAttackT = 0.3f; return; }
             float dist = Vector2.Distance(u.pos, t.pos);
             bool inRange = dist <= u.range + t.radius;
             // enemies first walk into the field, only then they may stop and shoot
@@ -299,7 +320,7 @@ namespace SB
             }
             else
             {
-                u.state = UState.Move;
+                u.state = u.moveSpd > 0 ? UState.Move : UState.Idle;
                 Vector2 dir = t != null ? (t.pos - u.pos) / Mathf.Max(0.001f, dist) : Vector2.down;
                 u.pos += dir * u.MoveSpeed * dt;
                 ClampToField(u);
@@ -324,14 +345,14 @@ namespace SB
                 {
                     var b = list[j];
                     if (b.dead || b.spawnT > 0) continue;
-                    float min = (a.radius + b.radius) * 1.15f;
+                    float min = (a.radius + b.radius) * 1.7f;      // wide enough that a melee pack forms an arc around its target
                     Vector2 d = b.pos - a.pos;
                     float sq = d.sqrMagnitude;
                     if (sq >= min * min) continue;
                     float dist = Mathf.Sqrt(sq);
                     Vector2 n = dist > 0.001f ? d / dist : new Vector2(((a.uid * 7 + b.uid) % 2 == 0) ? 1 : -1, 0.3f).normalized;
                     float push = (min - dist) * 0.5f * 0.35f;
-                    float wa = a.IsBig ? 0.2f : 1f, wb = b.IsBig ? 0.2f : 1f;
+                    float wa = a.moveSpd <= 0 ? 0f : a.IsBig ? 0.2f : 1f, wb = b.moveSpd <= 0 ? 0f : b.IsBig ? 0.2f : 1f;
                     a.pos -= n * push * wa; b.pos += n * push * wb;
                 }
             }
@@ -345,6 +366,7 @@ namespace SB
                 var o = pool[i];
                 if (!o.Targetable) continue;
                 float d = (o.pos - u.pos).sqrMagnitude;
+                if (o.taunt < 1f && d < 16f) d *= o.taunt;
                 if (d < bd) { bd = d; best = o; }
             }
             return best;
@@ -369,39 +391,29 @@ namespace SB
             u.animAttackT = 0.3f; u.basicCount++;
             onAttack?.Invoke(u);
             float dmg = u.Atk;
+            if (u.isHero) { HeroAttack(u, t, dmg); return; }
+            if (u.enemy.bomber) { Explode(u); return; }
             if (u.melee)
             {
                 Damage(u, t, dmg, DmgKind.Basic);
-                onVfx?.Invoke(u.isHero ? "hit_slash" : "hit_spark", t.pos + new Vector2(0, 0.7f), 1f);
+                onVfx?.Invoke("hit_spark", t.pos + new Vector2(0, 0.7f), 1f);
                 onSfx?.Invoke("hit_melee");
-                if (!u.isHero && u.enemy.knockbackChance > 0 && Rand() < u.enemy.knockbackChance) Knockback(t, (t.pos - u.pos).normalized, 1f, 0.25f);
+                if (u.enemy.knockbackChance > 0 && Rand() < u.enemy.knockbackChance) Knockback(t, (t.pos - u.pos).normalized, 1f, 0.25f);
             }
-            else
+            else Shoot(u, t, u.enemy.proj, u.enemy.projArc > 0 ? 9f : 13f, p =>
             {
-                string sprite = !u.isHero ? "arrow" : ProjectileSprite(u.hero.id);
-                Shoot(u, t, sprite, 13f, p =>
+                if (u.enemy.splash > 0)
                 {
-                    if (p.target == null || p.target.dead) return;
-                    Damage(u, p.target, dmg, DmgKind.Basic);
-                    onVfx?.Invoke("hit_spark", p.target.pos + new Vector2(0, 0.7f), 1f);
-                    onSfx?.Invoke("hit_arrow");
-                });
-            }
-        }
-
-        static string ProjectileSprite(string heroId)
-        {
-            switch (heroId)
-            {
-                case "H_SPLASH": return "bomb";
-                case "H_LASERBEAM": return "orb_arcane";
-                case "H_RADIANCE": return "orb_holy";
-                case "H_SLOW": return "orb_ice";
-                case "H_SPLASHPOTION": return "potion";
-                case "H_ZEUS": return "lightning_small";
-                case "H_MISSILE": return "spark";
-                default: return "arrow";
-            }
+                    Vector2 at = p.to - new Vector2(0, 0.6f);
+                    onVfx?.Invoke("explosion_small", at + Chest, u.enemy.splash); onSfx?.Invoke("hit_heavy");
+                    foreach (var h in InRadius(heroes, at, u.enemy.splash)) Damage(u, h, dmg, DmgKind.Basic);
+                    return;
+                }
+                if (p.target == null || p.target.dead) return;
+                Damage(u, p.target, dmg, DmgKind.Basic);
+                onVfx?.Invoke("hit_spark", p.target.pos + new Vector2(0, 0.7f), 1f);
+                onSfx?.Invoke("hit_arrow");
+            }, u.enemy.projArc);
         }
 
         Projectile Shoot(Unit src, Unit target, string sprite, float speed, Action<Projectile> onHit, float arc = 0f)
@@ -443,6 +455,7 @@ namespace SB
                 p.pos = flat + new Vector2(0, p.arc * Mathf.Sin(Mathf.Clamp01(p.t) * Mathf.PI));
                 Vector2 v = p.pos - prev;
                 if (v.sqrMagnitude > 0.000001f) p.rot = Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg;
+                p.onMove?.Invoke(p);
                 if (p.t >= 1f)
                 {
                     p.done = true;
@@ -479,9 +492,16 @@ namespace SB
         {
             if (t == null || t.dead || finished || amount <= 0) return;
             float m = 1f;
+            if (src != null && !t.isHero && !VersusTraits(src, t, kind, ref m)) return;
+            if (kind == DmgKind.Dot && camp.rule == "heat") m *= 1.3f;
             if (src != null)
             {
                 m *= src.DmgDealtMult(kind);
+                if (src.critChance > 0 && (kind == DmgKind.Basic || kind == DmgKind.Skill) && Rand() < src.critChance)
+                {
+                    m *= src.critMult;
+                    onVfx?.Invoke("crit_hit", t.pos + new Vector2(0, 0.7f), 0.8f);
+                }
             }
             if (overtime) m *= Db.OvertimeDmgMult;
             if (kind != DmgKind.True) m *= 1f - Mathf.Min(Db.DrCap, t.Amr * Db.DrPerArmor);
@@ -498,6 +518,16 @@ namespace SB
             t.hp -= left;
             t.hitFlash = 0.12f;
             onDamage?.Invoke(t, dmg, kind);
+            if (src != null && !src.dead && kind != DmgKind.True)
+            {
+                if (src.lifesteal > 0 && kind == DmgKind.Basic) Heal(src, src, dmg * src.lifesteal);
+                if (!t.isHero && t.enemy.thorns > 0 && kind == DmgKind.Basic && src.melee) Damage(t, src, dmg * t.enemy.thorns, DmgKind.True);
+                if ((t.Has("iron_skin") || t.Has("spikes")) && kind == DmgKind.Basic && src.melee) Damage(t, src, dmg * 0.3f, DmgKind.True);
+                if (t.hp > 0 && !t.dead && src.Has("execute") && t.hp < t.maxHp * (t.IsBig ? 0.08f : 0.2f)) { onText?.Invoke(t, "EXECUTE", Pal.Pink); t.hp = 0; }
+            }
+            if (t.dead) return;
+            if (t.hp <= 0 && t.Has("undying") && !t.undyingUsed) { Undying(t); return; }
+            if (t.hp <= 0 && t.isHero && !t.summon && SecondDawn(t)) return;
             if (t.hp <= 0) Kill(t, src);
         }
 
@@ -507,14 +537,17 @@ namespace SB
             t.dead = true; t.hp = 0; t.state = UState.Dead; t.casting = null; t.skillActive = 0;
             t.shields.Clear(); t.dots.Clear();
             onDeath?.Invoke(t);
+            if (t.summon) { SummonDied(t); return; }
             if (!t.isHero)
             {
+                EnemyDied(t);
+                if (src != null && src.summon) src = src.owner;
                 killed++; run.totalKills++;
                 onSfx?.Invoke("enemy_die");
                 if (src != null && src.isHero)
                 {
                     src.kills++; if (src.piece != null) src.piece.kills++;
-                    if (src.star >= 1 && src.hero.id == "H_ZEUS") src.AddBuff("zeus", 5f, atk: 0.2f);
+                    if (src.Has("execute")) { src.FillSkills(0.5f); src.atkTimer = Mathf.Min(src.atkTimer, 0.1f); }
                 }
             }
             else
@@ -528,9 +561,12 @@ namespace SB
             if (t == null || t.dead || amount <= 0) return;
             if (src != null) amount *= 1f + src.healPowerPct;
             if (overtime) amount *= Db.OvertimeHealMult;
+            if (camp.rule == "heat" && t.isHero) amount *= 0.7f;
             float before = t.hp;
             t.hp = Mathf.Min(t.maxHp, t.hp + amount);
             if (t.hp - before >= 1f) onHeal?.Invoke(t, t.hp - before);
+            float extra = amount - (t.hp - before), cap = t.maxHp * 0.25f - t.ShieldTotal;
+            if (src != null && src.Has("overflow") && extra > 1f && cap > 1f) t.shields.Add(new ShieldLayer { amount = Mathf.Min(extra, cap), time = 6f });
         }
 
         public void Shield(Unit src, Unit t, float amount, float time)
@@ -544,20 +580,20 @@ namespace SB
 
         public void Stun(Unit t, float dur)
         {
-            if (t == null || t.dead || overtime) return;
+            if (t == null || t.dead || overtime || t.immuneT > 0) return;
             dur *= t.ccRes;
             if (dur > t.stunT) t.stunT = dur;
         }
 
         public void Slow(Unit t, float pct, float dur, bool attackToo = false)
         {
-            if (t == null || t.dead || overtime) return;
+            if (t == null || t.dead || overtime || t.immuneT > 0) return;
             t.slowT = Mathf.Max(t.slowT, dur * t.ccRes); t.slowMovePct = pct; t.slowAspdPct = attackToo ? pct : 0f;
         }
 
         public void Knockback(Unit t, Vector2 dir, float dist, float time)
         {
-            if (t == null || t.dead || overtime) return;
+            if (t == null || t.dead || overtime || t.moveSpd <= 0) return;
             dist *= t.ccRes;
             if (dir.sqrMagnitude < 0.001f) dir = Vector2.up;
             t.kbVel = dir.normalized * (dist / time); t.kbT = time;

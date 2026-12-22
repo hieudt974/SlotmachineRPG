@@ -85,13 +85,14 @@ namespace SB
         public Transform tr;
         public SpriteRenderer body, shadow;
         SpriteRenderer barBg, barHp, barShield, barSkill;
-        readonly List<SpriteRenderer> stars = new List<SpriteRenderer>();
+        SpriteRenderer plate; readonly SpriteRenderer[] digits = new SpriteRenderer[2];   // level badge under the feet
+        SpriteRenderer xpBg, xpFill;
         UnitArt art;
-        readonly string spriteId;
+        readonly HeroDef hero;
         public Unit unit;
         public bool isHero;
         public float height = 1.7f, baseScale = 1f;
-        float headTop = 1.7f;        // world height of the top of the idle sprite (unscaled by tier)
+        float headTop = 1.7f;        // world height of the top of the idle sprite 
         /// Enemy bars stay hidden until the enemy takes its first hit.
         public bool revealed;
 
@@ -103,12 +104,26 @@ namespace SB
         public float pulse;          // merge hint pulse (0 = off)
         public bool dragging;
         FxAnim stunFx;
-        int tier = 1;
-        public int Tier => tier;
+        int level = 1, form = 1;
+        int xp;
+        const float XpW = 0.7f;
+        public int Xp => xp;
+
+        public UnitView(HeroDef hero, int xp) : this(hero.Sprite(Db.Form(Db.LevelOf(xp))), true)
+        {
+            int level = Db.LevelOf(xp);
+            xpBg = Bar("xpBg", Pal.Ink, XpW + 0.1f, 0.18f, Z.Bars + 4); xpFill = Bar("xp", Pal.Cyan, XpW, 0.08f, Z.Bars + 5);
+            xpBg.transform.localPosition = xpFill.transform.localPosition = new Vector3(0, BadgeY - 0.36f, 0);
+            this.hero = hero;
+            plate = Child("plate", Art.World("Props/lv_1"), Z.Bars + 4);
+            for (int i = 0; i < 2; i++) digits[i] = Child("digit", Art.World("Props/num_0"), Z.Bars + 5);
+            form = Db.Form(level);
+            SetXp(xp);
+        }
 
         public UnitView(string spriteId, bool isHero, float scale = 1f)
         {
-            this.isHero = isHero; this.spriteId = spriteId;
+            this.isHero = isHero;
             go = new GameObject("unit_" + spriteId);
             tr = go.transform;
             tr.SetParent(Game.I.world, false);
@@ -121,7 +136,7 @@ namespace SB
             shadow.transform.localScale = Vector3.one * (art.big ? 2f : 1.1f) * scale;
             shadow.color = new Color(1, 1, 1, ShadowA);
             body = Child("body", art.idle[0], 0);
-            body.transform.localScale = Vector3.one * baseScale;   // enemies never go through SetTier: include the art scale here
+            body.transform.localScale = Vector3.one * baseScale;
             mpb = new MaterialPropertyBlock();
 
             float w = art.big ? 1.9f : 1.1f;
@@ -155,52 +170,46 @@ namespace SB
 
         public void SetBarsVisible(bool on)
         {
+            if (xpBg) xpBg.enabled = xpFill.enabled = !on && level >= 5;     // the XP bar is only for the planning phase
             barBg.enabled = barHp.enabled = on;
             barShield.enabled = false;
-            barSkill.enabled = on && isHero && tier >= Db.SkillTier;   // no skill before the first merge
+            barSkill.enabled = false;
         }
 
-        public void SetTier(int t)
+        /// Show a level: the badge, and the sheet of the form it belongs to.
+        public void SetXp(int newXp)
         {
-            tier = t;
-            if (isHero) { art = Art.Unit(spriteId, t); body.sprite = art.idle[0]; }   // each tier has its own sheet
-            foreach (var s in stars) Object.Destroy(s.gameObject);
-            stars.Clear();
-            string icon = null; int n = 0; Color tint = Color.white;
-            switch (t)
+            xp = newXp;
+            int l = level = Db.LevelOf(xp);
+            SetBar(xpFill, Db.LevelProgress(xp), XpW);
+            xpBg.enabled = xpFill.enabled = l >= 5;
+            int f = Db.Form(l);
+            if (f != form)
             {
-                case 2: icon = "star_silver"; n = 1; tint = Art.Hex("e8b796"); break;
-                case 3: icon = "star_silver"; n = 1; break;
-                case 4: icon = "star_silver"; n = 2; break;
-                case 5: icon = "star_gold"; n = 1; break;
-                case 6: icon = "star_gold"; n = 2; break;
-                case 7: icon = "star_plat"; n = 1; break;
+                form = f; art = Art.Unit(hero.Sprite(f)); body.Set(art.idle[0]);
+                headTop = art.topWorld * baseScale; height = headTop + 0.1f;
             }
-            for (int i = 0; i < n; i++)
+            plate.Set(Art.World("Props/lv_" + f));
+            int n = l >= 10 ? 2 : 1;
+            for (int i = 0; i < 2; i++)
             {
-                var s = Child("star", Art.World("Icons/" + icon), Z.Bars + 5);
-                s.color = tint;
-                s.transform.localPosition = new Vector3((i - (n - 1) * 0.5f) * 0.5f, 0.02f, 0);
-                s.transform.localScale = Vector3.one * (t == 7 ? 1.2f : 1f);
-                stars.Add(s);
+                digits[i].enabled = i < n;
+                if (i < n) digits[i].Set(Art.World("Props/num_" + (n == 2 && i == 0 ? l / 10 : l % 10)));
+                digits[i].transform.localPosition = new Vector3(n == 2 ? (i == 0 ? -0.075f : 0.075f) : 0f, BadgeY, 0);
             }
-            body.transform.localScale = Vector3.one * baseScale * Db.TierScale(t);
+            plate.transform.localPosition = new Vector3(0, BadgeY, 0);
             LayoutBars();
         }
+        const float BadgeY = -0.3f;
 
         void LayoutBars()
         {
             // just above the head; the bars follow the body (lifted units carry them along)
-            float y = headTop * Db.TierScale(tier) + 0.22f;
+            float y = headTop + 0.22f;
             barBg.transform.localPosition = new Vector3(0, y - 0.03f, 0);
             barHp.transform.localPosition = new Vector3(0, y, 0);
             barShield.transform.localPosition = new Vector3(0, y, 0);
             barSkill.transform.localPosition = new Vector3(0, y - 0.1f, 0);
-            // tier stars sit under the feet so they never hide the bars
-            for (int i = 0; i < stars.Count; i++)
-            {
-                var p = stars[i].transform.localPosition; p.y = -0.32f; stars[i].transform.localPosition = p;
-            }
         }
 
         public Vector2 Pos => tr.position;
@@ -225,11 +234,18 @@ namespace SB
             animT += dt;
             body.sprite = art.idle[(int)(animT * art.idleFps) % art.idle.Length];
             body.flipX = faceLeft;
-            float s = baseScale * Db.TierScale(tier);
+            float s = baseScale;
             if (pulse > 0) s *= 1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f));
             if (dragging) s *= 1.15f;
             body.transform.localScale = Vector3.one * s;
             SetFlash(pulse > 0 ? 0.25f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f)) : 0f, Pal.Yellow);
+        }
+
+        void SetBadge(bool on)
+        {
+            if (!plate) return;
+            plate.enabled = on; digits[0].enabled = on; digits[1].enabled = on && level >= 10;
+            xpBg.enabled = xpFill.enabled = on && level >= 5;
         }
 
         void SetFlash(float a, Color c)
@@ -248,11 +264,11 @@ namespace SB
             if (u.dead)
             {
                 deathT += dt;
-                SetBarsVisible(false);
+                SetBarsVisible(false); SetBadge(false);
                 if (stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
                 float k = Mathf.Clamp01(deathT / 0.35f);
                 body.color = new Color(1, 1, 1, 1 - k);
-                body.transform.localScale = Vector3.one * baseScale * Db.TierScale(tier) * (1f - 0.3f * k);
+                body.transform.localScale = Vector3.one * baseScale * (1f - 0.3f * k);
                 shadow.color = new Color(1, 1, 1, ShadowA * (1 - k));
                 SetFlash(1 - k, Color.white);
                 return deathT < 0.4f;
@@ -260,9 +276,9 @@ namespace SB
             SetPos(u.pos);
             body.sprite = BattleFrame(u);
             body.flipX = u.facing < 0;
-            float a = u.spawnT > 0 ? 0.4f : u.stealthT > 0 ? 0.35f : 1f;
+            float a = u.spawnT > 0 ? 0.4f : u.stealthT > 0 && !u.summon ? 0.35f : 1f;
             body.color = new Color(1, 1, 1, a);
-            float lift = u.airT > 0 ? 0.6f : 0f;
+            float lift = u.airT <= 0 ? 0f : u.airMax > 0 ? 2.6f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u.airT / u.airMax)) : 0.6f;
             body.transform.localPosition = new Vector3(0, lift, 0);
             if (u.hitFlash > 0) SetFlash(0.8f, Color.white);
             else if (u.slowT > 0) SetFlash(0.3f, Pal.Cyan);
@@ -270,13 +286,13 @@ namespace SB
             else SetFlash(0, Color.white);
 
             if (!revealed && (u.hp < u.maxHp - 0.5f || u.hitFlash > 0)) revealed = true;
-            bool show = u.spawnT <= 0 && (isHero || revealed);
+            bool show = u.spawnT <= 0 && u.maxHp < 900000f && (isHero && !u.summon || revealed);
             barBg.enabled = barHp.enabled = show;
             SetBar(barHp, u.hp / Mathf.Max(1f, u.maxHp), barW);
             float sh = u.ShieldTotal;
             barShield.enabled = show && sh > 0;
             if (sh > 0) SetBar(barShield, sh / Mathf.Max(1f, u.maxHp), barW);
-            barSkill.enabled = show && isHero && u.skillCdBase > 0;
+            barSkill.enabled = show && isHero && u.HasSkill;
             if (barSkill.enabled) { SetBar(barSkill, u.skillActive > 0 ? 1f : u.SkillFill, barW); barSkill.color = u.SkillFill >= 1f || u.skillActive > 0 ? Pal.White : Pal.Yellow; }
 
             if (u.stunT > 0.15f && !stunFx)
@@ -288,7 +304,7 @@ namespace SB
             return true;
         }
 
-        /// The sheets of the Tiny Swords units draw their own ground shadow.
+        /// The unit sheets draw their own ground shadow.
         float ShadowA => art.ownShadow ? 0f : 0.55f;
 
         Sprite BattleFrame(Unit u)
@@ -316,7 +332,7 @@ namespace SB
             body.transform.localPosition = Vector3.zero;
             body.flipX = false;
             SetFlash(0, Color.white);
-            SetBarsVisible(false);
+            SetBarsVisible(false); SetBadge(true);
             if (stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
         }
 
@@ -346,6 +362,7 @@ namespace SB
             this.sim = sim;
             foreach (var h in sim.heroes)
             {
+                if (h.summon) continue;
                 var v = h.piece.view;
                 if (v == null) continue;
                 v.unit = h; h.view = v;
@@ -353,7 +370,7 @@ namespace SB
             }
             sim.onSpawn = u =>
             {
-                var v = new UnitView(u.spriteId, false, u.scale) { unit = u };
+                var v = new UnitView(u.spriteId, u.isHero, u.scale) { unit = u };
                 u.view = v;
                 v.SetPos(u.pos);
                 enemyViews.Add(v);
@@ -400,14 +417,14 @@ namespace SB
                 if (z.kind == ZoneKind.TelegraphCircle)
                 {
                     go = SpriteGo("Props/telegraph_circle", Z.Ground);
-                    go.transform.localScale = Vector3.one * (z.radius * 2f / 4f);     // sprite is 64 px = 4 tiles
+                    FitWidth(go, z.radius * 2f);
                 }
                 else if (z.kind == ZoneKind.TelegraphCone)
                 {
                     if (z.arcDeg > 90f)
                     {   // wide sweep: show the whole reach
                         go = SpriteGo("Props/telegraph_circle", Z.Ground);
-                        go.transform.localScale = Vector3.one * (z.length * 2f / 4f);
+                        FitWidth(go, z.length * 2f);
                     }
                     else if (z.arcDeg <= 0)
                     {   // line telegraph
@@ -420,7 +437,7 @@ namespace SB
                     else
                     {
                         go = SpriteGo("Props/telegraph_cone", Z.Ground);
-                        go.transform.localScale = Vector3.one * (z.length / 4f) * 1.1f;
+                        FitWidth(go, z.length * 1.1f);
                     }
                     if (z.arcDeg <= 90f) go.transform.rotation = Quaternion.Euler(0, 0, z.angle);
                 }
@@ -435,12 +452,13 @@ namespace SB
                     {
                         sr.Set(def.frames[0]);
                         var a = go.AddComponent<FxAnim>(); a.def = def; a.sr = sr; a.loop = true;
-                        float len = def.frames[0].rect.width / Art.PPU, thick = def.frames[0].rect.height / Art.PPU;
+                        float len = def.frames[0].rect.width / Art.VFX_PPU, thick = def.frames[0].rect.height / Art.VFX_PPU;
                         go.transform.localScale = new Vector3(z.length / len, z.width * 2.4f / thick, 1);
                     }
-                    else { sr.Set(Art.World("Props/white", 0f, 0.5f)); sr.color = Pal.Cyan; go.transform.localScale = new Vector3(z.length * 16f / 4f, z.width, 1); }
+                    else { sr.Set(Art.World("Props/white", 0f, 0.5f)); sr.color = Pal.Cyan; go.transform.localScale = new Vector3(z.length * Art.PPU / 4f, z.width * Art.PPU / 4f, 1); }
                     go.transform.rotation = Quaternion.Euler(0, 0, z.angle);
                 }
+                else if (z.kind == ZoneKind.Spark) go = SparkGo(z);
                 else if (!string.IsNullOrEmpty(z.vfx))
                 {
                     var a = Fx.Play(z.vfx, z.pos, z.vfx == "sun_zone" ? z.radius / 2.1f : 1f, true, 999f, z.vfx == "sun_zone" ? Z.Ground + 1 : Z.Fx - 10);
@@ -451,7 +469,7 @@ namespace SB
             sim.onWallHit = d => onWallHit?.Invoke(d);
             sim.onDeath = u =>
             {
-                if (!u.isHero) Fx.Play("smoke_poof", u.pos + new Vector2(0, 0.5f), u.IsBig ? 1.8f : 0.7f);
+                if (!u.isHero || u.summon) Fx.Play("smoke_poof", u.pos + new Vector2(0, 0.5f), u.IsBig ? 1.8f : 0.7f);
             };
         }
 
@@ -464,6 +482,33 @@ namespace SB
                 return new Vector3(z.pos.x + Mathf.Cos(r) * z.length * 0.5f, z.pos.y + Mathf.Sin(r) * z.length * 0.5f, 0);
             }
             return new Vector3(z.pos.x, z.pos.y, 0);
+        }
+
+        static void FitWidth(GameObject go, float w) => go.transform.localScale = Vector3.one * (w / go.GetComponent<SpriteRenderer>().sprite.bounds.size.x);
+
+        /// A jagged lightning line: coloured edge with a white core.
+        static GameObject SparkGo(Zone z)
+        {
+            var root = new GameObject("spark");
+            root.transform.SetParent(Game.I.world, false);
+            int n = Mathf.Max(3, Mathf.RoundToInt(z.length / 0.6f));
+            Vector2 prev = Vector2.zero;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector2 p = new Vector2(z.length * i / n, i == n ? 0f : Random.Range(-0.28f, 0.28f)), d = p - prev;
+                for (int k = 0; k < 2; k++)
+                {
+                    var g = new GameObject("seg"); g.transform.SetParent(root.transform, false);
+                    var sr = g.AddComponent<SpriteRenderer>();
+                    sr.Set(Art.WhiteSprite); sr.color = k == 0 ? z.color : Color.white; sr.sortingOrder = Z.Fx - 6 + k;
+                    g.transform.localPosition = (p + prev) * 0.5f;
+                    g.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                    g.transform.localScale = new Vector3(d.magnitude + 0.05f, k == 0 ? 0.2f : 0.08f, 1);
+                }
+                prev = p;
+            }
+            root.transform.rotation = Quaternion.Euler(0, 0, z.angle);
+            return root;
         }
 
         static GameObject SpriteGo(string path, int order)
@@ -487,7 +532,7 @@ namespace SB
         public void Tick(float dt)
         {
             textBudget = Mathf.Min(10, textBudget + 2);
-            foreach (var h in sim.heroes) if (h.view != null) { h.view.TickBattle(dt); if (ended) h.view.SetBarsVisible(false); }
+            foreach (var h in sim.heroes) if (h.view != null && !h.summon) { h.view.TickBattle(dt); if (ended) h.view.SetBarsVisible(false); }
             for (int i = enemyViews.Count - 1; i >= 0; i--)
             {
                 if (!enemyViews[i].TickBattle(dt)) { enemyViews[i].Destroy(); enemyViews.RemoveAt(i); }
@@ -498,7 +543,8 @@ namespace SB
                 var p = kv.Key;
                 if (p.done) { Object.Destroy(kv.Value.gameObject); tmpP.Add(p); continue; }
                 kv.Value.transform.position = p.pos;
-                bool spin = p.sprite == "bomb" || p.sprite == "potion";
+                bool spin = p.sprite == "bomb" || p.sprite == "pot" || p.sprite == "die" || p.sprite == "boulder" || p.sprite == "dynamite" || p.sprite.StartsWith("card");
+                kv.Value.transform.localScale = Vector3.one * p.scale;
                 kv.Value.transform.rotation = Quaternion.Euler(0, 0, spin ? Time.time * 500f : p.rot);
             }
             foreach (var p in tmpP) projs.Remove(p);
@@ -528,6 +574,7 @@ namespace SB
             zoneViews.Clear();
             foreach (var h in sim.heroes)
             {
+                if (h.summon) { h.dead = true; continue; }     // machines and bones go with the battle
                 if (h.dead) continue;
                 h.state = UState.Idle; h.animAttackT = 0; h.casting = null; h.airT = 0; h.hitFlash = 0; h.stunT = 0; h.slowT = 0;
             }

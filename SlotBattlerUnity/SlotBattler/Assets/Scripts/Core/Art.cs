@@ -60,8 +60,10 @@ namespace SB
     /// generated placeholders so the game always runs.
     public static class Art
     {
-        public const float PPU = 16f;     // world: 16 px = 1 tile
-        public const float UI_PPU = 20f;  // UI: 1 art px = 5 canvas units
+        /// One art pixel is 3 canvas units everywhere: 80 canvas units = 1 tile, so world art has 80 / 3 pixels per tile.
+        /// The effect sheets are drawn at 16 px per tile and scaled down by Fx to the same pixel size.
+        public const float PPU = 80f / 3f, VFX_PPU = 16f;
+        public const float UI_PPU = 100f / 3f;
 
         static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>();
@@ -72,11 +74,12 @@ namespace SB
         static Sprite whiteSprite, whiteUI;
         static Material spriteMat;
 
+        /// Nine-slice borders (px). Everything not listed here uses 9.
         static readonly Dictionary<string, int> borders = new Dictionary<string, int>
         {
-            { "bar_bg", 2 }, { "bar_fill_white", 1 }, { "card_rare", 8 }, { "card_epic", 8 }, { "card_legendary", 8 },
-            { "badge_red", 0 }, { "slot_frame", 0 }, { "slot_lever_up", 0 }, { "slot_lever_down", 0 }, { "slot_joker", 0 },
-            { "slot_lock", 0 }, { "slot_arrow", 0 }, { "slot_line", 0 },
+            { "bar_bg", 4 }, { "bar_fill_white", 1 }, { "card_common", 11 }, { "card_rare", 11 }, { "card_epic", 11 }, { "card_legendary", 11 },
+            { "panel_dark", 11 }, { "panel_wood", 11 }, { "badge_red", 0 }, { "slot_frame", 0 }, { "slot_lever_up", 0 }, { "slot_lever_down", 0 },
+            { "slot_joker", 0 }, { "slot_arrow", 0 }, { "slot_cell", 0 }, { "slot_cell_hit", 0 }, { "slot_cell_bomb", 0 },
         };
 
         public static Material SpriteMaterial
@@ -165,7 +168,7 @@ namespace SB
         public static bool Has(string path) => RawTex(path) != null;
         public static Texture2D Tex(string path) { var t = RawTex(path); return t ? t : Placeholder; }
 
-        /// World sprite (16 ppu). pivot in 0..1.
+        /// World sprite. pivot in 0..1.
         public static Sprite World(string path, float pivotX = 0.5f, float pivotY = 0.5f)
         {
             string k = "w:" + path + pivotX + "," + pivotY;
@@ -178,14 +181,14 @@ namespace SB
             return s;
         }
 
-        /// UI sprite. border &lt; 0 = use the default table (6 px for panels/buttons).
+        /// UI sprite. border &lt; 0 = use the default table.
         public static Sprite UI(string name, int border = -1)
         {
             string k = "u:" + name;
             if (!spriteCache.TryGetValue(k, out var s))
             {
                 var t = Tex("UI/" + name);
-                if (border < 0) border = borders.TryGetValue(name, out var b) ? b : 6;
+                if (border < 0) border = borders.TryGetValue(name, out var b) ? b : 9;
                 border = Mathf.Min(border, Mathf.Min(t.width, t.height) / 2 - 1);
                 if (border < 0) border = 0;
                 s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect,
@@ -209,28 +212,18 @@ namespace SB
 
         public static Sprite Icon(string name) => Flat("Icons/" + name);
         public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
+        public static Sprite Skill(string id) => Flat("Skills/" + id);
+        /// Head and shoulders of a hero form (48 x 48): slot symbols and small portraits.
+        public static Sprite Face(string spriteId) => Has("Units/" + spriteId + "_face") ? Flat("Units/" + spriteId + "_face") : UnitIcon(spriteId);
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 
         static Dictionary<string, UnitItem> unitManifest;
 
-        /// Animated unit art. Units listed in Resources/Art/units.json (built by ArtSource/units/build_units_tinyswords.py)
-        /// use their own cell size, frame counts and pixels per unit; any other unit falls back to the old 9-frame sheet.
-        /// A hero at merge tier 2+ uses its own sheet <id>_t<tier> (same frames, drawn with the tier's rim and gilding);
-        /// units without tier sheets use the base one.
-        public static UnitArt Unit(string id, int tier)
+        /// Animated unit art, listed in Resources/Art/units.json (built by ArtSource/redthorn/build_units.py). Every hero form
+        /// is a unit of its own (hero_knight_f1 .. f4). A missing unit falls back to a coloured block.
+        public static UnitArt Unit(string id)
         {
-            if (tier <= 1) return Unit(id);
-            string key = id + "_t" + tier;
-            if (unitArt.TryGetValue(key, out var ua)) return ua;
-            ua = RawTex("Units/" + key) ? Unit(id, key) : Unit(id);
-            unitArt[key] = ua;
-            return ua;
-        }
-
-        public static UnitArt Unit(string id, string sheet = null)
-        {
-            string cacheKey = sheet ?? id;
-            if (unitArt.TryGetValue(cacheKey, out var ua)) return ua;
+            if (unitArt.TryGetValue(id, out var ua)) return ua;
             if (unitManifest == null)
             {
                 unitManifest = new Dictionary<string, UnitItem>();
@@ -242,7 +235,7 @@ namespace SB
                     if (m != null && m.items != null) foreach (var it in m.items) unitManifest[it.id] = it;
                 }
             }
-            var t = RawTex("Units/" + (sheet ?? id));
+            var t = RawTex("Units/" + id);
             var icon = RawTex("Units/" + id + "_icon");
             if (t && icon && unitManifest.TryGetValue(id, out var u) && u.fw > 0 && u.fh > 0)
             {
@@ -257,11 +250,10 @@ namespace SB
                     }
                     return s;
                 }
-                // icons are as large on the canvas by default as the old 32 / 48 px sheets were
                 int n = Mathf.Max(1, icon.width / Mathf.Max(1, u.icon));
                 var ic = new Sprite[n];
                 for (int i = 0; i < n; i++)
-                    ic[i] = Sprite.Create(icon, new Rect(i * u.icon, 0, u.icon, icon.height), new Vector2(0.5f, 0.5f), u.icon * 100f / (u.big ? 240f : 160f), 0, SpriteMeshType.FullRect);
+                    ic[i] = Sprite.Create(icon, new Rect(i * u.icon, 0, u.icon, icon.height), new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect);
                 ua = new UnitArt
                 {
                     idle = Run(u.idle), walk = Run(u.walk), attack = Run(u.attack), icon = ic,
@@ -288,7 +280,7 @@ namespace SB
                     topWorld = cell * 0.8f / PPU, halfWidth = cell * 0.35f / PPU,
                 };
             }
-            unitArt[cacheKey] = ua;
+            unitArt[id] = ua;
             return ua;
         }
 
@@ -364,7 +356,7 @@ namespace SB
                                 int cx = i % cols, cy = i / cols;
                                 float x = cx * it.fw, y = t.height - (cy + 1) * it.fh;
                                 if (x + it.fw > t.width || y < 0) break;
-                                list.Add(Sprite.Create(t, new Rect(x, y, it.fw, it.fh), new Vector2(it.pivotX, it.pivotY), PPU, 0, SpriteMeshType.FullRect));
+                                list.Add(Sprite.Create(t, new Rect(x, y, it.fw, it.fh), new Vector2(it.pivotX, it.pivotY), VFX_PPU, 0, SpriteMeshType.FullRect));
                             }
                             if (list.Count == 0) continue;
                             d.frames = list.ToArray();
@@ -383,29 +375,29 @@ namespace SB
         }
     }
 
-    /// Shared palette (ENDESGA-32 picks).
+    /// Shared palette: the ramps of ArtSource/redthorn/forge.py.
     public static class Pal
     {
-        public static readonly Color Ink = Art.Hex("181425");
-        public static readonly Color Navy = Art.Hex("262b44");
-        public static readonly Color Slate = Art.Hex("3a4466");
-        public static readonly Color Steel = Art.Hex("5a6988");
-        public static readonly Color Grey = Art.Hex("8b9bb4");
-        public static readonly Color Light = Art.Hex("c0cbdc");
+        public static readonly Color Ink = Art.Hex("141728");
+        public static readonly Color Navy = Art.Hex("1d223c");
+        public static readonly Color Slate = Art.Hex("3d4870");
+        public static readonly Color Steel = Art.Hex("5b6687");
+        public static readonly Color Grey = Art.Hex("8b96b8");
+        public static readonly Color Light = Art.Hex("c3cde4");
         public static readonly Color White = Color.white;
-        public static readonly Color Cream = Art.Hex("ead4aa");
-        public static readonly Color Gold = Art.Hex("feae34");
-        public static readonly Color Yellow = Art.Hex("fee761");
-        public static readonly Color Orange = Art.Hex("f77622");
-        public static readonly Color Red = Art.Hex("e43b44");
-        public static readonly Color DarkRed = Art.Hex("a22633");
-        public static readonly Color Green = Art.Hex("63c74d");
-        public static readonly Color DarkGreen = Art.Hex("3e8948");
-        public static readonly Color Blue = Art.Hex("0099db");
-        public static readonly Color Cyan = Art.Hex("2ce8f5");
-        public static readonly Color Purple = Art.Hex("b55088");
-        public static readonly Color Violet = Art.Hex("68386c");
-        public static readonly Color Brown = Art.Hex("733e39");
-        public static readonly Color Pink = Art.Hex("f6757a");
+        public static readonly Color Cream = Art.Hex("f4e5c0");
+        public static readonly Color Gold = Art.Hex("f2b23a");
+        public static readonly Color Yellow = Art.Hex("ffd76e");
+        public static readonly Color Orange = Art.Hex("ee7a35");
+        public static readonly Color Red = Art.Hex("e2504f");
+        public static readonly Color DarkRed = Art.Hex("8c2f3d");
+        public static readonly Color Green = Art.Hex("6fc457");
+        public static readonly Color DarkGreen = Art.Hex("2f7a4a");
+        public static readonly Color Blue = Art.Hex("3f74cf");
+        public static readonly Color Cyan = Art.Hex("6fd0f5");
+        public static readonly Color Purple = Art.Hex("a56be0");
+        public static readonly Color Violet = Art.Hex("5a3d8c");
+        public static readonly Color Brown = Art.Hex("6b4238");
+        public static readonly Color Pink = Art.Hex("ff8f9c");
     }
 }

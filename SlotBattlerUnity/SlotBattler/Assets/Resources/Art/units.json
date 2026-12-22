@@ -1,1065 +1,3291 @@
 {
  "items": [
   {
-   "id": "hero_banner_guard",
-   "cls": "warrior",
-   "colour": "Blue",
+   "id": "hero_knight_f1",
    "big": false,
-   "tiers": 7,
-   "fw": 138,
-   "fh": 116,
+   "fw": 98,
+   "fh": 63,
    "cols": 18,
-   "ppu": 52,
+   "ppu": 26.666666666666668,
    "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.22413793103448276,
-   "topPx": 84,
-   "halfWidthPx": 42.0,
-   "icon": 104,
+   "pivotX": 0.40816326530612246,
+   "pivotY": 0.19047619047619047,
+   "topPx": 48,
+   "halfWidthPx": 29,
+   "icon": 62,
    "iconBox": [
-    13,
-    13,
-    92,
-    102
-   ],
-   "idle": {
-    "start": 0,
-    "count": 8,
-    "fps": 8
-   },
-   "walk": {
-    "start": 8,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 14,
-    "count": 4,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_whirl_axe",
-   "cls": "pawn_axe",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 120,
-   "fh": 81,
-   "cols": 20,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.08641975308641975,
-   "topPx": 69,
-   "halfWidthPx": 34.5,
-   "icon": 88,
-   "iconBox": [
+    2,
     10,
-    15,
-    75,
-    86
-   ],
-   "idle": {
-    "start": 0,
-    "count": 8,
-    "fps": 8
-   },
-   "walk": {
-    "start": 8,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 14,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_blastcap",
-   "cls": "tnt",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 102,
-   "fh": 85,
-   "cols": 19,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.08235294117647059,
-   "topPx": 63,
-   "halfWidthPx": 44.0,
-   "icon": 104,
-   "iconBox": [
-    9,
-    34,
-    95,
-    102
+    61,
+    61
    ],
    "idle": {
     "start": 0,
     "count": 6,
-    "fps": 8
+    "fps": 7
    },
    "walk": {
     "start": 6,
     "count": 6,
-    "fps": 10
+    "fps": 11
    },
    "attack": {
     "start": 12,
-    "count": 7,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_prism_caster",
-   "cls": "monk",
-   "colour": "Purple",
-   "big": false,
-   "tiers": 7,
-   "fw": 126,
-   "fh": 75,
-   "cols": 21,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.09333333333333334,
-   "topPx": 64,
-   "halfWidthPx": 29.0,
-   "icon": 82,
-   "iconBox": [
-    12,
-    11,
-    70,
-    80
-   ],
-   "idle": {
-    "start": 0,
     "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 4,
-    "fps": 8
-   },
-   "attack": {
-    "start": 10,
-    "count": 11,
     "fps": 0
    }
   },
   {
-   "id": "hero_dawn_mystic",
-   "cls": "monk",
-   "colour": "Yellow",
+   "id": "hero_knight_f2",
    "big": false,
-   "tiers": 7,
-   "fw": 126,
-   "fh": 75,
-   "cols": 21,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.09333333333333334,
-   "topPx": 64,
-   "halfWidthPx": 29.0,
-   "icon": 82,
-   "iconBox": [
-    12,
-    11,
-    70,
-    80
-   ],
-   "idle": {
-    "start": 0,
-    "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 4,
-    "fps": 8
-   },
-   "attack": {
-    "start": 10,
-    "count": 11,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_frost_matron",
-   "cls": "monk",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 126,
-   "fh": 75,
-   "cols": 21,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.09333333333333334,
-   "topPx": 64,
-   "halfWidthPx": 29.0,
-   "icon": 82,
-   "iconBox": [
-    12,
-    11,
-    70,
-    80
-   ],
-   "idle": {
-    "start": 0,
-    "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 4,
-    "fps": 8
-   },
-   "attack": {
-    "start": 10,
-    "count": 11,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_gulp_ooze",
-   "cls": "barrel",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 62,
-   "fh": 99,
-   "cols": 10,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.08080808080808081,
-   "topPx": 78,
-   "halfWidthPx": 25.0,
-   "icon": 98,
-   "iconBox": [
-    24,
-    13,
-    74,
-    96
-   ],
-   "idle": {
-    "start": 0,
-    "count": 1,
-    "fps": 2
-   },
-   "walk": {
-    "start": 1,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 7,
-    "count": 3,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_veilknife",
-   "cls": "pawn_knife",
-   "colour": "Purple",
-   "big": false,
-   "tiers": 7,
-   "fw": 96,
-   "fh": 87,
+   "fw": 103,
+   "fh": 78,
    "cols": 18,
-   "ppu": 52,
+   "ppu": 26.666666666666668,
    "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.14942528735632185,
-   "topPx": 69,
-   "halfWidthPx": 34.0,
-   "icon": 88,
-   "iconBox": [
-    12,
-    15,
-    74,
-    86
-   ],
-   "idle": {
-    "start": 0,
-    "count": 8,
-    "fps": 8
-   },
-   "walk": {
-    "start": 8,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 14,
-    "count": 4,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_vial_tosser",
-   "cls": "tnt",
-   "colour": "Yellow",
-   "big": false,
-   "tiers": 7,
-   "fw": 102,
-   "fh": 85,
-   "cols": 19,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.08235294117647059,
-   "topPx": 63,
-   "halfWidthPx": 44.0,
-   "icon": 104,
-   "iconBox": [
-    9,
-    34,
-    95,
-    102
-   ],
-   "idle": {
-    "start": 0,
-    "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 12,
-    "count": 7,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_storm_colossus",
-   "cls": "monk",
-   "colour": "Black",
-   "big": false,
-   "tiers": 7,
-   "fw": 126,
-   "fh": 75,
-   "cols": 21,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.09333333333333334,
-   "topPx": 64,
-   "halfWidthPx": 29.0,
-   "icon": 82,
-   "iconBox": [
-    12,
-    11,
-    70,
-    80
-   ],
-   "idle": {
-    "start": 0,
-    "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 4,
-    "fps": 8
-   },
-   "attack": {
-    "start": 10,
-    "count": 11,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_tidebreaker",
-   "cls": "lancer",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 298,
-   "fh": 159,
-   "cols": 13,
-   "ppu": 52,
-   "scale": 1.2,
-   "pivotX": 0.5,
-   "pivotY": 0.07547169811320754,
-   "topPx": 145,
-   "halfWidthPx": 35.0,
-   "icon": 84,
-   "iconBox": [
-    10,
-    0,
-    66,
-    82
-   ],
-   "idle": {
-    "start": 0,
-    "count": 12,
-    "fps": 10
-   },
-   "walk": {
-    "start": 12,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 18,
-    "count": 3,
-    "fps": 0
-   }
-  },
-  {
-   "id": "hero_spark_sage",
-   "cls": "archer",
-   "colour": "Blue",
-   "big": false,
-   "tiers": 7,
-   "fw": 92,
-   "fh": 94,
-   "cols": 18,
-   "ppu": 52,
-   "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.07446808510638298,
-   "topPx": 84,
-   "halfWidthPx": 36.0,
-   "icon": 104,
-   "iconBox": [
-    18,
-    14,
-    88,
-    102
-   ],
-   "idle": {
-    "start": 0,
-    "count": 6,
-    "fps": 8
-   },
-   "walk": {
-    "start": 6,
-    "count": 4,
-    "fps": 8
-   },
-   "attack": {
-    "start": 10,
-    "count": 8,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_melee_basic",
-   "cls": "c_mon_melee_basic",
-   "colour": "",
-   "big": false,
-   "tiers": 1,
-   "fw": 56,
-   "fh": 43,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 2.4,
-   "pivotX": 0.5,
-   "pivotY": 0.2558139534883721,
-   "topPx": 30,
-   "halfWidthPx": 22.0,
-   "icon": 52,
+   "pivotX": 0.3592233009708738,
+   "pivotY": 0.20512820512820512,
+   "topPx": 59,
+   "halfWidthPx": 27,
+   "icon": 68,
    "iconBox": [
     4,
-    17,
-    48,
-    50
+    1,
+    64,
+    67
    ],
    "idle": {
     "start": 0,
-    "count": 4,
-    "fps": 6
+    "count": 6,
+    "fps": 7
    },
    "walk": {
-    "start": 4,
+    "start": 6,
     "count": 6,
-    "fps": 10
+    "fps": 11
    },
    "attack": {
-    "start": 10,
+    "start": 12,
     "count": 6,
     "fps": 0
    }
   },
   {
-   "id": "mon_melee_shield",
-   "cls": "c_mon_melee_shield",
-   "colour": "",
+   "id": "hero_knight_f3",
    "big": false,
-   "tiers": 1,
-   "fw": 62,
-   "fh": 41,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 2.118,
-   "pivotX": 0.5,
-   "pivotY": 0.12195121951219512,
-   "topPx": 34,
-   "halfWidthPx": 28.0,
-   "icon": 66,
-   "iconBox": [
-    5,
-    27,
-    61,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_melee_spear",
-   "cls": "c_mon_melee_spear",
-   "colour": "",
-   "big": false,
-   "tiers": 1,
-   "fw": 104,
-   "fh": 57,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.8,
-   "pivotX": 0.5,
-   "pivotY": 0.05263157894736842,
-   "topPx": 52,
-   "halfWidthPx": 20.0,
-   "icon": 66,
-   "iconBox": [
-    13,
-    9,
-    53,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_ranger_bow",
-   "cls": "c_mon_ranger_bow",
-   "colour": "",
-   "big": false,
-   "tiers": 1,
-   "fw": 60,
-   "fh": 57,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.385,
-   "pivotX": 0.5,
-   "pivotY": 0.05263157894736842,
-   "topPx": 52,
-   "halfWidthPx": 28.0,
-   "icon": 66,
-   "iconBox": [
-    5,
-    9,
-    61,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_thief_dagger",
-   "cls": "c_mon_thief_dagger",
-   "colour": "",
-   "big": false,
-   "tiers": 1,
-   "fw": 60,
-   "fh": 41,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 2.0,
-   "pivotX": 0.5,
-   "pivotY": 0.07317073170731707,
-   "topPx": 36,
-   "halfWidthPx": 27.0,
-   "icon": 64,
-   "iconBox": [
-    5,
-    23,
-    59,
-    62
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_wolf_basic",
-   "cls": "wolf_rider",
-   "colour": "",
-   "big": false,
-   "tiers": 1,
-   "fw": 80,
-   "fh": 59,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.6,
-   "pivotX": 0.5,
-   "pivotY": 0.06779661016949153,
-   "topPx": 54,
-   "halfWidthPx": 30.5,
-   "icon": 72,
-   "iconBox": [
-    6,
-    12,
-    67,
-    70
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 8
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_giant",
-   "cls": "c_mon_elite_giant",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 70,
-   "fh": 51,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.565,
-   "pivotX": 0.5,
-   "pivotY": 0.058823529411764705,
-   "topPx": 46,
-   "halfWidthPx": 28.5,
-   "icon": 68,
-   "iconBox": [
-    6,
-    17,
-    63,
-    66
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_spear",
-   "cls": "c_mon_elite_spear",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 104,
-   "fh": 57,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.8,
-   "pivotX": 0.5,
-   "pivotY": 0.05263157894736842,
-   "topPx": 52,
-   "halfWidthPx": 20.0,
-   "icon": 66,
-   "iconBox": [
-    13,
-    9,
-    53,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_crossbow",
-   "cls": "c_mon_elite_crossbow",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 60,
-   "fh": 57,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.385,
-   "pivotX": 0.5,
-   "pivotY": 0.05263157894736842,
-   "topPx": 52,
-   "halfWidthPx": 28.0,
-   "icon": 66,
-   "iconBox": [
-    5,
-    9,
-    61,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_knockback",
-   "cls": "c_mon_elite_knockback",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 68,
-   "fh": 61,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.895,
-   "pivotX": 0.5,
-   "pivotY": 0.2786885245901639,
-   "topPx": 38,
-   "halfWidthPx": 31.0,
-   "icon": 74,
-   "iconBox": [
-    6,
-    31,
-    68,
-    72
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_shield1",
-   "cls": "c_mon_elite_shield1",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 70,
-   "fh": 43,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.895,
-   "pivotX": 0.5,
-   "pivotY": 0.06976744186046512,
-   "topPx": 38,
-   "halfWidthPx": 25.0,
-   "icon": 60,
-   "iconBox": [
-    5,
-    17,
-    55,
-    58
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_elite_thief",
-   "cls": "c_mon_elite_thief",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 60,
-   "fh": 41,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 2.0,
-   "pivotX": 0.5,
-   "pivotY": 0.07317073170731707,
-   "topPx": 36,
-   "halfWidthPx": 27.0,
-   "icon": 64,
-   "iconBox": [
-    5,
-    23,
-    59,
-    62
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_boss_spear",
-   "cls": "c_mon_boss_spear",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 104,
-   "fh": 57,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.8,
-   "pivotX": 0.5,
-   "pivotY": 0.05263157894736842,
-   "topPx": 52,
-   "halfWidthPx": 20.0,
-   "icon": 66,
-   "iconBox": [
-    13,
-    9,
-    53,
-    64
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_boss_knockback",
-   "cls": "c_mon_boss_knockback",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 78,
-   "fh": 61,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.286,
-   "pivotX": 0.5,
-   "pivotY": 0.04918032786885246,
-   "topPx": 56,
-   "halfWidthPx": 35.5,
-   "icon": 84,
-   "iconBox": [
-    7,
-    23,
-    78,
-    82
-   ],
-   "idle": {
-    "start": 0,
-    "count": 4,
-    "fps": 6
-   },
-   "walk": {
-    "start": 4,
-    "count": 6,
-    "fps": 10
-   },
-   "attack": {
-    "start": 10,
-    "count": 6,
-    "fps": 0
-   }
-  },
-  {
-   "id": "mon_boss_thief",
-   "cls": "c_mon_boss_thief",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 98,
-   "fh": 80,
-   "cols": 16,
-   "ppu": 52,
+   "fw": 115,
+   "fh": 91,
+   "cols": 9,
+   "ppu": 26.666666666666668,
    "scale": 1.0,
-   "pivotX": 0.5,
-   "pivotY": 0.0375,
-   "topPx": 74,
-   "halfWidthPx": 34.0,
+   "pivotX": 0.3565217391304348,
+   "pivotY": 0.21978021978021978,
+   "topPx": 68,
+   "halfWidthPx": 31,
+   "icon": 80,
+   "iconBox": [
+    5,
+    1,
+    75,
+    79
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_knight_f4",
+   "big": false,
+   "fw": 138,
+   "fh": 98,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.41304347826086957,
+   "pivotY": 0.2653061224489796,
+   "topPx": 67,
+   "halfWidthPx": 43,
+   "icon": 92,
+   "iconBox": [
+    1,
+    12,
+    91,
+    91
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_axe_f1",
+   "big": false,
+   "fw": 95,
+   "fh": 81,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3263157894736842,
+   "pivotY": 0.25925925925925924,
+   "topPx": 57,
+   "halfWidthPx": 20,
+   "icon": 64,
+   "iconBox": [
+    2,
+    3,
+    63,
+    63
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_axe_f2",
+   "big": false,
+   "fw": 111,
+   "fh": 89,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.34234234234234234,
+   "pivotY": 0.29213483146067415,
+   "topPx": 59,
+   "halfWidthPx": 26,
+   "icon": 78,
+   "iconBox": [
+    2,
+    14,
+    77,
+    77
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_axe_f3",
+   "big": false,
+   "fw": 113,
+   "fh": 104,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2920353982300885,
+   "pivotY": 0.27884615384615385,
+   "topPx": 72,
+   "halfWidthPx": 30,
    "icon": 90,
    "iconBox": [
-    11,
-    11,
-    79,
-    88
+    2,
+    13,
+    89,
+    89
    ],
    "idle": {
     "start": 0,
-    "count": 4,
-    "fps": 6
+    "count": 6,
+    "fps": 7
    },
    "walk": {
-    "start": 4,
+    "start": 6,
     "count": 6,
-    "fps": 10
+    "fps": 11
    },
    "attack": {
-    "start": 10,
+    "start": 12,
     "count": 6,
     "fps": 0
    }
   },
   {
-   "id": "mon_boss_giant",
-   "cls": "c_mon_boss_giant",
-   "colour": "",
-   "big": true,
-   "tiers": 1,
-   "fw": 70,
-   "fh": 51,
-   "cols": 16,
-   "ppu": 52,
-   "scale": 1.565,
-   "pivotX": 0.5,
-   "pivotY": 0.058823529411764705,
-   "topPx": 46,
-   "halfWidthPx": 28.5,
-   "icon": 68,
+   "id": "hero_axe_f4",
+   "big": false,
+   "fw": 136,
+   "fh": 117,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.35294117647058826,
+   "pivotY": 0.2905982905982906,
+   "topPx": 77,
+   "halfWidthPx": 35,
+   "icon": 100,
    "iconBox": [
-    6,
+    1,
     17,
-    63,
-    66
+    99,
+    99
    ],
    "idle": {
     "start": 0,
-    "count": 4,
-    "fps": 6
+    "count": 6,
+    "fps": 7
    },
    "walk": {
-    "start": 4,
+    "start": 6,
     "count": 6,
-    "fps": 10
+    "fps": 11
    },
    "attack": {
-    "start": 10,
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_blade_f1",
+   "big": false,
+   "fw": 87,
+   "fh": 65,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3563218390804598,
+   "pivotY": 0.2153846153846154,
+   "topPx": 47,
+   "halfWidthPx": 21,
+   "icon": 54,
+   "iconBox": [
+    2,
+    3,
+    53,
+    53
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_blade_f2",
+   "big": false,
+   "fw": 103,
+   "fh": 76,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.39805825242718446,
+   "pivotY": 0.25,
+   "topPx": 52,
+   "halfWidthPx": 33,
+   "icon": 70,
+   "iconBox": [
+    2,
+    14,
+    69,
+    69
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_blade_f3",
+   "big": false,
+   "fw": 126,
+   "fh": 85,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3968253968253968,
+   "pivotY": 0.29411764705882354,
+   "topPx": 56,
+   "halfWidthPx": 41,
+   "icon": 86,
+   "iconBox": [
+    2,
+    26,
+    85,
+    85
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_blade_f4",
+   "big": false,
+   "fw": 121,
+   "fh": 100,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3305785123966942,
+   "pivotY": 0.27,
+   "topPx": 70,
+   "halfWidthPx": 29,
+   "icon": 82,
+   "iconBox": [
+    2,
+    6,
+    81,
+    81
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_bow_f1",
+   "big": false,
+   "fw": 94,
+   "fh": 67,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3191489361702128,
+   "pivotY": 0.1044776119402985,
+   "topPx": 55,
+   "halfWidthPx": 25,
+   "icon": 64,
+   "iconBox": [
+    1,
+    3,
+    63,
+    63
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_bow_f2",
+   "big": false,
+   "fw": 97,
+   "fh": 67,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.31958762886597936,
+   "pivotY": 0.14925373134328357,
+   "topPx": 53,
+   "halfWidthPx": 26,
+   "icon": 68,
+   "iconBox": [
+    2,
+    6,
+    67,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_bow_f3",
+   "big": false,
+   "fw": 102,
+   "fh": 73,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3431372549019608,
+   "pivotY": 0.1643835616438356,
+   "topPx": 59,
+   "halfWidthPx": 29,
+   "icon": 72,
+   "iconBox": [
+    2,
+    2,
+    71,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_bow_f4",
+   "big": false,
+   "fw": 123,
+   "fh": 91,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.43089430894308944,
+   "pivotY": 0.14285714285714285,
+   "topPx": 73,
+   "halfWidthPx": 43,
+   "icon": 94,
+   "iconBox": [
+    1,
+    9,
+    93,
+    93
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_mage_f1",
+   "big": false,
+   "fw": 81,
+   "fh": 69,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3333333333333333,
+   "pivotY": 0.07246376811594203,
+   "topPx": 61,
+   "halfWidthPx": 21,
+   "icon": 66,
+   "iconBox": [
+    7,
+    1,
+    60,
+    65
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_mage_f2",
+   "big": false,
+   "fw": 85,
+   "fh": 78,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.35294117647058826,
+   "pivotY": 0.10256410256410256,
+   "topPx": 65,
+   "halfWidthPx": 24,
+   "icon": 74,
+   "iconBox": [
+    10,
+    2,
+    65,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_mage_f3",
+   "big": false,
+   "fw": 100,
+   "fh": 89,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.41,
+   "pivotY": 0.10112359550561797,
+   "topPx": 74,
+   "halfWidthPx": 34,
+   "icon": 84,
+   "iconBox": [
+    8,
+    2,
+    77,
+    83
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_mage_f4",
+   "big": false,
+   "fw": 103,
+   "fh": 105,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.39805825242718446,
+   "pivotY": 0.06666666666666667,
+   "topPx": 91,
+   "halfWidthPx": 36,
+   "icon": 100,
+   "iconBox": [
+    14,
+    2,
+    87,
+    99
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_briar",
+   "big": false,
+   "fw": 82,
+   "fh": 62,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.43902439024390244,
+   "pivotY": 0.11290322580645161,
+   "topPx": 53,
+   "halfWidthPx": 23,
+   "icon": 58,
+   "iconBox": [
+    5,
+    1,
+    54,
+    57
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_goblin",
+   "big": false,
+   "fw": 104,
+   "fh": 81,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4326923076923077,
+   "pivotY": 0.25925925925925924,
+   "topPx": 54,
+   "halfWidthPx": 36,
+   "icon": 76,
+   "iconBox": [
+    2,
+    18,
+    75,
+    75
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_archer",
+   "big": false,
+   "fw": 90,
+   "fh": 75,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.34444444444444444,
+   "pivotY": 0.13333333333333333,
+   "topPx": 61,
+   "halfWidthPx": 28,
+   "icon": 72,
+   "iconBox": [
+    4,
+    2,
+    68,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_sentry",
+   "big": false,
+   "fw": 116,
+   "fh": 69,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.25862068965517243,
+   "pivotY": 0.08695652173913043,
+   "topPx": 59,
+   "halfWidthPx": 24,
+   "icon": 68,
+   "iconBox": [
+    1,
+    3,
+    67,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_shroom",
+   "big": true,
+   "fw": 96,
+   "fh": 81,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3958333333333333,
+   "pivotY": 0.08641975308641975,
+   "topPx": 71,
+   "halfWidthPx": 32,
+   "icon": 78,
+   "iconBox": [
+    7,
+    1,
+    72,
+    77
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_thorn_boar",
+   "big": true,
+   "fw": 138,
+   "fh": 111,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3188405797101449,
+   "pivotY": 0.27927927927927926,
+   "topPx": 77,
+   "halfWidthPx": 41,
+   "icon": 112,
+   "iconBox": [
+    2,
+    30,
+    111,
+    111
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_tadling",
+   "big": false,
+   "fw": 82,
+   "fh": 65,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.35365853658536583,
+   "pivotY": 0.09230769230769231,
+   "topPx": 44,
+   "halfWidthPx": 22,
+   "icon": 50,
+   "iconBox": [
+    3,
+    2,
+    47,
+    49
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_shellback",
+   "big": false,
+   "fw": 99,
+   "fh": 61,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3939393939393939,
+   "pivotY": 0.19672131147540983,
+   "topPx": 46,
+   "halfWidthPx": 34,
+   "icon": 72,
+   "iconBox": [
+    1,
+    21,
+    71,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_dartfly",
+   "big": false,
+   "fw": 99,
+   "fh": 69,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.43434343434343436,
+   "pivotY": 0.057971014492753624,
+   "topPx": 62,
+   "halfWidthPx": 32,
+   "icon": 68,
+   "iconBox": [
+    2,
+    10,
+    67,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_eel",
+   "big": false,
+   "fw": 137,
+   "fh": 67,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.31386861313868614,
+   "pivotY": 0.11940298507462686,
+   "topPx": 56,
+   "halfWidthPx": 40,
+   "icon": 88,
+   "iconBox": [
+    1,
+    25,
+    87,
+    87
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_hexer",
+   "big": true,
+   "fw": 98,
+   "fh": 89,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.336734693877551,
+   "pivotY": 0.0898876404494382,
+   "topPx": 77,
+   "halfWidthPx": 27,
+   "icon": 84,
+   "iconBox": [
+    6,
+    1,
+    79,
+    83
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_mire_gnash",
+   "big": true,
+   "fw": 153,
+   "fh": 109,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3464052287581699,
+   "pivotY": 0.25688073394495414,
+   "topPx": 75,
+   "halfWidthPx": 52,
+   "icon": 120,
+   "iconBox": [
+    1,
+    34,
+    119,
+    119
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_scarab",
+   "big": false,
+   "fw": 74,
+   "fh": 47,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3918918918918919,
+   "pivotY": 0.1276595744680851,
+   "topPx": 38,
+   "halfWidthPx": 22,
+   "icon": 50,
+   "iconBox": [
+    1,
+    9,
+    49,
+    49
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_cactling",
+   "big": false,
+   "fw": 94,
+   "fh": 68,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3617021276595745,
+   "pivotY": 0.07352941176470588,
+   "topPx": 60,
+   "halfWidthPx": 27,
+   "icon": 66,
+   "iconBox": [
+    3,
+    1,
+    63,
+    65
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_jackal",
+   "big": false,
+   "fw": 127,
+   "fh": 73,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2204724409448819,
+   "pivotY": 0.0684931506849315,
+   "topPx": 64,
+   "halfWidthPx": 21,
+   "icon": 74,
+   "iconBox": [
+    2,
+    5,
+    73,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_mummy",
+   "big": false,
+   "fw": 104,
+   "fh": 56,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.375,
+   "pivotY": 0.08928571428571429,
+   "topPx": 47,
+   "halfWidthPx": 30,
+   "icon": 64,
+   "iconBox": [
+    2,
+    13,
+    63,
+    63
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_golem",
+   "big": true,
+   "fw": 91,
+   "fh": 102,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4835164835164835,
+   "pivotY": 0.1568627450980392,
+   "topPx": 82,
+   "halfWidthPx": 41,
+   "icon": 88,
+   "iconBox": [
+    2,
+    3,
+    87,
+    87
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_scorpion",
+   "big": true,
+   "fw": 117,
+   "fh": 88,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4358974358974359,
+   "pivotY": 0.07954545454545454,
+   "topPx": 79,
+   "halfWidthPx": 46,
+   "icon": 98,
+   "iconBox": [
+    2,
+    15,
+    97,
+    97
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_sand_tyrant",
+   "big": true,
+   "fw": 109,
+   "fh": 105,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3394495412844037,
+   "pivotY": 0.05714285714285714,
+   "topPx": 98,
+   "halfWidthPx": 33,
+   "icon": 102,
+   "iconBox": [
+    12,
+    1,
+    91,
+    101
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_hook_f1",
+   "big": false,
+   "fw": 114,
+   "fh": 53,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2894736842105263,
+   "pivotY": 0.09433962264150944,
+   "topPx": 45,
+   "halfWidthPx": 27,
+   "icon": 68,
+   "iconBox": [
+    1,
+    19,
+    67,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_hook_f2",
+   "big": false,
+   "fw": 128,
+   "fh": 58,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.28125,
+   "pivotY": 0.08620689655172414,
+   "topPx": 50,
+   "halfWidthPx": 31,
+   "icon": 82,
+   "iconBox": [
+    1,
+    27,
+    81,
+    81
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_hook_f3",
+   "big": false,
+   "fw": 133,
+   "fh": 80,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3157894736842105,
+   "pivotY": 0.1375,
+   "topPx": 65,
+   "halfWidthPx": 34,
+   "icon": 84,
+   "iconBox": [
+    1,
+    14,
+    83,
+    83
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_hook_f4",
+   "big": false,
+   "fw": 150,
+   "fh": 87,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3333333333333333,
+   "pivotY": 0.13793103448275862,
+   "topPx": 72,
+   "halfWidthPx": 42,
+   "icon": 100,
+   "iconBox": [
+    2,
+    21,
+    99,
+    99
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_tentacle",
+   "big": false,
+   "fw": 40,
+   "fh": 69,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4,
+   "pivotY": 0.17391304347826086,
+   "topPx": 56,
+   "halfWidthPx": 15,
+   "icon": 70,
+   "iconBox": [
+    16,
+    2,
+    54,
+    69
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_heal_f1",
+   "big": false,
+   "fw": 71,
+   "fh": 54,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3380281690140845,
+   "pivotY": 0.12962962962962962,
+   "topPx": 44,
+   "halfWidthPx": 19,
+   "icon": 54,
+   "iconBox": [
+    1,
+    4,
+    53,
+    53
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_heal_f2",
+   "big": false,
+   "fw": 79,
+   "fh": 72,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3291139240506329,
+   "pivotY": 0.1111111111111111,
+   "topPx": 61,
+   "halfWidthPx": 23,
+   "icon": 68,
+   "iconBox": [
+    7,
+    1,
+    61,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_heal_f3",
+   "big": false,
+   "fw": 90,
+   "fh": 78,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.35555555555555557,
+   "pivotY": 0.10256410256410256,
+   "topPx": 67,
+   "halfWidthPx": 28,
+   "icon": 76,
+   "iconBox": [
+    7,
+    2,
+    69,
+    75
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_heal_f4",
+   "big": false,
+   "fw": 115,
+   "fh": 85,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4608695652173913,
+   "pivotY": 0.058823529411764705,
+   "topPx": 75,
+   "halfWidthPx": 47,
+   "icon": 96,
+   "iconBox": [
+    1,
+    17,
+    95,
+    95
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_tink_f1",
+   "big": false,
+   "fw": 77,
+   "fh": 61,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.38961038961038963,
+   "pivotY": 0.08196721311475409,
+   "topPx": 53,
+   "halfWidthPx": 25,
+   "icon": 60,
+   "iconBox": [
+    2,
+    3,
+    59,
+    59
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_tink_f2",
+   "big": false,
+   "fw": 87,
+   "fh": 62,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.367816091954023,
+   "pivotY": 0.08064516129032258,
+   "topPx": 56,
+   "halfWidthPx": 26,
+   "icon": 72,
+   "iconBox": [
+    1,
+    11,
+    71,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_tink_f3",
+   "big": false,
+   "fw": 99,
+   "fh": 72,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3838383838383838,
+   "pivotY": 0.06944444444444445,
+   "topPx": 64,
+   "halfWidthPx": 32,
+   "icon": 80,
+   "iconBox": [
+    2,
+    11,
+    79,
+    79
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_tink_f4",
+   "big": false,
+   "fw": 130,
+   "fh": 98,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.33076923076923076,
+   "pivotY": 0.19387755102040816,
+   "topPx": 77,
+   "halfWidthPx": 33,
+   "icon": 100,
+   "iconBox": [
+    2,
+    18,
+    99,
+    99
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_turret",
+   "big": false,
+   "fw": 57,
+   "fh": 46,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.38596491228070173,
+   "pivotY": 0.15217391304347827,
+   "topPx": 38,
+   "halfWidthPx": 16,
+   "icon": 46,
+   "iconBox": [
+    2,
+    1,
+    45,
+    45
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_flamer",
+   "big": false,
+   "fw": 73,
+   "fh": 44,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3013698630136986,
+   "pivotY": 0.1590909090909091,
+   "topPx": 36,
+   "halfWidthPx": 21,
+   "icon": 48,
+   "iconBox": [
+    1,
+    5,
+    47,
+    47
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_barricade",
+   "big": false,
+   "fw": 58,
+   "fh": 43,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.5,
+   "pivotY": 0.16279069767441862,
+   "topPx": 35,
+   "halfWidthPx": 27,
+   "icon": 56,
+   "iconBox": [
+    1,
+    16,
+    55,
+    55
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_titan",
+   "big": false,
+   "fw": 140,
+   "fh": 98,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.32857142857142857,
+   "pivotY": 0.15306122448979592,
+   "topPx": 79,
+   "halfWidthPx": 41,
+   "icon": 90,
+   "iconBox": [
+    1,
+    7,
+    89,
+    89
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_necro_f1",
+   "big": false,
+   "fw": 95,
+   "fh": 71,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3473684210526316,
+   "pivotY": 0.19718309859154928,
+   "topPx": 55,
+   "halfWidthPx": 23,
+   "icon": 60,
+   "iconBox": [
+    3,
+    1,
+    58,
+    59
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_necro_f2",
+   "big": false,
+   "fw": 81,
+   "fh": 77,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3950617283950617,
+   "pivotY": 0.11688311688311688,
+   "topPx": 63,
+   "halfWidthPx": 25,
+   "icon": 72,
+   "iconBox": [
+    7,
+    1,
+    65,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_necro_f3",
+   "big": false,
+   "fw": 85,
+   "fh": 78,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.35294117647058826,
+   "pivotY": 0.08974358974358974,
+   "topPx": 62,
+   "halfWidthPx": 27,
+   "icon": 70,
+   "iconBox": [
+    5,
+    2,
+    66,
+    69
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_necro_f4",
+   "big": false,
+   "fw": 107,
+   "fh": 93,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4205607476635514,
+   "pivotY": 0.07526881720430108,
+   "topPx": 83,
+   "halfWidthPx": 43,
+   "icon": 92,
+   "iconBox": [
+    3,
+    2,
+    90,
+    91
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_skeleton",
+   "big": false,
+   "fw": 77,
+   "fh": 60,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3116883116883117,
+   "pivotY": 0.18333333333333332,
+   "topPx": 46,
+   "halfWidthPx": 16,
+   "icon": 52,
+   "iconBox": [
+    6,
+    2,
+    46,
+    51
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "sum_colossus",
+   "big": false,
+   "fw": 140,
+   "fh": 107,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.30714285714285716,
+   "pivotY": 0.16822429906542055,
+   "topPx": 84,
+   "halfWidthPx": 39,
+   "icon": 106,
+   "iconBox": [
+    2,
+    17,
+    105,
+    105
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_luck_f1",
+   "big": false,
+   "fw": 93,
+   "fh": 56,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3333333333333333,
+   "pivotY": 0.08928571428571429,
+   "topPx": 48,
+   "halfWidthPx": 25,
+   "icon": 54,
+   "iconBox": [
+    1,
+    2,
+    53,
+    53
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_luck_f2",
+   "big": false,
+   "fw": 98,
+   "fh": 61,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.37755102040816324,
+   "pivotY": 0.08196721311475409,
+   "topPx": 53,
+   "halfWidthPx": 30,
+   "icon": 64,
+   "iconBox": [
+    2,
+    7,
+    63,
+    63
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_luck_f3",
+   "big": false,
+   "fw": 100,
+   "fh": 75,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.33,
+   "pivotY": 0.06666666666666667,
+   "topPx": 67,
+   "halfWidthPx": 26,
+   "icon": 74,
+   "iconBox": [
+    3,
+    2,
+    72,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "hero_luck_f4",
+   "big": false,
+   "fw": 124,
+   "fh": 81,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3951612903225806,
+   "pivotY": 0.07407407407407407,
+   "topPx": 72,
+   "halfWidthPx": 42,
+   "icon": 86,
+   "iconBox": [
+    1,
+    8,
+    85,
+    85
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_miner",
+   "big": false,
+   "fw": 102,
+   "fh": 74,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.37254901960784315,
+   "pivotY": 0.2972972972972973,
+   "topPx": 49,
+   "halfWidthPx": 30,
+   "icon": 70,
+   "iconBox": [
+    1,
+    17,
+    69,
+    69
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_blaster",
+   "big": false,
+   "fw": 77,
+   "fh": 57,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4935064935064935,
+   "pivotY": 0.08771929824561403,
+   "topPx": 48,
+   "halfWidthPx": 28,
+   "icon": 60,
+   "iconBox": [
+    1,
+    8,
+    59,
+    59
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_boulderback",
+   "big": false,
+   "fw": 98,
+   "fh": 64,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3979591836734694,
+   "pivotY": 0.109375,
+   "topPx": 54,
+   "halfWidthPx": 33,
+   "icon": 74,
+   "iconBox": [
+    1,
+    15,
+    73,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_bat",
+   "big": false,
+   "fw": 81,
+   "fh": 50,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.48148148148148145,
+   "pivotY": 0.1,
+   "topPx": 38,
+   "halfWidthPx": 30,
+   "icon": 66,
+   "iconBox": [
+    2,
+    31,
+    65,
+    65
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_geode",
+   "big": true,
+   "fw": 139,
+   "fh": 95,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3381294964028777,
+   "pivotY": 0.16842105263157894,
+   "topPx": 69,
+   "halfWidthPx": 43,
+   "icon": 92,
+   "iconBox": [
+    1,
+    19,
+    91,
+    91
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_foreman",
+   "big": true,
+   "fw": 145,
+   "fh": 83,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2827586206896552,
+   "pivotY": 0.07228915662650602,
+   "topPx": 75,
+   "halfWidthPx": 36,
+   "icon": 96,
+   "iconBox": [
+    2,
+    15,
+    95,
+    95
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_rock_cinderjaw",
+   "big": true,
+   "fw": 146,
+   "fh": 83,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4863013698630137,
+   "pivotY": 0.13253012048192772,
+   "topPx": 70,
+   "halfWidthPx": 56,
+   "icon": 126,
+   "iconBox": [
+    2,
+    52,
+    125,
+    125
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_wolf",
+   "big": false,
+   "fw": 109,
+   "fh": 59,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.43119266055045874,
+   "pivotY": 0.11864406779661017,
+   "topPx": 48,
+   "halfWidthPx": 39,
+   "icon": 84,
+   "iconBox": [
+    1,
+    33,
+    83,
+    83
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_owl",
+   "big": false,
+   "fw": 73,
+   "fh": 77,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4931506849315068,
+   "pivotY": 0.06493506493506493,
+   "topPx": 70,
+   "halfWidthPx": 33,
+   "icon": 68,
+   "iconBox": [
+    1,
+    1,
+    67,
+    67
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_stump",
+   "big": false,
+   "fw": 103,
+   "fh": 84,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.33980582524271846,
+   "pivotY": 0.16666666666666666,
+   "topPx": 69,
+   "halfWidthPx": 28,
+   "icon": 74,
+   "iconBox": [
+    7,
+    1,
+    67,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_sprout",
+   "big": false,
+   "fw": 50,
+   "fh": 41,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4,
+   "pivotY": 0.0975609756097561,
+   "topPx": 33,
+   "halfWidthPx": 13,
+   "icon": 38,
+   "iconBox": [
+    6,
+    1,
+    33,
+    37
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_wisp",
+   "big": false,
+   "fw": 64,
+   "fh": 50,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.40625,
+   "pivotY": 0.08,
+   "topPx": 45,
+   "halfWidthPx": 19,
+   "icon": 48,
+   "iconBox": [
+    5,
+    1,
+    44,
+    47
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_banshee",
+   "big": true,
+   "fw": 108,
+   "fh": 89,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.48148148148148145,
+   "pivotY": 0.0898876404494382,
+   "topPx": 78,
+   "halfWidthPx": 32,
+   "icon": 88,
+   "iconBox": [
+    5,
+    2,
+    83,
+    87
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_werewolf",
+   "big": true,
+   "fw": 130,
+   "fh": 102,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.34615384615384615,
+   "pivotY": 0.14705882352941177,
+   "topPx": 84,
+   "halfWidthPx": 39,
+   "icon": 90,
+   "iconBox": [
+    5,
+    2,
+    85,
+    89
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_howl_moonfang",
+   "big": true,
+   "fw": 159,
+   "fh": 132,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.34591194968553457,
+   "pivotY": 0.14393939393939395,
+   "topPx": 109,
+   "halfWidthPx": 48,
+   "icon": 116,
+   "iconBox": [
+    9,
+    2,
+    107,
+    115
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_cutthroat",
+   "big": false,
+   "fw": 102,
+   "fh": 65,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.38235294117647056,
+   "pivotY": 0.27692307692307694,
+   "topPx": 44,
+   "halfWidthPx": 31,
+   "icon": 66,
+   "iconBox": [
+    1,
+    18,
+    65,
+    65
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_crossbow",
+   "big": false,
+   "fw": 97,
+   "fh": 61,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.38144329896907214,
+   "pivotY": 0.14754098360655737,
+   "topPx": 48,
+   "halfWidthPx": 34,
+   "icon": 74,
+   "iconBox": [
+    2,
+    18,
+    73,
+    73
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_barrel",
+   "big": false,
+   "fw": 110,
+   "fh": 80,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2909090909090909,
+   "pivotY": 0.2,
+   "topPx": 58,
+   "halfWidthPx": 27,
+   "icon": 78,
+   "iconBox": [
+    1,
+    15,
+    77,
+    77
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_looter",
+   "big": false,
+   "fw": 70,
+   "fh": 51,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.44285714285714284,
+   "pivotY": 0.09803921568627451,
+   "topPx": 43,
+   "halfWidthPx": 27,
+   "icon": 56,
+   "iconBox": [
+    1,
+    9,
+    55,
+    55
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_powder",
+   "big": true,
+   "fw": 88,
+   "fh": 85,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.42045454545454547,
+   "pivotY": 0.08235294117647059,
+   "topPx": 75,
+   "halfWidthPx": 32,
+   "icon": 82,
+   "iconBox": [
+    6,
+    1,
+    76,
+    81
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_duelist",
+   "big": true,
+   "fw": 151,
+   "fh": 73,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3509933774834437,
+   "pivotY": 0.0821917808219178,
+   "topPx": 63,
+   "halfWidthPx": 45,
+   "icon": 94,
+   "iconBox": [
+    2,
+    26,
+    93,
+    93
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_band_raven",
+   "big": true,
+   "fw": 127,
+   "fh": 100,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4881889763779528,
+   "pivotY": 0.09,
+   "topPx": 87,
+   "halfWidthPx": 58,
+   "icon": 118,
+   "iconBox": [
+    1,
+    22,
+    117,
+    117
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_guard",
+   "big": false,
+   "fw": 121,
+   "fh": 62,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2809917355371901,
+   "pivotY": 0.0967741935483871,
+   "topPx": 51,
+   "halfWidthPx": 24,
+   "icon": 72,
+   "iconBox": [
+    2,
+    15,
+    71,
+    71
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_thrower",
+   "big": false,
+   "fw": 76,
+   "fh": 71,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.4342105263157895,
+   "pivotY": 0.08450704225352113,
+   "topPx": 52,
+   "halfWidthPx": 21,
+   "icon": 58,
+   "iconBox": [
+    2,
+    1,
+    57,
+    57
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_hammer",
+   "big": false,
+   "fw": 129,
+   "fh": 105,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.2868217054263566,
+   "pivotY": 0.24761904761904763,
+   "topPx": 67,
+   "halfWidthPx": 32,
+   "icon": 96,
+   "iconBox": [
+    2,
+    23,
+    95,
+    95
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_sapper",
+   "big": false,
+   "fw": 63,
+   "fh": 55,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.47619047619047616,
+   "pivotY": 0.09090909090909091,
+   "topPx": 48,
+   "halfWidthPx": 20,
+   "icon": 54,
+   "iconBox": [
+    5,
+    2,
+    49,
+    53
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_shaman",
+   "big": true,
+   "fw": 102,
+   "fh": 86,
+   "cols": 18,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.38235294117647056,
+   "pivotY": 0.10465116279069768,
+   "topPx": 73,
+   "halfWidthPx": 33,
+   "icon": 82,
+   "iconBox": [
+    5,
+    2,
+    78,
+    81
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
+    "count": 6,
+    "fps": 0
+   }
+  },
+  {
+   "id": "mon_fort_king",
+   "big": true,
+   "fw": 178,
+   "fh": 135,
+   "cols": 9,
+   "ppu": 26.666666666666668,
+   "scale": 1.0,
+   "pivotX": 0.3202247191011236,
+   "pivotY": 0.14074074074074075,
+   "topPx": 113,
+   "halfWidthPx": 52,
+   "icon": 144,
+   "iconBox": [
+    1,
+    26,
+    143,
+    143
+   ],
+   "idle": {
+    "start": 0,
+    "count": 6,
+    "fps": 7
+   },
+   "walk": {
+    "start": 6,
+    "count": 6,
+    "fps": 11
+   },
+   "attack": {
+    "start": 12,
     "count": 6,
     "fps": 0
    }

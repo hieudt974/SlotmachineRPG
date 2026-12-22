@@ -6,127 +6,94 @@ using UnityEngine.UI;
 namespace SB
 {
     // =====================================================================================
-    //  Heroes page: deck row + collection grid
+    //  Heroes page: the team of five on top, every hero below
     // =====================================================================================
     public static class HeroesPage
     {
-        public static string Frame(HeroDef d) => d.IsRare ? "card_epic" : "card_rare";
+        public static string Frame(HeroDef d) => d.role == Role.Tanker ? "card_rare" : d.role == Role.Support ? "card_epic" : "card_legendary";
 
         public static bool Upgradable(HeroSave s) => s != null && (Meta.LevelUpBlock(s) == null || Meta.EvolveBlock(s) == null);
 
         public static void Build(HomeScreen home, RectTransform page, float w, float h)
         {
             UI.Solid(page, MetaUi.PageDim).Fill();
-            var deck = Save.D.deck;
+            var box = MetaUi.FitBox(page, h, 1500f, 1660f);
+            float bh = box.sizeDelta.y;
+            var head = UI.Panel(box, "panel_dark", false, "head").TC(0, 14, 1040, 100);
+            UI.Label(head.transform, "HEROES", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).Fill(34, 6, 400, 6);
+            UI.Label(head.transform, "Team power: <#ffd76e>" + Meta.TeamCp() + "</>", 3, Pal.Cream, TextAnchor.MiddleRight, true, true).Fill(400, 6, 34, 6);
+            // ---- the team of five ----
+            var team = UI.Panel(box, "panel_wood", false, "team").TC(0, 124, 1040, 292);
+            UI.Label(team.transform, "YOUR TEAM", 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(34, 16, 400, 44);
+            UI.Label(team.transform, "These 5 are on the reels", 2, Pal.Cream, TextAnchor.MiddleRight, true, true).TR(34, 16, 540, 44);
+            for (int i = 0; i < Save.D.deck.Count; i++)
+            {
+                var d = Db.Hero(Save.D.deck[i]);
+                var b = UI.Btn(team.transform, Frame(d), null, () => HeroDetailPopup.Show(home, d.id));
+                b.TL(26 + i * 199, 66, 190, 204);
+                UI.Img(b.transform, Art.Face(d.sprite)).C(0, 18, 144, 144);
+                UI.Label(b.transform, d.name, 3, Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(16, 40, 6, 6);
+            }
 
-            // ---- deck row ----
-            var head = UI.Panel(page, "panel_dark", false, "deck");
-            head.TopBar(10, 410, 10, 10);
-            var ht = head.transform;
-            UI.Label(ht, "TEAM", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(34, 24, 420, 56);
-            UI.Label(ht, "Power: <#fee761>" + Meta.TeamCp() + "</>", 3, Pal.Cream, TextAnchor.MiddleRight, true, true).TR(34, 28, 520, 48);
-            const float cw = 196f, gap = 10f;
-            float x0 = (w - 20f - (5 * cw + 4 * gap)) / 2f;
+            // ---- everybody ----
+            var content = UI.Scroll(box, out var sr);
+            sr.RT().TC(0, 428, 1060, bh - 428f - 6f);
+            const float gap = 12f, rh = 274f;
             RectTransform tut = null;
-            for (int i = 0; i < 5; i++)
+            float y = 0f;
+            var list = new List<HeroDef>();
+            foreach (var d in Db.Heroes) if (Save.GetHero(d.id) != null) list.Add(d);
+            foreach (var d in Db.Heroes) if (Save.GetHero(d.id) == null) list.Add(d);
+            foreach (var d in list)
             {
-                float x = x0 + i * (cw + gap);
-                HeroSave hs = i < deck.Count ? Save.GetHero(deck[i]) : null;
-                if (hs == null)
-                {
-                    var empty = UI.Panel(ht, "panel_inset", false, "empty").TL(x, 92, cw, 296);
-                    UI.Icon(empty.transform, "plus", 64).C(0, 0, 64, 64).color = MetaUi.Dim;
-                    continue;
-                }
-                var card = DeckCard(ht, home, hs.id);
-                card.TL(x, 92, cw, 296);
-                if (tut == null && Meta.LevelUpBlock(hs) == null) tut = card.RT();
+                var s = Save.GetHero(d.id);
+                var c = s != null ? Card(content, home, d, s, rh) : Locked(content, d, rh);
+                c.TC(0, y, 1040, rh);
+                y += rh + gap;
+                if (tut == null && s != null && Meta.LevelUpBlock(s) == null) tut = c.RT();
             }
+            UI.SetContentHeight(content, y);
             home.tutHeroCard = tut;
-
-            // ---- collection grid ----
-            var content = UI.Scroll(page, out var sr);
-            sr.RT().Fill(0, 0, 0, 430);
-            home.pageScroll = sr;
-
-            var order = new List<HeroDef>();
-            foreach (var id in deck)
-            {
-                if (Save.GetHero(id) == null) continue;
-                var d = Db.Hero(id);
-                if (!order.Contains(d)) order.Add(d);
-            }
-            foreach (var d in Db.Heroes) if (Save.GetHero(d.id) != null && !order.Contains(d)) order.Add(d);
-            int owned = order.Count;
-            foreach (var d in Db.Heroes) if (!order.Contains(d)) order.Add(d);
-
-            UI.Label(content, "ALL HEROES  <#fee761>" + owned + "/" + Db.Heroes.Count + "</>", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(30, 6, 800, 50);
-            const float gw = 336f, gh = 330f, gg = 14f;
-            float gx0 = (w - (3 * gw + 2 * gg)) / 2f;
-            for (int i = 0; i < order.Count; i++)
-            {
-                int col = i % 3, row = i / 3;
-                var c = GridCard(content, home, order[i]);
-                c.TL(gx0 + col * (gw + gg), 64f + row * (gh + gg), gw, gh);
-            }
-            int rows = (order.Count + 2) / 3;
-            UI.SetContentHeight(content, 64f + rows * (gh + gg) + 20f);
         }
 
-        static Button DeckCard(Transform parent, HomeScreen home, string id)
+        static Button Locked(Transform parent, HeroDef d, float rh)
         {
-            var d = Db.Hero(id);
-            var s = Save.GetHero(id);
-            var b = UI.Btn(parent, Frame(d), null, () => HeroDetailPopup.Show(home, id));
+            var b = UI.Btn(parent, "panel_dark", null, () => UI.Toast(d.name + " joins after Camp " + d.unlock));
             var t = b.transform;
-            MetaUi.Portrait(t, d.sprite, 170f).Pin(0.5f, 1f, 0f, -16f);
-            UI.Icon(t, MetaUi.RoleIcon(d.role), 48).TL(8, 8, 48, 48);
-            UI.Label(t, d.name, 2, Color.white, TextAnchor.UpperCenter, true, true).TC(0, 184, 190, 58);
-            UI.Label(t, "Lv " + s.level, 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).BC(0, 12, 186, 44);
-            if (Upgradable(s))
-            {
-                var a = UI.Icon(t, "arrow_up", 48);
-                a.TR(6, 6, 48, 48);
-                a.gameObject.AddComponent<MetaBobber>();
-            }
+            float ps = Art.Unit(d.sprite).iconPx * 3f;
+            var por = MetaUi.Portrait(t, d.sprite, ps); por.Pin(0f, 0f, 138f - ps / 2f, 30f); por.color = new Color(0.1f, 0.12f, 0.22f, 1f);
+            UI.Icon(t, "lock", 72).TL(104, 110, 72, 72);
+            UI.Label(t, d.name + " <#8b96b8>" + d.title + "</>", 4, Pal.Light, TextAnchor.MiddleLeft, true, true).TL(256, 28, 600, 56);
+            UI.Label(t, "Joins after Camp " + d.unlock, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(256, 88, 700, 48);
+            UI.Label(t, d.blurb, 3, Pal.Light, TextAnchor.UpperLeft, false, true).TL(256, 142, 740, 100);
             return b;
         }
 
-        static Button GridCard(Transform parent, HomeScreen home, HeroDef d)
+        static Button Card(Transform parent, HomeScreen home, HeroDef d, HeroSave s, float rh)
         {
-            var s = Save.GetHero(d.id);
-            bool owned = s != null;
-            string id = d.id;
-            var b = UI.Btn(parent, owned ? Frame(d) : "panel_inset", null, () =>
-            {
-                if (Save.GetHero(id) != null) HeroDetailPopup.Show(home, id);
-                else UI.Toast("Not owned - get heroes from Summon");
-            });
+            var b = UI.Btn(parent, Frame(d), null, () => HeroDetailPopup.Show(home, d.id));
             var t = b.transform;
-            var por = MetaUi.Portrait(t, d.sprite, 170f);
-            por.Pin(0.5f, 1f, 0f, -18f);
-            UI.Icon(t, MetaUi.RoleIcon(d.role), 48).TL(12, 12, 48, 48);
-            if (!owned)
+            // looks and drawn height differ per hero: 3x pixels, feet on one line
+            float ps = Art.Unit(d.sprite).iconPx * 3f;
+            MetaUi.Portrait(t, d.sprite, ps, true).Pin(0f, 0f, 138f - ps / 2f, 30f);
+            UI.Label(t, d.name + " <#c3cde4>" + d.title + "</>", 4, Color.white, TextAnchor.MiddleLeft, true, true).TL(256, 28, 560, 56);
+            UI.Icon(t, d.melee ? "melee" : "ranged", 56).TL(256, 88, 56, 56);
+            UI.Label(t, d.traitName, 3, Pal.Cyan, TextAnchor.MiddleLeft, true, true).TL(320, 90, 400, 52);
+            if (Meta.InTeam(d.id)) UI.Label(t, "TEAM", 2, Pal.Green, TextAnchor.MiddleCenter, true, true).TL(68, 24, 140, 36);
+            UI.Label(t, "Rank " + s.level, 4, Pal.Yellow, TextAnchor.MiddleRight, true, true).TR(96, 28, 240, 56);
+            var stars = MetaUi.Stars(t, s.star, 36f);
+            stars.anchorMin = stars.anchorMax = new Vector2(1f, 1f); stars.pivot = new Vector2(1f, 1f); stars.anchoredPosition = new Vector2(-34f, -98f);
+            // the four forms it goes through in battle
+            for (int f = 1; f <= Db.MaxForm; f++)
             {
-                por.color = new Color(0.3f, 0.33f, 0.45f, 1f);   // dimmed, still visible on the ink panel
-                UI.Icon(t, "lock", 64).TC(0, 66, 64, 64);
-                UI.Label(t, d.name, 2, Pal.Grey, TextAnchor.MiddleCenter, true, true).TC(0, 188, 324, 34);
-                UI.Label(t, d.IsRare ? "Rare - not owned" : "Not owned", 2, Pal.Grey, TextAnchor.MiddleCenter, false, true).TC(0, 238, 324, 34);
-                return b;
+                var cell = UI.Panel(t, "panel_inset", false, "form").TL(256 + (f - 1) * 176, 148, 168, rh - 148 - 34);
+                UI.Img(cell.transform, Art.Face(d.Sprite(f))).BC(-28, 5, 96, 96);
+                UI.Label(cell.transform, "Lv\n" + (f == 1 ? 1 : Db.EvolveLevel[f - 2]), 2, f == 1 ? Pal.Light : Pal.Yellow, TextAnchor.MiddleCenter, true, true).RC(8, 0, 56, 80);
             }
-
-            UI.Label(t, d.name, 2, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 188, 324, 34);
-            UI.Label(t, "Lv " + s.level, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(20, 228, 150, 44);
-            var stars = MetaUi.Stars(t, s.star, 32f);
-            stars.anchorMin = stars.anchorMax = new Vector2(1f, 1f);
-            stars.pivot = new Vector2(1f, 1f);
-            stars.anchoredPosition = new Vector2(-18f, -234f);
-            if (s.souls > 0) MetaUi.Chip(t, "soul", "x" + s.souls, Pal.Cyan, 2, 32f).PinTL(20, 280);
-            if (Save.D.deck.Contains(id)) UI.Icon(t, "check", 48).TR(12, 12, 48, 48);
             if (Upgradable(s))
             {
-                var a = UI.Icon(t, "arrow_up", 48);
-                a.TR(12, 68, 48, 48);
+                var a = UI.Icon(t, "arrow_up", 56);
+                a.TR(28, 28, 56, 56);
                 a.gameObject.AddComponent<MetaBobber>();
             }
             return b;
@@ -134,17 +101,18 @@ namespace SB
     }
 
     // =====================================================================================
-    //  Hero detail popup: stats, skill, level up, evolve, put into the deck
+    //  Hero detail popup: forms, stats, battle skills, rank up, star up
     // =====================================================================================
     public class HeroDetailPopup
     {
         const float W = 940f;          // body width (panel 1000 - 2 x 30)
-        const float BottomH = 336f;    // deck row + cost rows + buttons
+        const float BottomH = 220f;    // cost rows + buttons
 
         readonly HomeScreen home;
         readonly string heroId;
         readonly Popup p;
         RectTransform portrait;
+        int selected;                  // skill shown in the text panel: evolution * 2 + choice
 
         public static void Show(HomeScreen home, string heroId)
         {
@@ -156,7 +124,8 @@ namespace SB
         {
             this.home = home;
             this.heroId = heroId;
-            p = new Popup(Db.Hero(heroId).name, 1000, 1440);
+            var d = Db.Hero(heroId);
+            p = new Popup(d.name + " " + d.title, 1000, 1440);
             MetaUi.FitTitle(p);
             p.root.gameObject.AddComponent<MetaListener>().onChanged = Build;
             if (home && home.tutStep == "lv_card") home.tutStep = "lv_btn";
@@ -172,30 +141,27 @@ namespace SB
             var body = p.body;
             MetaUi.Clear(body);
             int cap = Db.LevelCap(hs.star);
-            bool inDeck = Save.D.deck.Contains(heroId);
 
-            // ---- portrait + summary ----
-            var frame = UI.Panel(body, HeroesPage.Frame(def), false, "frame").TL(0, 10, 270, 270);
-            var por = MetaUi.Portrait(frame.transform, def.sprite, 250f, true);
-            por.Pin(0.5f, 0.5f);
-            portrait = por.RT();
+            // ---- the four forms ----
+            var stage = UI.Panel(body, "panel_inset", false, "forms").TL(0, 6, W, 380);
+            float[] fx = { -354f, -140f, 96f, 332f };
+            for (int f = 1; f <= Db.MaxForm; f++)
+            {
+                var por = MetaUi.Portrait(stage.transform, def.Sprite(f), Art.Unit(def.Sprite(f)).iconPx * (f == 4 ? 3f : 3f), true);
+                por.Pin(0.5f, 0f, fx[f - 1], 78f);
+                if (f == 1) portrait = por.RT();
+                UI.Label(stage.transform, def.forms[f - 1], 2, f == 1 ? Color.white : Pal.Yellow, TextAnchor.MiddleCenter, true, true).BC(fx[f - 1], 42, 236, 34);
+                UI.Label(stage.transform, f == 1 ? "Lv 1" : "Lv " + Db.EvolveLevel[f - 2], 2, Pal.Light, TextAnchor.MiddleCenter, true, true).BC(fx[f - 1], 12, 220, 32);
+            }
 
-            const float ix = 294f;
-            UI.Icon(body, MetaUi.RoleIcon(def.role), 48).TL(ix, 16, 48, 48);
-            UI.Label(body, MetaUi.RoleName(def.role) + "  -  " + (def.IsRare ? "<#f6757a>Rare</>" : "<#c0cbdc>Common</>"),
-                3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(ix + 60f, 16, 560, 48);
-            UI.Label(body, "Level " + hs.level + "<#8b9bb4>/" + cap + "</>", 4, Color.white, TextAnchor.MiddleLeft, true, true).TL(ix, 76, 620, 60);
-            var stars = MetaUi.Stars(body, hs.star, 48f);
-            stars.PinTL(ix, 146);
-            UI.Label(body, hs.star + (hs.star == 1 ? " star" : " stars"), 2, Pal.Light, TextAnchor.MiddleLeft, false, true).TL(ix + stars.sizeDelta.x + 16f, 146, 200, 48);
-            UI.Label(body, "Power: <#fee761>" + Db.HeroCp(hs.level, hs.star) + "</>", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(ix, 208, 390, 48);
-            MetaUi.Chip(body, "soul", "Souls: " + hs.souls, Pal.Cyan, 2, 48f).PinTL(ix + 400f, 208);
-
-            // ---- stats (base x level x star; the green number is what the next level adds) ----
+            // ---- rank + stats (base x rank x star; the green number is what the next rank adds) ----
+            UI.Label(body, "Rank " + hs.level + "<#8b96b8>/" + cap + "</>", 4, Color.white, TextAnchor.MiddleLeft, true, true).TL(8, 398, 330, 56);
+            MetaUi.Stars(body, hs.star, 44f).PinTL(330, 404);
+            MetaUi.Chip(body, "soul", hs.souls.ToString(), Pal.Cyan, 3, 48f).PinTL(800, 402);
             float lm = Db.LevelMult(hs.level), sm = Db.StarMult(hs.star), lm2 = Db.LevelMult(hs.level + 1);
             bool hasNext = hs.level < cap && hs.level < 100;
-            var stat = UI.Panel(body, "panel_inset", false, "stats").TL(0, 296, W, 150);
-            string[] names = { "ATK", "HP", "AMR" };
+            var stat = UI.Panel(body, "panel_inset", false, "stats").TL(0, 464, W, 118);
+            string[] names = { "ATK", "HP", "ARMOR" };
             float[] bases = { def.atk, def.hp, def.amr };
             for (int i = 0; i < 3; i++)
             {
@@ -203,34 +169,38 @@ namespace SB
                 int v = Mathf.RoundToInt(bases[i] * lm * sm);
                 int nv = Mathf.RoundToInt(bases[i] * lm2 * sm);
                 string vs = v.ToString(), gs = hasNext && nv > v ? "+" + (nv - v) : "";
-                UI.Label(stat.transform, names[i], 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TC(cx, 20, 300, 32);
-                string txt = gs.Length > 0 ? vs + " <#63c74d>" + gs + "</>" : vs;
+                UI.Label(stat.transform, names[i], 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TC(cx, 14, 300, 32);
+                string txt = gs.Length > 0 ? vs + " <#6fc457>" + gs + "</>" : vs;
                 int sc = vs.Length + gs.Length + 1 > 9 ? 3 : 4;
-                UI.Label(stat.transform, txt, sc, Color.white, TextAnchor.MiddleCenter, true, true).TC(cx, 60, 306, 64);
+                UI.Label(stat.transform, txt, sc, Color.white, TextAnchor.MiddleCenter, true, true).TC(cx, 46, 306, 60);
             }
 
-            float y = 456f;
-            var tn = UI.Label(body, "Stats at Tier 1 (" + Db.TierName[1] + "): a fresh hero only has its basic attack. Merge 2 in battle to raise the Tier: Tier " + Db.SkillTier + " unlocks the skill, Tier " + Db.PassiveTier + " the passive, and stats scale with the Tier multiplier.",
-                2, Pal.Light, TextAnchor.UpperLeft, false, true);
-            float tnh = tn.HeightFor(W - 20f);
-            tn.TL(10, y, W - 20f, tnh);
-            y += tnh + 12f;
+            // ---- what the hero does from level 1 on ----
+            var trait = UI.Panel(body, "panel_wood", false, "trait").TL(0, 592, W, 118);
+            UI.Label(trait.transform, def.traitName + ": <#fff1cf>" + def.traitDesc + "</>", 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).Fill(30, 8, 30, 8);
 
-            // ---- skill + star-1 bonus ----
-            y = TextPanel(body, y, "Skill: " + def.skillName, Pal.Yellow, def.skillDesc, Pal.Cream,
-                "Cooldown " + def.skillCd.ToString("0.#") + "s", null);
-            y += 12f;
-            bool s1 = hs.star >= 1;
-            y = TextPanel(body, y, "1-Star Bonus", s1 ? Pal.Yellow : Pal.Grey, def.star1Desc, s1 ? Pal.Cream : Pal.Grey,
-                s1 ? "Active" : "Unlocks at 1 star", s1 ? "check" : "lock");
-
-            // ---- bottom: deck row ----
-            if (inDeck)
+            // ---- battle skills: one of two at each evolution ----
+            for (int s = 0; s < 3; s++)
             {
-                var chip = MetaUi.Chip(body, "check", "In the team", Pal.Green, 3, 48f);
-                MetaUi.Row(new List<RectTransform> { chip }, 0f, 0.5f, 0f, 0f, 276f);
+                var col = UI.Panel(body, "panel_inset", false, "evo").TL(s * 318f, 722, 304, 204);
+                UI.Label(col.transform, "Lv " + Db.EvolveLevel[s], 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 12, 280, 32);
+                for (int c = 0; c < 2; c++)
+                {
+                    int id = s * 2 + c;
+                    var b = UI.Btn(col.transform, id == selected ? "btn_yellow" : "btn_grey", null, () => { selected = id; Build(); });
+                    b.TC(c == 0 ? -70 : 70, 50, 134, 138);
+                    UI.Img(b.transform, Art.Skill(def.skills[s][c].id)).C(0, 3, 120, 120);
+                }
             }
-            else UI.IconBtn(body, "btn_blue", "plus", "JOIN TEAM", PickSlot, 4, 64f).BC(0, 222, 440, 110);
+            var sel = def.skills[selected / 2][selected % 2];
+            var info = UI.Panel(body, "panel_inset", false, "info").TL(0, 938, W, 190);
+            UI.Label(info.transform, sel.name, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(28, 16, 560, 44);
+            UI.Label(info.transform, sel.Kind, 2, sel.Active ? Pal.Cyan : Pal.Green, TextAnchor.MiddleRight, true, true).TR(28, 16, 300, 44);
+            UI.Label(info.transform, sel.desc, 3, Pal.Cream, TextAnchor.UpperLeft, false, true).TL(28, 64, W - 56f, 116);
+            float y = 1140f;
+            if (Meta.InTeam(heroId)) UI.Label(body, "In your team", 3, Pal.Green, TextAnchor.MiddleCenter, true, true).TL(0, y, W, 84);
+            else UI.Btn(body, "btn_blue", "ADD TO TEAM", () => TeamSwapPopup.Show(heroId), 4).TL(170, y, 600, 104);
+            y += 100f;
 
             // ---- bottom: level up ----
             string lvBlock = Meta.LevelUpBlock(hs);
@@ -266,7 +236,7 @@ namespace SB
                 if (items.Count > 0) MetaUi.Row(items, 16f, 0.5f, 0f, 239f, 174f);
             }
             else UI.Label(body, evBlock ?? "", 2, Pal.Light, TextAnchor.MiddleCenter, false, true).BC(239, 142, 450, 64);
-            var evBtn = UI.Btn(body, evBlock == null ? "btn_yellow" : "btn_grey", "EVOLVE", OnEvolve, 4);
+            var evBtn = UI.Btn(body, evBlock == null ? "btn_yellow" : "btn_grey", "STAR UP", OnEvolve, 4);
             evBtn.BC(239, 0, 462, 130);
 
             // ---- fit the panel to its content ----
@@ -281,27 +251,6 @@ namespace SB
                 if (lvBlock == null) Tutorial.Point(lvBtn.RT(), "Tap UPGRADE to make your hero stronger!");
                 else home.AbortGuide();
             }
-        }
-
-        /// Inset panel with a title line and a wrapped description. Returns the y below it.
-        static float TextPanel(Transform body, float y, string title, Color titleCol, string desc, Color descCol, string side, string sideIcon)
-        {
-            var pn = UI.Panel(body, "panel_inset", false, "info");
-            var d = UI.Label(pn.transform, desc ?? "", 3, descCol, TextAnchor.UpperLeft, false, true);
-            float dh = d.HeightFor(W - 56f);
-            float h = 20f + 46f + 8f + dh + 26f;
-            pn.TL(0, y, W, h);
-            UI.Label(pn.transform, title, 3, titleCol, TextAnchor.MiddleLeft, true, true).TL(28, 20, W - 340f, 46);
-            float sx = 28f;
-            if (sideIcon != null)
-            {
-                UI.Icon(pn.transform, sideIcon, 48).TR(24, 18, 48, 48);
-                sx = 82f;
-            }
-            if (!string.IsNullOrEmpty(side))
-                UI.Label(pn.transform, side, 2, Pal.Light, TextAnchor.MiddleRight, false, true).TR(sx, 20, 280, 46);
-            d.TL(28, 74, W - 56f, dh);
-            return y + h;
         }
 
         void OnLevelUp()
@@ -326,36 +275,33 @@ namespace SB
             if (!Meta.Evolve(hs)) return;
             Sfx.Play("level_up");
             if (portrait) Tw.Punch(portrait, 0.3f, 0.35f);
-            UI.Toast("Evolved! New level cap: " + Db.LevelCap(hs.star));
+            UI.Toast("Star gained! New rank cap: " + Db.LevelCap(hs.star));
         }
+    }
 
-        /// Choose which of the 5 deck slots this hero replaces.
-        void PickSlot()
+    // =====================================================================================
+    //  Who makes room for the new team member?
+    // =====================================================================================
+    public static class TeamSwapPopup
+    {
+        public static void Show(string inId)
         {
-            var deck = Save.D.deck;
-            if (deck.Contains(heroId)) return;
-            var pp = new Popup("CHOOSE A SLOT", 1000, 600);
-            var body = pp.body;
-            UI.Label(body, "Pick a team hero to replace with " + Db.Hero(heroId).name, 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 90, 10, 10);
-            int n = Mathf.Min(5, deck.Count);
-            for (int i = 0; i < n; i++)
+            var d = Db.Hero(inId);
+            var p = new Popup("CHANGE TEAM", 1000, 620);
+            UI.Label(p.body, "Who makes room for " + d.name + "?", 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(0, 10, 900, 60);
+            for (int i = 0; i < Save.D.deck.Count; i++)
             {
-                int slot = i;
-                var d = Db.Hero(deck[i]);
-                var s = Save.GetHero(deck[i]);
-                var b = UI.Btn(body, HeroesPage.Frame(d), null, () =>
+                var o = Db.Hero(Save.D.deck[i]);
+                var b = UI.Btn(p.body, HeroesPage.Frame(o), null, () =>
                 {
-                    pp.Close();
-                    if (slot >= Save.D.deck.Count) return;
-                    Meta.SetDeck(slot, heroId);
-                    Sfx.Play("card_show");
-                    UI.Toast(Db.Hero(heroId).name + " joined the team");
+                    p.Close();
+                    Meta.SwapTeam(o.id, inId);
+                    Sfx.Play("hero_spawn");
+                    UI.Toast(d.name + " joins the team, " + o.name + " takes a rest");
                 });
-                b.TL(i * 188f, 104, 180, 290);
-                var t = b.transform;
-                MetaUi.Portrait(t, d.sprite, 160f).Pin(0.5f, 1f, 0f, -14f);
-                UI.Label(t, d.name, 2, Color.white, TextAnchor.UpperCenter, true, true).TC(0, 178, 174, 58);
-                UI.Label(t, "Lv " + (s != null ? s.level : 1), 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).BC(0, 10, 170, 44);
+                b.TC((i - 2) * 186f, 90, 178, 230);
+                UI.Img(b.transform, Art.Face(o.sprite)).C(0, 24, 144, 144);
+                UI.Label(b.transform, o.name, 3, Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(20, 40, 6, 6);
             }
         }
     }

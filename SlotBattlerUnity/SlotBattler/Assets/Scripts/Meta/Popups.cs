@@ -344,11 +344,11 @@ namespace SB
         {
             switch (f)
             {
-                case "heroes": return "Spend Gold and Upgrade Books to level up heroes. They get stronger in every battle!";
+                case "heroes": return "Spend Gold and Upgrade Books to raise the rank of your heroes. They get stronger in every battle!";
                 case "speed2": return "Turn on x2 in battle to make fights run twice as fast.";
-                case "summon": return "Use Summon Keys to get new heroes. Duplicates become Souls for evolving.";
+                case "summon": return "Use Summon Keys to get Souls. Souls raise the stars and the rank cap of your heroes.";
                 case "quests": return "Complete daily quests and achievements to earn lots of rewards.";
-                case "login": return "Log in every day for gifts. Day 7 gives a Rare hero!";
+                case "login": return "Log in every day for gifts. Day 7 gives 5 Souls!";
                 case "patrol": return "Your team gathers Gold and Upgrade Books on its own, even while you are away.";
                 default: return "";
             }
@@ -383,6 +383,70 @@ namespace SB
     }
 
     // =====================================================================================
+    //  A hero joins
+    // =====================================================================================
+    public static class NewHeroPopup
+    {
+        public static void Show(HeroDef d, Action onClose)
+        {
+            var p = new Popup("NEW HERO", 960, 1120);
+            p.onClose = onClose;
+            var body = p.body;     // 900 wide
+            var stage = UI.Panel(body, "panel_inset", false, "stage").TC(0, 10, 900, 400);
+            float z = Mathf.Floor(380f / Art.Unit(d.sprite).iconPx);
+            var im = MetaUi.Portrait(stage.transform, d.sprite, Art.Unit(d.sprite).iconPx * Mathf.Min(z, 6f), true);
+            im.Pin(0.5f, 0f, 0f, 14f);
+            Tw.PopIn(im.transform, 0.45f);
+            UI.Label(body, d.name + " <#c3cde4>" + d.title + "</>", 5, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 424, 900, 76);
+            UI.Label(body, d.blurb, 3, Pal.Cream, TextAnchor.UpperCenter, false, true).TC(0, 504, 860, 90);
+            var tr = UI.Panel(body, "panel_inset", false, "trait").TC(0, 600, 900, 170);
+            UI.Label(tr.transform, d.traitName, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(30, 16, 840, 44);
+            UI.Label(tr.transform, d.traitDesc, 3, Color.white, TextAnchor.UpperLeft, false, true).TL(30, 62, 840, 96);
+            UI.Label(body, "Change your team of 5 on the Heroes page.", 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TC(0, 782, 880, 40);
+            UI.Btn(body, "btn_green", "WELCOME!", p.Close).BC(0, 10, 420, 120);
+            Sfx.Play("unlock");
+        }
+    }
+
+    // =====================================================================================
+    //  What waits in a camp: map rule, advice and every monster with its traits
+    // =====================================================================================
+    public static class CampInfoPopup
+    {
+        public static void Show(CampDef c)
+        {
+            var p = new Popup(c.name.ToUpperInvariant(), 1000, 1560);
+            MetaUi.FitTitle(p);
+            var content = UI.Scroll(p.body, out var sr);
+            sr.RT().Fill(0, 0, 0, 10);
+            float y = 0f;
+            var top = UI.Panel(content, "panel_wood", false, "rule").TL(0, y, 940, 246);
+            UI.Icon(top.transform, "map", 84).TL(30, 28, 84, 84);
+            UI.Label(top.transform, c.ruleName != null ? c.ruleName + ": <#fff1cf>" + c.ruleDesc + "</>" : "Open field: <#fff1cf>no special rule.</>", 3, Pal.Yellow, TextAnchor.UpperLeft, true, true).TL(136, 26, 770, 90);
+            UI.Label(top.transform, c.tip, 3, Pal.Cream, TextAnchor.UpperLeft, false, true).TL(136, 124, 770, 92);
+            y += 258f;
+            var ids = new List<string>(c.slots); ids.AddRange(c.elites); if (c.boss != null) ids.Add(c.boss);
+            foreach (var id in ids)
+            {
+                var e = Db.Enemy(id);
+                var tr = e.Traits();
+                float h = Mathf.Max(176f, 78f + 76f * Mathf.Max(1, tr.Count));
+                var row = UI.Panel(content, "panel_inset", false, "row").TL(0, y, 940, h);
+                MetaUi.Portrait(row.transform, e.sprite, 156f, true).Pin(0f, 0.5f, 104f - MetaUi.UnitSize(e.sprite, 156f) / 2f, 0f);
+                UI.Label(row.transform, e.name + (e.type == EnemyType.Boss ? "  <#e0705c>BOSS</>" : e.type == EnemyType.Elite ? "  <#e0705c>ELITE</>" : ""), 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(210, 14, 700, 48);
+                if (tr.Count == 0) UI.Label(row.transform, e.melee ? "Fights up close." : "Shoots from range " + e.range.ToString("0.#") + ".", 2, Pal.Light, TextAnchor.MiddleLeft, false, true).TL(210, 72, 700, 50);
+                for (int i = 0; i < tr.Count; i++)
+                {
+                    UI.Icon(row.transform, tr[i][0], 56).TL(208, 72 + i * 76, 56, 56);
+                    UI.Label(row.transform, tr[i][1] + ": <#fff1cf>" + tr[i][2] + "</>", 2, Pal.Cyan, TextAnchor.MiddleLeft, false, true).TL(278, 66 + i * 76, 640, 68);
+                }
+                y += h + 10f;
+            }
+            UI.SetContentHeight(content, y);
+        }
+    }
+
+    // =====================================================================================
     //  Daily login (7 days)
     // =====================================================================================
     public static class DailyLoginPopup
@@ -392,7 +456,7 @@ namespace SB
             var p = new Popup("DAILY CHECK-IN", 1000, 1080);
             p.onClose = onClose;
             var body = p.body;   // 940 wide
-            UI.Label(body, "Log in every day for gifts. Day 7 gives a Rare hero!", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 92, 10, 10);
+            UI.Label(body, "Log in every day for gifts. Day 7 gives 5 Souls!", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 92, 10, 10);
 
             bool can = Meta.CanClaimLogin();
             int idx = Meta.LoginIndex();
@@ -522,7 +586,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1080);
+            var p = new Popup("SETTINGS", 960, 1200);
             Build(p);
         }
 
@@ -597,22 +661,29 @@ namespace SB
                 p.Close();               // no second tap while the screen fades
                 Game.I.ShowHome();
             });
-            bool armed = false;
-            Button reset = null;
-            float rx = n % 2 == 0 ? 0f : bw + 20f, ry = y + (n / 2) * (bh + gap);
-            reset = UI.Btn(body, "btn_red", "Wipe save", () =>
+            add("btn_yellow", "Unlock all features", () =>
             {
-                if (!armed)
-                {
-                    armed = true;
-                    if (reset) reset.SetText("Tap again!");
-                    return;
-                }
+                if (Save.HasFlag("debug_unlock")) { UI.Toast("Everything is unlocked already"); return; }
+                Meta.DebugUnlockAll();
                 p.Close();
-                Save.Reset();
-                Game.I.StartRun(1);
-            }, 3);
-            reset.TL(rx, ry, bw, bh);
+                Game.I.ShowHome();
+                UI.Toast("All features unlocked");
+            });
+            ClearDataButton(body).TL(0f, y + ((n + 1) / 2) * (bh + gap), 2 * bw + 20f, bh);
+        }
+
+        /// Debug button: wipes the save and restarts from the tutorial. The first tap only arms it.
+        public static Button ClearDataButton(Transform parent)
+        {
+            bool armed = false;
+            Button b = null;
+            b = UI.Btn(parent, "btn_red", "CLEAR DATA", () =>
+            {
+                if (!armed) { armed = true; b.SetText("SURE? TAP AGAIN"); return; }
+                b.interactable = false;
+                Game.I.ClearDataAndRestart();       // closes the popup once the screen is black
+            }, 4);
+            return b;
         }
 
         static void Toggle(Transform body, float y, string text, bool on, Action onClick)

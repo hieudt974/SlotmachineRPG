@@ -7,11 +7,16 @@ namespace SB
     public class HeroPiece
     {
         public int deckIdx;
-        public int tier = 1;
+        public int xp = 1;                  // every hero it has absorbed, itself included
+        public int level => Db.LevelOf(xp);
+        public readonly List<int> picks = new List<int>();   // chosen skill (0 / 1) of each evolution so far
         public Vector2 pos;
         public int kills;                   // kills in the current wave
         public UnitView view;
         public Unit unit;
+        public int Form => Db.Form(level);
+        /// It evolved but its skill is still to be chosen.
+        public bool NeedsPick => picks.Count < Form - 1;
     }
 
     public class CardInst { public CardDef def; }
@@ -34,14 +39,15 @@ namespace SB
 
         public int goldEarned, wavesCleared;            // goldEarned = camp reward (meta gold), not the run gold
         public int freeSpins, paidSpinsThisWave, spinsThisWave, hitsThisWave;
-        public int nudgeCharges, nudgesUsed, crestRefunds;
+        public int nudgeCharges, nudgesUsed, crestRefunds, bombCharges, bombsUsed;
         public int bannedHero = -1, favoredHero = -1;   // Ban Stamp (this wave) / Old Crown (whole camp)
         public int lastIncome, speedBonus, keepBonus;   // gold of the wave that just began / bonuses earned by the last battle
+        public int pickGold;                            // Jinx: gold picked up in the current battle
         public int blankWaves;                          // waves in a row with spins but no hit
         public bool rescuedThisWave;
         // card state
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
-        public bool x2Armed, batteryPending, lampUsed, fangReady;
+        public bool x2Armed, lampUsed, fangReady;
         public int legendaryMiss;
         public int totalSpins, totalMerges, totalKills;
         public bool tutorial;
@@ -72,16 +78,19 @@ namespace SB
         /// Last hope: with no hero on the field and not enough gold, the spin is free (and always hits).
         public bool LastHope => units.Count == 0 && freeSpins == 0 && gold < PaidSpinCost;
         int PaidSpinCost => Mathf.Max(0, Db.SpinCostAt(paidSpinsThisWave) - spinDiscount);
-        /// Price of the next spin: 100, 150, 200 ... inside a wave. Free spins cost nothing.
+        /// Price of the next spin: 100, 200, 300 ... inside a wave. Free spins cost nothing.
         public int SpinCost => freeSpins > 0 || LastHope ? 0 : PaidSpinCost;
-        /// The slot machine is closed while the field holds as many heroes as the limit.
-        public bool AtLimit => units.Count >= unitLimit;
+        /// The slot machine is closed only while the field holds more heroes than the limit: 6/6 still spins, 7/6 does not.
+        public bool OverLimit => units.Count > unitLimit;
         public bool CanAffordSpin => gold >= SpinCost + (x2Armed ? X2Cost : 0);
 
         /// Pay for the spin that is being rolled. Returns true if it was a paid spin.
         public bool PaySpin()
         {
             spinsThisWave++; totalSpins++;
+            // every spin comes with its own free Nudge; unused ones are lost unless Spare Battery keeps them
+            int fresh = Db.NudgePerSpin + (Has("slot_rebound_axis") ? 1 : 0);
+            nudgeCharges = Has("slot_spare_battery") ? Mathf.Min(Db.NudgeMax, nudgeCharges + fresh) : fresh;
             if (x2Armed) gold -= X2Cost;
             if (freeSpins > 0) { freeSpins--; return false; }
             if (LastHope) return false;
@@ -98,10 +107,11 @@ namespace SB
             speedBonus = keepBonus = 0;
             paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
             freeSpins = 0; spinDiscount = 0;
-            nudgeCharges = Db.NudgePerWave + (Has("slot_rebound_axis") ? 1 : 0);
+            if (!Has("slot_spare_battery")) nudgeCharges = 0;
+            bombCharges = Db.BombPerWave + (Has("slot_powder_keg") ? 1 : 0);
             crestRefunds = 0;
-            bannedHero = -1;
-            rescuedThisWave = false; x2Armed = false; batteryPending = false; lampUsed = false; fangReady = false;
+            bannedHero = -1; pickGold = 0;
+            rescuedThisWave = false; x2Armed = false; lampUsed = false; fangReady = false;
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
@@ -112,13 +122,14 @@ namespace SB
             speedBonus = Mathf.RoundToInt(Db.WaveGoldSpeedMax * Mathf.Clamp01((Db.SpeedBonusZeroTime - battleTime) / (Db.SpeedBonusZeroTime - Db.SpeedBonusFullTime)));
             keepBonus = total > 0 ? Mathf.RoundToInt(Db.WaveGoldKeepMax * alive / (float)total) : 0;
             gold += chalice; chalice = 0;
+            gold += pickGold; pickGold = 0;
             int e = Db.EssencePerWave + Db.EssenceMilestone(wave);
             essence += e;
             wavesCleared = wave;
             return e;
         }
 
-        /// A Nudge was used. Golden Crest gives the charge back when it made a line, Spare Battery after the next spin when it did not.
+        /// A Nudge was used. Golden Crest gives the charge back when it made a line.
         public void NudgeDone(bool madeLine)
         {
             nudgesUsed++;
@@ -127,7 +138,14 @@ namespace SB
                 hitsThisWave++;
                 if (Has("slot_golden_crest") && crestRefunds < Db.GoldenCrestRefunds) { crestRefunds++; nudgeCharges++; }
             }
-            else if (Has("slot_spare_battery")) batteryPending = true;
+        }
+
+        /// A Bomb was used.
+        public void BombDone(bool madeLine)
+        {
+            bombsUsed++;
+            if (madeLine) hitsThisWave++;
+            if (Has("slot_long_fuse")) freeSpins++;
         }
 
         // ---------------- field ----------------
@@ -162,9 +180,9 @@ namespace SB
         }
 
         /// Summon a hero. It always arrives, even above the limit (the slot machine then stays closed).
-        public HeroPiece PlaceNew(int deckIdx, int tier = 1)
+        public HeroPiece PlaceNew(int deckIdx, int level = 1)
         {
-            var piece = new HeroPiece { deckIdx = deckIdx, tier = Mathf.Clamp(tier, 1, Db.MaxTier) };
+            var piece = new HeroPiece { deckIdx = deckIdx, xp = Db.XpFor(Mathf.Clamp(level, 1, Db.MaxLevel)) };
             piece.pos = AutoPos(deckIdx);
             units.Add(piece);
             return piece;
@@ -174,39 +192,36 @@ namespace SB
         public List<HeroPiece> PlaceHits(List<LineHit> hits)
         {
             var res = new List<HeroPiece>();
-            foreach (var h in hits) for (int k = 0; k < h.count; k++) res.Add(PlaceNew(h.hero, h.tier));
+            foreach (var h in hits) for (int k = 0; k < h.count; k++) res.Add(PlaceNew(h.hero, h.level));
             return res;
         }
 
-        public int Count(int deckIdx, int tier)
-        {
-            int n = 0;
-            foreach (var p in units) if (p.deckIdx == deckIdx && p.tier == tier) n++;
-            return n;
-        }
+        /// Any hero can absorb any other one, as long as it is not at the level cap.
+        public bool CanAbsorb(HeroPiece victim, HeroPiece target) =>
+            victim != null && target != null && victim != target && target.level < Db.MaxLevel;
 
-        public bool CanMerge(HeroPiece a, HeroPiece b) =>
-            a != null && b != null && a != b && a.deckIdx == b.deckIdx && a.tier == b.tier && a.tier < Db.MaxTier;
+        public int XpAfter(HeroPiece victim, HeroPiece target) =>
+            Mathf.Min(Db.XpFor(Db.MaxLevel), target.xp + victim.xp + (victim.deckIdx == target.deckIdx ? Db.SameHeroBonus : 0));
+        public int LevelAfter(HeroPiece victim, HeroPiece target) => Db.LevelOf(XpAfter(victim, target));
 
-        /// A hero this one can merge with (same hero, same tier), nearest first.
-        public HeroPiece MergePartner(HeroPiece p)
+        /// Sacrifice the dragged hero: the target stays where it stands and takes over its XP. True when it evolved.
+        public bool Absorb(HeroPiece victim, HeroPiece target)
         {
-            HeroPiece best = null; float bd = float.MaxValue;
-            foreach (var o in units)
-            {
-                if (!CanMerge(p, o)) continue;
-                float d = (o.pos - p.pos).sqrMagnitude;
-                if (d < bd) { bd = d; best = o; }
-            }
-            return best;
-        }
-
-        /// Merge the dragged hero into the target: the target stays where it stands, one tier higher.
-        public void Merge(HeroPiece dragged, HeroPiece target)
-        {
-            units.Remove(dragged);
-            target.tier++;
+            int form = target.Form;
+            target.xp = XpAfter(victim, target);
+            units.Remove(victim);
             totalMerges++;
+            return target.Form > form;
+        }
+
+        public SkillDef[] PickOptions(HeroPiece p) => deck[p.deckIdx].skills[Mathf.Clamp(p.picks.Count, 0, 2)];
+        public void Pick(HeroPiece p, int choice) { if (p.NeedsPick) p.picks.Add(choice); }
+        /// Skills the hero has chosen so far.
+        public List<SkillDef> SkillsOf(HeroPiece p)
+        {
+            var l = new List<SkillDef>();
+            for (int i = 0; i < p.picks.Count && i < 3; i++) l.Add(deck[p.deckIdx].skills[i][p.picks[i]]);
+            return l;
         }
 
         /// The last hero cannot be sold.
@@ -215,7 +230,7 @@ namespace SB
         public int Sell(HeroPiece p)
         {
             units.Remove(p);
-            int g = Db.SellPrice(p.tier);
+            int g = Db.SellPrice(p.level);
             gold += g;
             return g;
         }

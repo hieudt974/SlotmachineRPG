@@ -20,28 +20,18 @@ namespace SB
             var banner = UI.Panel(box, "panel_wood", false, "banner").TC(0, 20, 1030, 590);
             var bt = banner.transform;
             UI.Label(bt, "HERO SUMMON", 5, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 24, 960, 80);
-            UI.Label(bt, "Recruit new heroes. Duplicates become Souls for evolving.", 2, Pal.Cream, TextAnchor.MiddleCenter, false, true).TC(0, 108, 960, 34);
+            UI.Label(bt, "Every summon brings Souls: they raise the stars of your heroes.", 2, Pal.Cream, TextAnchor.MiddleCenter, false, true).TC(0, 108, 960, 34);
             var stage = UI.Panel(bt, "panel_inset", false, "stage").TC(0, 156, 960, 400);
 
-            var rare = new List<HeroDef>();
-            foreach (var hd in Db.Heroes) if (hd.IsRare && rare.Count < 3) rare.Add(hd);
-            var common = new List<HeroDef>();
-            foreach (var hd in Db.Heroes) if (!hd.IsRare && Save.GetHero(hd.id) == null && common.Count < 2) common.Add(hd);
-            foreach (var hd in Db.Heroes) if (!hd.IsRare && !common.Contains(hd) && common.Count < 2) common.Add(hd);
-
-            var show = new List<HeroDef>();
-            var sizes = new List<float>();
-            if (common.Count > 0) { show.Add(common[0]); sizes.Add(160f); }
-            if (rare.Count > 1) { show.Add(rare[1]); sizes.Add(192f); }
-            if (rare.Count > 0) { show.Add(rare[0]); sizes.Add(256f); }
-            if (rare.Count > 2) { show.Add(rare[2]); sizes.Add(192f); }
-            if (common.Count > 1) { show.Add(common[1]); sizes.Add(160f); }
-            for (int i = 0; i < show.Count; i++)
+            int[] forms = { 2, 3, 4, 3, 2 };
+            string[] show = { "H_BLADE", "H_AXE", "H_KNIGHT", "H_BOW", "H_MAGE" };
+            for (int i = 0; i < show.Length; i++)
             {
-                float x = (i - (show.Count - 1) / 2f) * 190f;
-                var hd = show[i];
-                MetaUi.Portrait(stage.transform, hd.sprite, sizes[i], true).Pin(0.5f, 0f, x, 78f);
-                UI.Label(stage.transform, hd.name, 2, hd.IsRare ? Pal.Pink : Color.white, TextAnchor.UpperCenter, true, true).BC(x, 16, 184, 58);
+                float x = (i - 2) * 184f;
+                var hd = Db.Hero(show[i]);
+                string spr = hd.Sprite(forms[i]);
+                MetaUi.Portrait(stage.transform, spr, Art.Unit(spr).iconPx * 3f, true).Pin(0.5f, 0f, x, 64f);
+                UI.Label(stage.transform, hd.name, 3, i == 2 ? Pal.Yellow : Color.white, TextAnchor.MiddleCenter, true, true).BC(x, 18, 184, 44);
             }
 
             // ---- keys + pity ----
@@ -49,7 +39,7 @@ namespace SB
             var info = new List<RectTransform>();
             info.Add(MetaUi.Chip(keyBar.transform, "key_summon", "x" + d.keySummon, Color.white, 4, 64f));
             int left = Mathf.Clamp(10 - d.summonSinceRare, 1, 10);
-            info.Add(MetaUi.Chip(keyBar.transform, "star_gold", "Rare guaranteed in " + left + (left == 1 ? " summon" : " summons"), Pal.Cream, 2, 48f));
+            info.Add(MetaUi.Chip(keyBar.transform, "star_gold", "4 Souls guaranteed in " + left + (left == 1 ? " summon" : " summons"), Pal.Cream, 2, 48f));
             MetaUi.Row(info, 48f, 0.5f, 0.5f, 0f, 2f);
 
             // ---- buttons ----
@@ -63,8 +53,8 @@ namespace SB
             var note = UI.Panel(box, "panel_dark", false, "rates").TC(0, 966, 1030, 280);
             UI.Label(note.transform, "RATES", 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(36, 24, 400, 46);
             UI.Label(note.transform,
-                "Weight per hero: Common 10 : Rare 3.\n" +
-                "Every 10 summons guarantee at least 1 Rare hero.\n" +
+                "All of your heroes have the same chance. 1 Soul, or 2 (15%).\n" +
+                "Every 10th summon brings 4 Souls.\n" +
                 "Out of Keys? Each summon costs " + Meta.SummonDiamondCost + " Diamonds.",
                 3, Pal.Cream, TextAnchor.UpperLeft, false, true).TL(36, 82, 958, 170);
         }
@@ -121,9 +111,9 @@ namespace SB
                 var cell = UI.Panel(body, HeroesPage.Frame(r.hero), false, "result").TC(x, y, cw, ch);
                 var ct = cell.transform;
                 MetaUi.Portrait(ct, r.hero.sprite, single ? 256f : 160f, single).Pin(0.5f, 1f, 0f, single ? -24f : -12f);
-                UI.Label(ct, r.hero.name, single ? 3 : 2, r.hero.IsRare ? Pal.Pink : Color.white, TextAnchor.UpperCenter, true, true)
+                UI.Label(ct, r.hero.name, single ? 3 : 2, r.souls > 1 ? Pal.Yellow : Color.white, TextAnchor.UpperCenter, true, true)
                     .TC(0, single ? 290f : 176f, cw - 8f, single ? 88f : 58f);
-                UI.Label(ct, r.isNew ? "NEW!" : "+1 Soul", single ? 4 : 2, r.isNew ? Pal.Yellow : Pal.Cyan, TextAnchor.MiddleCenter, true, true)
+                UI.Label(ct, "+" + r.souls + (r.souls > 1 ? " Souls" : " Soul"), single ? 4 : 2, r.souls > 1 ? Pal.Yellow : Pal.Cyan, TextAnchor.MiddleCenter, true, true)
                     .BC(0, single ? 26f : 10f, cw - 8f, single ? 60f : 34f);
 
                 // hidden until its turn comes

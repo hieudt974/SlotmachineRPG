@@ -202,7 +202,7 @@ namespace SB
             f.color = fill;
             var rt = f.RT();
             rt.anchorMin = new Vector2(0, 0); rt.anchorMax = new Vector2(1, 1);
-            rt.offsetMin = new Vector2(10, 10); rt.offsetMax = new Vector2(-10, -10);
+            rt.offsetMin = new Vector2(6, 6); rt.offsetMax = new Vector2(-6, -6);
             rt.pivot = new Vector2(0, 0.5f);
             return f;
         }
@@ -211,10 +211,10 @@ namespace SB
         {
             k = Mathf.Clamp01(k);
             var rt = fill.RT();
-            float w = ((RectTransform)rt.parent).rect.width - 20f;
+            float w = ((RectTransform)rt.parent).rect.width - 12f;
             fill.enabled = k > 0.001f && w * k >= 1f;
             rt.anchorMin = new Vector2(0, 0); rt.anchorMax = new Vector2(0, 1);
-            rt.offsetMin = new Vector2(10, 10); rt.offsetMax = new Vector2(10 + Mathf.Max(0f, w) * k, -10);
+            rt.offsetMin = new Vector2(6, 6); rt.offsetMax = new Vector2(6 + Mathf.Max(0f, w) * k, -6);
         }
 
         /// Vertical scroll view. Returns the content transform (pivot top, set its height with SetContentHeight).

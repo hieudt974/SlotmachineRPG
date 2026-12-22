@@ -27,7 +27,7 @@ namespace SB
         readonly List<Button> heroBtns = new List<Button>();
         readonly List<EnemyDef> queue = new List<EnemyDef>();
         readonly List<string> log = new List<string>();
-        int tier = Db.SkillTier, level = 1;   // tier 1 heroes have no skill yet
+        int form = 2, choice, level = 1;   // form of the heroes to place, which skill of each pair they take, hero rank
         bool god, dummy;
         static readonly float[] Speeds = { 1f, 2f, 0.5f, 0.25f };
         int speedIdx;
@@ -68,7 +68,10 @@ namespace SB
             WorldSprite(Art.World("Bg/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
             WorldSprite(Art.World("Bg/wall", 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall);
             for (int i = 0; i < grid.Length; i++)
-                WorldSprite(Art.World("UI/field_slot"), GridPos(i) + new Vector2(0, 0.45f), Z.Slots).transform.localScale = Vector3.one * 1.35f;
+                {
+                var m = WorldSprite(Art.WhiteSprite, GridPos(i) + new Vector2(0, 0.45f), Z.Slots);
+                m.transform.localScale = new Vector3(2f, 2f, 1f); m.color = new Color(1f, 0.95f, 0.8f, 0.14f);
+            }
         }
 
         SpriteRenderer WorldSprite(Sprite s, Vector2 pos, int order)
@@ -102,26 +105,26 @@ namespace SB
 
             // heroes
             UI.Label(p, "HEROES", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(24, 16, 220, 50);
-            UI.Btn(p, "btn_grey", "-", () => SetTier(tier - 1), 4).TL(250, 12, 70, 58);
+            UI.Btn(p, "btn_grey", "-", () => SetForm(form - 1), 4).TL(250, 12, 70, 58);
             tierLabel = UI.Label(p, "", 3, Color.white, TextAnchor.MiddleCenter, true, true).TL(320, 16, 260, 50);
-            UI.Btn(p, "btn_grey", "+", () => SetTier(tier + 1), 4).TL(580, 12, 70, 58);
-            UI.Btn(p, "btn_grey", "LV-", () => SetLevel(level - 1), 3).TL(700, 12, 110, 58);
-            UI.Btn(p, "btn_grey", "LV+", () => SetLevel(level + 1), 3).TL(820, 12, 110, 58);
+            UI.Btn(p, "btn_grey", "+", () => SetForm(form + 1), 4).TL(580, 12, 70, 58);
+            UI.Btn(p, "btn_grey", "RK-", () => SetLevel(level - 1), 3).TL(700, 12, 110, 58);
+            UI.Btn(p, "btn_grey", "RK+", () => SetLevel(level + 1), 3).TL(820, 12, 110, 58);
             UI.Btn(p, "btn_red", "X", ClearHeroes, 3).TL(950, 12, 106, 58);
             for (int i = 0; i < run.deck.Length; i++)
             {
                 int idx = i;
                 var def = run.deck[i];
                 var b = UI.Btn(p, "btn_blue", null, () => AddHero(idx));
-                b.TL(24 + (i % 6) * 174, 78 + (i / 6) * 122, 166, 116);
-                UI.Img(b.transform, Art.UnitIcon(def.sprite), false, "por").C(0, 12, 84, 84);
+                b.TL(24 + i * 104, 78, 100, 150);
+                UI.Img(b.transform, Art.Face(def.sprite), false, "por").C(0, 14, 96, 96);
                 var l = UI.Label(b.transform, def.name, 2, Color.white, TextAnchor.LowerCenter, false, true);
                 l.RT().Fill(4, 8, 4, 0); l.wrap = false;
                 heroBtns.Add(b);
             }
 
             // enemies
-            float ey = 326;
+            float ey = 238;
             UI.Label(p, "ENEMIES", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(24, ey, 220, 50);
             UI.Btn(p, "btn_grey", "-", () => SetWave(run.wave - 1), 4).TL(250, ey - 4, 70, 58);
             waveLabel = UI.Label(p, "", 3, Color.white, TextAnchor.MiddleCenter, true, true).TL(320, ey, 260, 50);
@@ -134,8 +137,8 @@ namespace SB
                 var def = e;
                 string skin = e.type == EnemyType.Boss ? "btn_yellow" : e.type == EnemyType.Elite ? "btn_red" : "btn_grey";
                 var b = UI.Btn(p, skin, null, () => AddEnemy(def));
-                b.TL(24 + (n % 8) * 130, ey + 64 + (n / 8) * 120, 124, 114);
-                UI.Img(b.transform, Art.UnitIcon(e.sprite), false, "por").C(0, 6, 88, 88);
+                b.TL(24 + (n % 12) * 86, ey + 60 + (n / 12) * 82, 82, 78);
+                UI.Img(b.transform, Art.UnitIcon(e.sprite), false, "por").C(0, 5, 66, 66);
                 n++;
             }
 
@@ -152,7 +155,13 @@ namespace SB
             speedBtn.TL(902, cy, 154, 96);
         }
 
-        void SetTier(int t) { tier = Mathf.Clamp(t, 1, Db.MaxTier); Refresh(); }
+        void SetForm(int f)
+        {   // forms 2-4 exist twice: with the first and with the second skill of every pair
+            if (f > form && form > 1 && choice == 0) choice = 1;
+            else if (f < form && choice == 1) choice = 0;
+            else { bool up = f > form; form = Mathf.Clamp(f, 1, Db.MaxForm); choice = up || form == 1 ? 0 : 1; }
+            Refresh();
+        }
 
         void SetLevel(int l)
         {
@@ -177,7 +186,7 @@ namespace SB
 
         void Refresh()
         {
-            tierLabel.text = "T" + tier + " " + Db.TierName[tier];
+            tierLabel.text = "Form " + form + (form > 1 ? choice == 0 ? " A" : " B" : "");
             waveLabel.text = "Camp 1 W" + run.wave;
             queueLabel.text = Fighting ? "spawns now" : queue.Count + " queued";
             startBtn.GetComponentInChildren<PixelLabel>().text = Fighting ? "STOP" : "FIGHT";
@@ -210,7 +219,8 @@ namespace SB
             foreach (int c in new[] { 1, 0, 2 }) if (grid[row * 3 + c] == null) { slot = row * 3 + c; break; }
             if (slot < 0) for (int i = 0; i < grid.Length; i++) if (grid[i] == null) { slot = i; break; }
             if (slot < 0) { UI.Toast("Field is full: tap a hero on the field to remove it"); Sfx.Play("error"); return; }
-            var p = new HeroPiece { deckIdx = deckIdx, tier = tier, pos = GridPos(slot) };
+            var p = new HeroPiece { deckIdx = deckIdx, xp = Db.XpFor(form == 1 ? 1 : Db.EvolveLevel[form - 2]), pos = GridPos(slot) };
+            while (p.NeedsPick) p.picks.Add(choice);
             grid[slot] = p; run.units.Add(p);
             MakeView(p, slot);
             Sfx.Play("hero_spawn", 0.6f);
@@ -218,8 +228,7 @@ namespace SB
 
         void MakeView(HeroPiece p, int slot)
         {
-            p.view = new UnitView(run.deck[p.deckIdx].sprite, true);
-            p.view.SetTier(p.tier);
+            p.view = new UnitView(run.deck[p.deckIdx], p.xp);
             p.view.SetPos(p.pos);
         }
 
@@ -279,7 +288,7 @@ namespace SB
             sim.onSkill = u =>
             {
                 onSkill?.Invoke(u);
-                Log(u.isHero ? u.hero.name + ": " + u.hero.skillName : u.enemy.name + ": " + u.enemy.skill);
+                Log(u.isHero ? u.hero.name + " uses a skill" : u.enemy.name + ": " + u.enemy.skill);
             };
             var onDeath = sim.onDeath;
             sim.onDeath = u => { onDeath?.Invoke(u); Log((u.isHero ? u.hero.name : u.enemy.name) + " died at " + sim.time.ToString("0.0") + "s"); };
@@ -314,8 +323,8 @@ namespace SB
         public void ForceSkills()
         {
             if (!Fighting) { UI.Toast("Start the fight first"); return; }
-            foreach (var u in sim.heroes) if (!u.dead) u.FillSkill(1f);
-            foreach (var u in sim.enemies) if (!u.dead) u.FillSkill(1f);
+            foreach (var u in sim.heroes) if (!u.dead) u.FillSkills(1f);
+            foreach (var u in sim.enemies) if (!u.dead) u.skillTimer = u.SkillCd;
             Sfx.Play("skill_cast", 0.6f);
         }
 
@@ -338,6 +347,7 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ automated check (AutoPlay)
+        static bool Later(EnemyDef e) => e.id.StartsWith("mon_rock") || e.id.StartsWith("mon_howl") || e.id.StartsWith("mon_band") || e.id.StartsWith("mon_fort");
         int botStage;
         float botT;
 
@@ -349,27 +359,47 @@ namespace SB
             var enemies = new List<EnemyDef>(Db.Enemies.Values);
             switch (botStage)
             {
-                case 0:   // first 9 heroes against every normal enemy
-                    for (int i = 0; i < 9; i++) AddHero(i);
-                    foreach (var e in enemies) if (e.type == EnemyType.Normal) AddEnemy(e);
+                case 0:   // first forms with skill A, then the same heroes with skill B, against every normal enemy
+                    for (int i = 0; i < 5; i++) AddHero(i);
+                    SetForm(3); for (int i = 0; i < 4; i++) AddHero(i);
+                    foreach (var e in enemies) if (e.type == EnemyType.Normal && !Later(e)) AddEnemy(e);
                     ap.Shot("sandbox_ready"); ToggleFight(); botT = now + 2.5f; break;
                 case 1: ap.Shot("sandbox_fight1"); ForceSkills(); botT = now + 0.7f; break;
                 case 2: ap.Shot("sandbox_skills1"); botT = now + 2f; break;
                 case 3: ap.Shot("sandbox_fight1b"); StopFight(); ClearHeroes(); botT = now + 0.5f; break;
-                case 4:   // the last heroes against the elites, high tier, god mode
-                    SetTier(4); god = true;
-                    for (int i = 3; i < run.deck.Length; i++) AddHero(i);
-                    foreach (var e in enemies) if (e.type == EnemyType.Elite) AddEnemy(e);
+                case 4:   // final forms with both skill sets against the elites, god mode
+                    SetForm(4); SetForm(4); god = true; choice = 0; form = 4;
+                    for (int i = 0; i < 5; i++) AddHero(i);
+                    choice = 1; for (int i = 0; i < 4; i++) AddHero(i);
+                    foreach (var e in enemies) if (e.type == EnemyType.Elite && !Later(e)) AddEnemy(e);
                     ToggleFight(); botT = now + 2.5f; break;
                 case 5: ap.Shot("sandbox_elites"); ForceSkills(); botT = now + 0.7f; break;
                 case 6: ap.Shot("sandbox_skills2"); botT = now + 2f; break;
                 case 7:   // bosses, spawned during the fight
                     KillEnemies();
-                    foreach (var e in enemies) if (e.type == EnemyType.Boss) AddEnemy(e);
+                    foreach (var e in enemies) if (e.type == EnemyType.Boss && !Later(e)) AddEnemy(e);
                     botT = now + 2.5f; break;
                 case 8: ap.Shot("sandbox_bosses"); ForceSkills(); botT = now + 1f; break;
                 case 9: ap.Shot("sandbox_skills3"); StopFight(); botT = now + 0.5f; break;
-                case 10: ap.Shot("sandbox_stopped"); return true;
+                case 10:  // the later heroes, final forms with both skill sets, against camps 4-7
+                    ClearHeroes(); choice = 0; form = 4; run.wave = 10;
+                    for (int i = 5; i < 10; i++) AddHero(i);
+                    foreach (var e in enemies) if (e.type == EnemyType.Normal && Later(e)) AddEnemy(e);
+                    ToggleFight(); botT = now + 2.2f; break;
+                case 11: ap.Shot("sandbox_later1"); ForceSkills(); botT = now + 0.6f; break;
+                case 12: ap.Shot("sandbox_later2"); foreach (var e in enemies) if (e.type == EnemyType.Elite && Later(e)) AddEnemy(e); botT = now + 2.2f; break;
+                case 13: ap.Shot("sandbox_later3"); ForceSkills(); botT = now + 1f; break;
+                case 14: ap.Shot("sandbox_later4"); KillEnemies(); foreach (var e in enemies) if (e.type == EnemyType.Boss && Later(e)) AddEnemy(e); botT = now + 1.6f; break;
+                case 15: ap.Shot("sandbox_later5"); ForceSkills(); botT = now + 0.9f; break;
+                case 16: ap.Shot("sandbox_later6"); ForceSkills(); botT = now + 1.2f; break;
+                case 17: ap.Shot("sandbox_later7"); StopFight(); botT = now + 0.5f; break;
+                case 18:  // the same heroes with the other skill of every pair
+                    ClearHeroes(); choice = 1; form = 3; for (int i = 5; i < 10; i++) AddHero(i);
+                    foreach (var e in enemies) if (e.type != EnemyType.Boss && Later(e) && !e.id.StartsWith("mon_rock")) AddEnemy(e);
+                    ToggleFight(); botT = now + 2.4f; break;
+                case 19: ap.Shot("sandbox_other1"); ForceSkills(); botT = now + 0.8f; break;
+                case 20: ap.Shot("sandbox_other2"); StopFight(); botT = now + 0.5f; break;
+                case 21: ap.Shot("sandbox_stopped"); return true;
             }
             botStage++;
             return false;

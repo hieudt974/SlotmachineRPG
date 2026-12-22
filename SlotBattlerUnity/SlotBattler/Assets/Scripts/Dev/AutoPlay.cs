@@ -36,6 +36,19 @@ namespace SB
             if (maxCamps < 0) maxCamps = 2;
             Save.persist = false;                 // always a fresh profile, never touches the real save
             Game.DevSpeed = 4f;
+            // SB_AUTOPLAY_FROM = 2..: skip the tutorial and start at that camp
+            if (int.TryParse(Environment.GetEnvironmentVariable("SB_AUTOPLAY_FROM"), out int from) && from > 1)
+                Save.devProfile = d =>
+                {
+                    d.campCleared = from - 1;
+                    d.flags.Add("ftue_done");
+                    foreach (var h in d.heroes) h.level = from;
+                    // show the later heroes: the newest ones that already joined take the places at the end of the team
+                    var later = new List<string>();
+                    foreach (var h in Db.Heroes) if (h.unlock > 0 && h.unlock < from) later.Add(h.id);
+                    foreach (var id in later) d.heroes.Add(new HeroSave { id = id, level = from });
+                    for (int i = 0; i < 3 && i < later.Count; i++) d.deck[4 - i] = later[later.Count - 1 - i];
+                };
             var go = new GameObject("AutoPlay");
             DontDestroyOnLoad(go);
             go.AddComponent<AutoPlay>();
@@ -112,6 +125,7 @@ namespace SB
         void Step()
         {
             var g = Game.I;
+            if (clearStage > 0) { ClearDataStep(g); return; }
             if (BattleSandbox.I) { if (BattleSandbox.I.BotStep(this)) Finish("sandbox done"); return; }
             var tut = FindFirstObjectByType<TutorialOverlay>();
             if (tut)
@@ -133,6 +147,8 @@ namespace SB
             if (Popup.open.Count > 0 && (!g.run || g.run.phase != RunPhase.Result))
             {
                 var p = Popup.open[Popup.open.Count - 1];
+                if (p != seenPopup) { seenPopup = p; seenT = Time.realtimeSinceStartup; }
+                if (Time.realtimeSinceStartup - seenT < 0.7f) return;      // let it open before the screenshot
                 string all = "";
                 foreach (var l in p.panel.GetComponentsInChildren<PixelLabel>()) all += l.text + "|";
                 ShotOnce("popup_" + Hash(all) + "_" + Popup.open.Count);
@@ -144,7 +160,7 @@ namespace SB
                     {
                         if (!b.interactable || !b.image || !b.image.sprite) continue;
                         string sn = b.image.sprite.texture.name;
-                        if (sn == "btn_green" || sn == "btn_yellow") { b.onClick.Invoke(); return; }
+                        if (sn == "btn_green" || sn == "btn_yellow" || (sn.StartsWith("card_") && g.run)) { b.onClick.Invoke(); return; }
                     }
                 if (p.root) p.Close();
                 return;
@@ -152,6 +168,59 @@ namespace SB
             if (g.run) { homeT = -1; g.run.BotStep(this); return; }
             if (g.home) HomeStep(g.home);
         }
+
+        Popup seenPopup; float seenT;
+        /// SB_AUTOPLAY_QUICK=1: jump to the elite and boss waves with evolved heroes (looks, not balance).
+        public static bool Quick => Environment.GetEnvironmentVariable("SB_AUTOPLAY_QUICK") == "1";
+        int lastCamp, clearStage;
+        float clearT;
+
+        /// Last check: CLEAR DATA from the settings, then from the pause menu of a run.
+        void ClearDataStep(Game g)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < clearT) return;
+            clearT = now + 1.2f;
+            string where = clearStage <= 4 ? "settings" : "pause";
+            Button b = null;
+            if (Popup.open.Count > 0)
+                foreach (var x in Popup.open[Popup.open.Count - 1].panel.GetComponentsInChildren<Button>())
+                    if (x.image && x.image.sprite && x.LabelOf() && x.image.sprite.texture.name == "btn_red" && (x.LabelOf().text == "CLEAR DATA" || x.LabelOf().text == "SURE? TAP AGAIN")) b = x;
+            switch (clearStage)
+            {
+                case 1: SettingsPopup.Show(); break;
+                case 5:
+                    bool x2 = g.run.BotSpeedCheck();
+                    Log("x2 speed in camp 1: " + (x2 ? "ok" : "FAILED")); if (!x2) Errors++;
+                    g.run.OpenPause(); break;
+                case 2: case 6: Shot("clear_" + where); b.onClick.Invoke(); break;
+                case 3: case 7: Shot("clear_" + where + "_armed"); Save.D.gold = 12345; b.onClick.Invoke(); break;
+                case 4: case 8:
+                    Shot("clear_" + where + "_after");
+                    bool ok = g.run && g.run.run.tutorial && g.run.run.wave == 1 && !g.home && Popup.open.Count == 0 && Time.timeScale == 1f
+                        && Save.D.gold == 300 && Save.D.campCleared == 0 && Save.D.flags.Count == 0 && Save.D.heroes.TrueForAll(h => h.level == 1 && h.star == 0 && h.souls == 0);
+                    ok &= Meta.Unlocked("speed2") && !Meta.Unlocked("heroes");
+                    Log("clear data from " + where + ": " + (ok ? "ok" : "FAILED gold=" + Save.D.gold + " camp=" + Save.D.campCleared + " flags=" + string.Join(",", Save.D.flags) + " time=" + Time.timeScale));
+                    if (!ok) Errors++;
+                    break;
+                // Unlock all features on a fresh profile
+                case 9: Save.SetFlag("ftue_done"); g.ShowHome(); break;
+                case 10: SettingsPopup.Show(); break;
+                case 11:
+                    foreach (var x in Popup.open[Popup.open.Count - 1].panel.GetComponentsInChildren<Button>())
+                        if (x.LabelOf() && x.LabelOf().text == "Unlock all features") { x.onClick.Invoke(); break; }
+                    break;
+                case 12:
+                    bool all = Save.D.campCleared == 0 && !Tutorial.Active;
+                    foreach (var f in Meta.Features) all &= Meta.Unlocked(f);
+                    Log("unlock all features: " + (all ? "ok" : "FAILED")); if (!all) Errors++;
+                    Shot("unlock_campaign"); Popup.CloseAll(); g.home.OnTab(HomeScreen.TabQuests); break;
+                case 13: Shot("unlock_quests"); Finish("done"); break;
+            }
+            clearStage++;
+        }
+
+        int tourPopup; bool tourDone;
 
         static string Hash(string s) { return ((uint)(s ?? "").GetHashCode() % 100000).ToString(); }
 
@@ -175,21 +244,35 @@ namespace SB
                 case 5:
                     if (campsPlayed == 1 || tour) { PatrolPopup.Show(); homeStage++; break; }
                     homeStage = 7; break;
+                case 8:   // tour: the sheet of every hero and a summon
+                    if (!tour) break;      // the fight is starting
+                    if (tourPopup < Db.Heroes.Count) { HeroDetailPopup.Show(home, Db.Heroes[tourPopup].id); if (Popup.open.Count > 0) lookOnly.Add(Popup.open[Popup.open.Count - 1]); tourPopup++; break; }
+                    if (tourPopup == Db.Heroes.Count) { tourPopup++; TeamSwapPopup.Show(Db.Heroes.Find(x => !Meta.InTeam(x.id) && Save.GetHero(x.id) != null)?.id ?? "H_AXE"); lookOnly.Add(Popup.open[Popup.open.Count - 1]); break; }
+                    if (tourPopup <= Db.Heroes.Count + 7) { CampInfoPopup.Show(Db.Camp(tourPopup - Db.Heroes.Count)); lookOnly.Add(Popup.open[Popup.open.Count - 1]); tourPopup++; break; }
+                    homeStage = 7; tourDone = true; break;
                 case 6: SettingsPopup.Show(); if (Popup.open.Count > 0) lookOnly.Add(Popup.open[Popup.open.Count - 1]); homeStage++; break;
                 case 7:
+                    if (tour && !tourDone) { homeStage = 8; break; }
                     if (campsPlayed >= maxCamps || Meta.AllCampsCleared)
                     {
                         if (!tour)
                         {   // last pass: make sure every early feature is unlocked and walk through all of them once more
                             tour = true;
                             if (Save.D.campCleared < 3) Save.D.campCleared = 3;
+                            Save.SyncHeroes();
                             Log("tour: campCleared forced to " + Save.D.campCleared);
                             Game.I.ShowHome();
                             return;
                         }
-                        Shot("home_final"); Finish("done"); return;
+                        Shot("home_final"); Save.devProfile = null; clearStage = 1; return;
                     }
                     Save.D.energy = Db.EnergyMax;
+                    if (lastCamp > 0 && Save.D.campCleared < lastCamp)
+                    {   // every camp gets a look, won or lost: move on with the rank a player would have by then
+                        Save.D.campCleared = lastCamp; Log("camp progress forced to " + lastCamp);
+                        foreach (var h in Save.D.heroes) h.level = Mathf.Max(h.level, lastCamp + 1);
+                    }
+                    lastCamp = Meta.CurrentCamp;
                     campsPlayed++;
                     Log("start camp " + Meta.CurrentCamp);
                     home.Fight(Meta.CurrentCamp);

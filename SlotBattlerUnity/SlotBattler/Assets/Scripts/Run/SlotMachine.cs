@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace SB
 {
-    /// One paid line: the hero it summons, at which tier and how many of it (cards add copies).
-    public struct LineHit { public int line; public int hero; public int tier; public int count; }
+    /// One paid line: the hero it summons, at which level and how many of it (cards add copies).
+    public struct LineHit { public int line; public int hero; public int level; public int count; }
 
     public enum SlotForce { None, Hit, NudgeBoard, Miss }
 
-    public enum StepKind { Spin, Respin, Patch, Nudge, Cascade }
+    public enum StepKind { Spin, Respin, Patch, Nudge, Cascade, Bomb }
 
     /// One thing that happened to the board during a spin: the spin itself, then whatever the cards did to it.
     /// The UI plays the steps in order; the board and the hits of each step are a snapshot.
@@ -19,13 +19,16 @@ namespace SB
         public int[] board;
         public bool[] changed;
         public List<LineHit> hits;
-        public bool nudgeRow; public int nudgeIndex, nudgeDir;
+        public int nudgeCol;
+        public bool[] gone;                 // cells that were cleared before the drop (Cascade, Bomb)
+        public int[] fall;                  // how many rows each symbol of the new board falls
     }
 
     /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
     /// into a Joker with a small independent chance. 3 in a line (8 lines) summons the hero.
     /// A missed spin can be rescued by the hidden pity rules, then by the player's cards.
-    /// The player's own tool is the Nudge: shift one row or column by one cell, the symbols wrap around.
+    /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom comes back on top.
+    /// Once per wave a Bomb blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
     /// A line pays once; it pays again only after one of its cells changed. Cell index = row * 3 + reel.
     public class SlotMachine
     {
@@ -53,7 +56,7 @@ namespace SB
         // dev stats (balance bot): spins that hit on their own, by pity, by a card
         public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
         /// A nudge that would make a new line on the current board (UI hint).
-        public bool hintValid, hintIsRow; public int hintIndex, hintDir;
+        public bool hintValid; public int hintIndex;
 
         readonly RunState run;
         System.Random Rng => run.rng;
@@ -146,7 +149,7 @@ namespace SB
 
         /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero
         /// as the previous hit), Resonant Anvil (4+ cells of that hero), Four-Leaf Clover (line through the clover),
-        /// X2 (everything doubled). A golden spin summons one tier higher.
+        /// X2 (everything doubled). A golden spin summons at level 3.
         List<LineHit> Collect()
         {
             var hits = new List<LineHit>();
@@ -169,7 +172,7 @@ namespace SB
                 if (run.cloverCell >= 0 && (L[0] == run.cloverCell || L[1] == run.cloverCell || L[2] == run.cloverCell)) count += 2;
                 if (x2) count *= 2;
                 run.lastHitHero = hero;
-                hits.Add(new LineHit { line = l, hero = hero, tier = golden ? 2 : 1, count = count });
+                hits.Add(new LineHit { line = l, hero = hero, level = golden ? 3 : 1, count = count });
                 paid[l].Add(Sig(board, l));
             }
             RefreshMarks();
@@ -187,24 +190,18 @@ namespace SB
             hintValid = false;
             if (!hasBoard) return;
             var b = new int[9];
-            for (int isRow = 0; isRow < 2; isRow++)
-                for (int idx = 0; idx < 3; idx++)
-                    for (int dir = -1; dir <= 1; dir += 2)
-                    {
-                        ShiftInto(b, isRow == 1, idx, dir);
-                        if (NewLines(b) > 0) { hintValid = true; hintIsRow = isRow == 1; hintIndex = idx; hintDir = dir; return; }
-                    }
+            for (int col = 0; col < 3; col++)
+            {
+                ShiftInto(b, col);
+                if (NewLines(b) > 0) { hintValid = true; hintIndex = col; return; }
+            }
         }
 
-        void ShiftInto(int[] nb, bool isRow, int index, int dir)
+        /// The board after pushing a column one cell down.
+        void ShiftInto(int[] nb, int col)
         {
             for (int i = 0; i < 9; i++) nb[i] = board[i];
-            for (int k = 0; k < 3; k++)
-            {
-                int to = isRow ? index * 3 + k : k * 3 + index;
-                int fk = (k - dir + 3) % 3;
-                nb[to] = board[isRow ? index * 3 + fk : fk * 3 + index];
-            }
+            for (int r = 0; r < 3; r++) nb[r * 3 + col] = board[(r + 2) % 3 * 3 + col];
         }
 
         // ------------------------------------------------------------------ pity
@@ -246,13 +243,9 @@ namespace SB
         {
             for (int i = 0; i < 9; i++) b[i] = -1;
             int hero = RollHero(HeroChances());
-            int line = Rng.Next(8);
-            var L = Lines[line];
+            var L = Lines[3 + Rng.Next(5)];         // a row or a diagonal: a column cannot be completed by pushing itself
             int m = L[Rng.Next(3)];
-            int mr = m / 3, mc = m % 3;
-            bool viaColumn = line >= 3 && line <= 5 ? true : line < 3 ? false : Rng.Next(2) == 0;
-            int dir = Rng.Next(2) == 0 ? 1 : -1;
-            int src = viaColumn ? ((mr - dir + 3) % 3) * 3 + mc : mr * 3 + (mc - dir + 3) % 3;
+            int src = (m / 3 + 2) % 3 * 3 + m % 3;  // the cell above the gap
             foreach (int c in L) if (c != m) b[c] = hero;
             if (b[src] >= 0) return false;
             b[src] = hero;
@@ -338,7 +331,6 @@ namespace SB
                 }
                 run.fangReady = run.Has("slot_crooked_fang");
             }
-            if (run.batteryPending) { run.batteryPending = false; run.nudgeCharges++; }
             x2 = false;
             FindHint();
             return steps;
@@ -379,7 +371,7 @@ namespace SB
                 if (hintValid)
                 {
                     run.lampUsed = true;
-                    var st = Shift(hintIsRow, hintIndex, hintDir);
+                    var st = Shift(hintIndex);
                     st.card = "slot_magic_lamp";
                     steps.Add(st);
                 }
@@ -403,45 +395,63 @@ namespace SB
             }
             if (run.Has("slot_double_ledger"))
             {
-                var ch = new bool[9];
-                var gone = (bool[])marked.Clone();
-                for (int c = 0; c < 3; c++)
-                {
-                    // the cells that stay fall to the bottom of their column, new symbols enter from the top
-                    var keep = new List<int>();
-                    for (int r = 2; r >= 0; r--) if (!gone[r * 3 + c]) keep.Add(board[r * 3 + c]);
-                    if (keep.Count == 3) continue;
-                    for (int r = 2, k = 0; r >= 0; r--, k++)
-                    {
-                        int cell = r * 3 + c;
-                        int s = k < keep.Count ? keep[k] : RollSymbol(w);
-                        if (k >= keep.Count || s != board[cell] || gone[cell]) ch[cell] = true;
-                        board[cell] = s;
-                    }
-                }
-                steps.Add(Snap(StepKind.Cascade, "slot_double_ledger", ch, Collect()));
+                steps.Add(Drop((bool[])marked.Clone(), StepKind.Cascade, "slot_double_ledger"));
             }
         }
 
-        // ------------------------------------------------------------------ nudge
-        SlotStep Shift(bool isRow, int index, int dir)
+        /// Clear some cells: what stays falls to the bottom of its column, new symbols enter from the top.
+        SlotStep Drop(bool[] gone, StepKind kind, string card)
         {
-            var nb = new int[9]; var ch = new bool[9];
-            ShiftInto(nb, isRow, index, dir);
-            for (int k = 0; k < 3; k++) ch[isRow ? index * 3 + k : k * 3 + index] = true;
-            board = nb;
-            var st = Snap(StepKind.Nudge, null, ch, Collect());
-            st.nudgeRow = isRow; st.nudgeIndex = index; st.nudgeDir = dir;
+            var w = HeroChances();
+            var ch = new bool[9]; var fall = new int[9];
+            for (int c = 0; c < 3; c++)
+            {
+                int dst = 2, missing = 0;
+                for (int r = 2; r >= 0; r--)
+                {
+                    if (gone[r * 3 + c]) { missing++; continue; }
+                    int to = dst * 3 + c;
+                    board[to] = board[r * 3 + c]; fall[to] = dst - r; if (dst != r) ch[to] = true;
+                    dst--;
+                }
+                for (; dst >= 0; dst--) { int to = dst * 3 + c; board[to] = RollSymbol(w); fall[to] = missing; ch[to] = true; }
+            }
+            var st = Snap(kind, card, ch, Collect());
+            st.gone = gone; st.fall = fall;
             return st;
         }
 
-        /// Shift a row (dir +1 = right) or a column (dir -1 = up, +1 = down) by one cell, the symbols wrap around.
-        /// The caller spends the nudge charge first.
-        public SlotStep Nudge(bool isRow, int index, int dir)
+        // ------------------------------------------------------------------ nudge
+        SlotStep Shift(int col)
         {
-            var st = Shift(isRow, index, dir);
+            var nb = new int[9]; var ch = new bool[9];
+            ShiftInto(nb, col);
+            for (int r = 0; r < 3; r++) ch[r * 3 + col] = true;
+            board = nb;
+            var st = Snap(StepKind.Nudge, null, ch, Collect());
+            st.nudgeCol = col;
+            return st;
+        }
+
+        /// Push a column one cell down, the bottom symbol comes back on top. The caller spends the charge first.
+        public SlotStep Nudge(int col)
+        {
+            var st = Shift(col);
             run.fangReady = false;
             run.NudgeDone(st.hits.Count > 0);
+            FindHint();
+            return st;
+        }
+
+        // ------------------------------------------------------------------ bomb
+        /// Blow up every copy of a symbol. The caller spends the charge first.
+        public SlotStep Bomb(int symbol)
+        {
+            var gone = new bool[9];
+            for (int i = 0; i < 9; i++) gone[i] = board[i] == symbol;
+            run.fangReady = false;
+            var st = Drop(gone, StepKind.Bomb, null);
+            run.BombDone(st.hits.Count > 0);
             FindHint();
             return st;
         }
