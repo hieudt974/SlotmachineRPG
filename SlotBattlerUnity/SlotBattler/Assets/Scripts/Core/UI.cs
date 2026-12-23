@@ -129,14 +129,14 @@ namespace SB
         /// 9-sliced UI piece from Art/UI.
         public static Image Panel(Transform parent, string uiName, bool raycast = true, string name = null)
         {
-            var im = Img(parent, Art.UI(uiName), raycast, name ?? uiName);
+            var im = Img(parent, FieldSkin.Applies(parent) ? FieldSkin.Panel(uiName) : Art.UI(uiName), raycast, name ?? uiName);
             im.type = Image.Type.Sliced;
             return im;
         }
 
         public static Image Icon(Transform parent, string iconName, float size = 80)
         {
-            var im = Img(parent, Art.Icon(iconName), false, iconName);
+            var im = Img(parent, FieldSkin.Applies(parent) ? FieldSkin.Icon(iconName) : Art.Icon(iconName), false, iconName);
             im.RT().sizeDelta = new Vector2(size, size);
             im.preserveAspect = true;
             return im;
@@ -298,6 +298,7 @@ namespace SB
         {
             var layer = Game.I.topLayer;
             var p = Panel(layer, "tooltip", false, "toast");
+            if (FieldSkin.InRun || FieldSkin.InCamp) p.sprite = FieldSkin.Panel("tooltip");
             var l = Label(p.transform, msg, 3, Color.white);
             float w = Mathf.Min(960, l.PreferredWidth() + 80);
             p.C(0, 240, w, l.HeightFor(w - 60) + 50);
@@ -321,9 +322,10 @@ namespace SB
         public Action onClose;
         public static readonly List<Popup> open = new List<Popup>();
 
-        public Popup(string titleText, float w, float h, bool closable = true, string panelName = "panel_dark")
+        public Popup(string titleText, float w, float h, bool closable = true, string panelName = "panel_dark", bool field = false, bool pop = true)
         {
             root = UI.Rect(Game.I.popupLayer, "popup").Fill();
+            if (field || FieldSkin.InRun) root.gameObject.AddComponent<FieldSkin>();
             var dim = UI.Solid(root, new Color(0.05f, 0.04f, 0.1f, 0.78f), true, "dim").Fill();
             var p = UI.Panel(root, panelName, true, "panel");
             panel = p.RT(); p.C(0, 0, w, h);
@@ -341,9 +343,9 @@ namespace SB
                 var db = dim.gameObject.AddComponent<Button>(); db.transition = Selectable.Transition.None;
                 db.onClick.AddListener(Close);
             }
-            Tw.PopIn(panel);
+            if (pop) Tw.PopIn(panel);
             open.Add(this);
-            Sfx.Play("card_show", 0.6f);
+            if (pop) Sfx.Play("card_show", 0.6f);
         }
 
         public void Close()

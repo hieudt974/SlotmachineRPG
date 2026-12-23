@@ -48,6 +48,7 @@ namespace SB
         public float spawnShieldPct;  // A1
         public float knockbackChance; // D1
         public float scale = 1f;
+        public string hitFx = "hit_spark";
         public string proj = "arrow_thorn"; public float projArc;
         public float weight;          // level-design weight, computed
         // what the monster is good at: every trait has heroes that answer it
@@ -130,14 +131,15 @@ namespace SB
     {
         // ---------------- Unit levels and evolution ----------------
         /// A summoned hero is level 1 and worth 1 XP. Absorbing a hero takes over all of its XP (+1 when it is the same hero),
-        /// so nothing is ever lost by feeding. A level costs 1 XP up to level 5, then 2, 3 and 4 (one more per form).
+        /// so nothing is ever lost by feeding. A fresh twin is worth 2 XP: a hero needs 4 of them in total for level 5, 8 for 10, 15 for 15, 25 for 20.
         /// At levels 5, 10 and 15 a hero evolves: new look, a stat jump and a choice of 1 of 2 skills.
         public const int MaxLevel = 20, MaxForm = 4, SameHeroBonus = 1;
         public static readonly int[] EvolveLevel = { 5, 10, 15 };
         public static readonly float[] FormMult = { 0, 1f, 1.25f, 1.6f, 2.1f };
         public static int Form(int unitLevel) { int f = 1; foreach (int l in EvolveLevel) if (unitLevel >= l) f++; return f; }
-        /// Total XP of a level: 1, 2, 3, 4, 5, 7, 9 .. 15 (level 10) .. 30 (level 15) .. 50 (level 20).
-        public static int XpFor(int unitLevel) { int x = 1; for (int l = 1; l < unitLevel; l++) x += 1 + Mathf.Min(3, l / 5); return x; }
+        /// Total XP of level 1, 2, 3 .. 20. The milestones are 1 + 2 per twin: 9 (level 5), 17 (level 10), 31 (level 15), 51 (level 20).
+        static readonly int[] LevelXp = { 1, 3, 5, 7, 9,  10, 11, 13, 15, 17,  19, 22, 25, 28, 31,  35, 39, 43, 47, 51 };
+        public static int XpFor(int unitLevel) => LevelXp[Mathf.Clamp(unitLevel, 1, MaxLevel) - 1];
         public static int LevelOf(int xp) { int l = 1; while (l < MaxLevel && xp >= XpFor(l + 1)) l++; return l; }
         /// Progress to the next level, 0..1 (1 at the cap).
         public static float LevelProgress(int xp) { int l = LevelOf(xp); return l >= MaxLevel ? 1f : (xp - XpFor(l)) / (float)(XpFor(l + 1) - XpFor(l)); }
@@ -155,9 +157,18 @@ namespace SB
         /// Gold of a wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
         public const int WaveGoldBase = 350, WaveGoldWin = 50, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
         public const float SpeedBonusFullTime = 15f, SpeedBonusZeroTime = 45f;
-        /// Essence (card rerolls): 1 per cleared wave, +3 at wave 5, +5 at wave 10.
-        public const int EssencePerWave = 1, RerollCost = 1;
-        public static int EssenceMilestone(int wave) => wave == 5 ? 3 : wave == 10 ? 5 : 0;
+        /// Essence buys the cards of an offer and rerolls it: a fixed income per cleared wave, more for an elite wave,
+        /// nothing for the last one (no cards follow it).
+        public static int EssencePerWave = 4, EssenceElite = 3;
+        public static int EssenceOf(CampDef c, int wave) =>
+            wave >= c.waves ? 0 : EssencePerWave + (TypeOfWave(c, wave) == WaveType.Elite ? EssenceElite : 0);
+        /// Price of a card by rarity: Common, Uncommon, Rare, Legendary.
+        public static int[] CardPrices = { 2, 3, 5, 8 };
+        public static int CardPrice(CardDef c) => CardPrices[(int)c.rarity];
+        /// The first reroll of an offer costs the base price, every further one of the same offer 1 more; the next offer starts over.
+        public static int RerollCostBase = 1;
+        public const int RerollCostStep = 1;
+        public static int RerollCostAt(int rerollsThisOffer) => RerollCostBase + RerollCostStep * rerollsThisOffer;
         /// Heroes on the field. At the limit the slot machine is closed until an absorb or a sale frees a place.
         public const int UnitLimit = 6;
         public const float FirstReelStop = 0.2f, ReelStopInterval = 0.1f, AnticipationDelay = 0.25f;
@@ -171,6 +182,8 @@ namespace SB
         public static readonly float[] RowY = { 2.3f, -0.65f, -3.6f }; // Tanker, Attacker, Support
         public const float UnitSpacing = 1.5f;
         public const float RadiusNormal = 0.3f, RadiusElite = 0.45f, RadiusBoss = 0.7f;
+        /// Half width kept free for the drawn body, so neighbours do not cover each other (the radius above is for hits).
+        public const float BodySmall = 0.6f, BodyHero = 0.75f, BodyNormal = 0.85f, BodyElite = 1.05f, BodyBoss = 1.3f;
         public const float AutoSpeedNormal = 25f, AutoSpeedElite = 35f, AutoSpeedMult = 1.3f;
         public const float OvertimeTime = 50f, OvertimeDmgMult = 3f, OvertimeHealMult = 0.05f;
         public const float BatchInterval = 6f, FirstBatchTime = 0.1f, FirstEliteTime = 1.5f, EliteBossTime = 4f;
@@ -211,6 +224,7 @@ namespace SB
         static EnemyDef E(string id, string name, EnemyType type, bool melee, string role, float atk, float hp, float amr, float aspd, float speed, float range, float cd = 0, string skill = null)
         {
             var e = new EnemyDef { id = id, name = name, sprite = id, type = type, melee = melee, role = role, atk = atk, hp = hp, amr = amr, aspd = aspd, speed = speed, range = range, skillCd = cd / 1000f, skill = skill };
+            e.hitFx = id.Substring(0, id.LastIndexOf('_') + 1) + "hit";
             if (type != EnemyType.Normal) e.ccRes = 0.66f;
             Enemies[id] = e;
             return e;

@@ -97,7 +97,11 @@ namespace SB
                 b.TL(cx - 62f, 82, 124, 124);
                 var ic = UI.Icon(b.transform, claimed ? "chest_open" : "chest_closed", 96);
                 ic.C(0, 2, 96, 96);
-                if (!claimed && !can) ic.color = new Color(0.62f, 0.62f, 0.68f, 1f);
+                if (!claimed && !can)
+                {
+                    ic.color = new Color(0.62f, 0.62f, 0.68f, 1f);
+                    UI.Icon(b.transform, "lock", 44).BR(5, 5, 44, 44);
+                }
                 if (claimed) UI.Icon(b.transform, "check", 48).BR(4, 4, 48, 48);
                 if (can)
                 {
@@ -150,6 +154,7 @@ namespace SB
             {
                 UI.Solid(t, new Color(0.09f, 0.08f, 0.15f, 0.35f)).Fill(6, 6, 6, 6);
                 UI.Icon(t, "check", 80).TR(84, 48, 80, 80);
+                UI.Icon(t, "scroll", 48).TR(14, 12, 48, 48);
             }
             else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(q, daily), 3).TR(24, 33, 200, 110);
             else UI.Label(t, "In progress", 2, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);

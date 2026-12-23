@@ -327,7 +327,7 @@ namespace SB
                 {
                     var cnt = new int[6];
                     foreach (int s in board) cnt[s]++;
-                    for (int h = 0; h < 5; h++) if (cnt[h] >= 4) { run.essence++; break; }
+                    for (int h = 0; h < 5; h++) if (cnt[h] >= 4) { run.GainEssence(1); break; }
                 }
                 run.fangReady = run.Has("slot_crooked_fang");
             }

@@ -30,8 +30,16 @@ namespace SB
         [NonSerialized] public RectTransform tutHeroCard; // set by HeroesPage: first deck hero that can level up
         [NonSerialized] public RectTransform tutSummonBtn;// set by SummonPage: the x1 button
         [NonSerialized] public GameObject patrolDot, loginDot;
+        [NonSerialized] public bool pageFresh;            // the page is being opened, not just rebuilt
+
+        public const float TabBarH = BottomH;
+        /// Canvas units from the top of the screen to the page, and the parts a notch or gesture bar takes.
+        public float PageTop => TopH + topInset;
+        public float SafeTop => topInset;
+        public float SafeBottom => bottomInset;
 
         RectTransform self, pageRoot;
+        readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
         PixelLabel energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
         float topInset, bottomInset, secTimer;
@@ -54,6 +62,7 @@ namespace SB
             topInset = Mathf.Clamp((Screen.height - sa.yMax) * k, 0f, 200f);
             bottomInset = Mathf.Clamp(sa.yMin * k, 0f, 200f);
 
+            TeamPage.IsOpen = false;
             BuildFrame();
             Refresh();
         }
@@ -95,6 +104,7 @@ namespace SB
             var bgSprite = Art.Bg("bg_home");
             var bg = UI.Img(self, bgSprite, false, "bg");
             bg.Fill();
+            fieldFrame.Track(bg, Art.Bg("Field/bg_home"));
             var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             fit.aspectRatio = bgSprite.rect.width / Mathf.Max(1f, bgSprite.rect.height);
@@ -118,9 +128,12 @@ namespace SB
             gear.BR(16, 22, 106, 106);
             UI.Icon(gear.transform, "gear", 64).C(0, 4, 64, 64);
 
+            fieldFrame.TrackHeader(tt);
+
             // ---- bottom tab bar ----
             var bot = UI.Panel(self, "panel_dark", true, "tabbar");
             bot.BottomBar(0, BottomH + bottomInset);
+            fieldFrame.Track(bot, FieldSkin.Panel("panel_dark"));
             string[] feats = { "summon", "heroes", null, "quests" };
             string[] icons = { "bag", "helmet", "swords", "scroll" };
             string[] titles = { "Summon", "Heroes", "Campaign", "Quests" };
@@ -168,12 +181,15 @@ namespace SB
         /// The tab buttons themselves are never destroyed (the tutorial points at them); only their contents.
         void UpdateTabs()
         {
+            bool field = FieldSkin.CampTab(tab);
+            fieldFrame.Show(field);
             for (int i = 0; i < tabs.Length; i++)
             {
                 var t = tabs[i];
                 if (!t.rt) continue;
                 bool on = i == tab;
-                if (t.bg) t.bg.sprite = Art.UI(on ? "tab_on" : "tab_off");
+                string plate = on ? "tab_on" : "tab_off";
+                if (t.bg) t.bg.sprite = field ? FieldSkin.Panel(plate) : Art.UI(plate);
                 MetaUi.Clear(t.rt);
                 t.dot = null;
                 if (TabLocked(i))
@@ -185,7 +201,7 @@ namespace SB
                 else
                 {
                     float isz = on ? 96f : 80f;
-                    UI.Icon(t.rt, t.icon, isz).TC(0, on ? 8 : 18, isz, isz);
+                    UI.Icon(t.rt, field ? "Field/" + t.icon : t.icon, isz).TC(0, on ? 8 : 18, isz, isz);
                     UI.Label(t.rt, t.title, 3, on ? Pal.Yellow : Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(0, 114, 262, 50);
                     t.dot = MetaUi.Dot(t.rt);
                     t.dot.SetActive(TabHasDot(i));
@@ -212,7 +228,7 @@ namespace SB
             BuildPage();
         }
 
-        int SubKey() => tab == TabQuests ? questTab : tab == TabCampaign ? viewCamp : 0;
+        int SubKey() => tab == TabQuests ? questTab : tab == TabCampaign ? viewCamp : tab == TabHeroes && TeamPage.IsOpen ? 1 : 0;
 
         void BuildPage()
         {
@@ -221,9 +237,11 @@ namespace SB
                 keep = pageScroll.content.anchoredPosition.y;
             pageScroll = null; tutHeroCard = null; tutSummonBtn = null; patrolDot = null; loginDot = null;
 
+            pageFresh = builtTab != tab;
             MetaUi.Clear(pageRoot);
             var sz = pageRoot.rect.size;
             var page = UI.Rect(pageRoot, "content").Fill();
+            if (FieldSkin.CampTab(tab)) page.gameObject.AddComponent<FieldSkin>();
             switch (tab)
             {
                 case TabSummon: SummonPage.Build(this, page, sz.x, sz.y); break;
@@ -240,6 +258,8 @@ namespace SB
             ApplyTutorial();
         }
 
+        public Button TabButton(int i) => tabs[i].rt.GetComponent<Button>();
+
         public void OnTab(int i)
         {
             if (TabLocked(i))
@@ -247,7 +267,12 @@ namespace SB
                 UI.Toast("Unlocks after Camp " + Meta.UnlockCamp(tabs[i].feature));
                 return;
             }
-            if (tab == i) return;
+            if (tab == i)
+            {   // a second tap on Heroes leaves Change Team
+                if (i == TabHeroes && TeamPage.IsOpen) TeamPage.Close(this);
+                return;
+            }
+            if (tab == TabHeroes) TeamPage.IsOpen = false;
             tab = i;
             if (tutStep == "lv_tab" && i == TabHeroes) tutStep = "lv_card";
             if (tutStep == "sm_tab" && i == TabSummon) tutStep = "sm_btn";
@@ -452,6 +477,7 @@ namespace SB
             var card = UI.Panel(box, "panel_parchment", false, "camp").TC(0, 190, 1000, 1090);   // 990 + the taller enemy panel
             var ct = card.transform;
             var band = UI.Panel(ct, "panel_wood", false, "band").TC(0, -24, 440, 100);
+            UI.Icon(ct, "flag_" + def.theme, 80).TL(38, 12, 80, 96);
             UI.Label(band.transform, "CAMP " + camp, 5, Pal.Cream, TextAnchor.MiddleCenter, true, true).Fill(10, 10, 10, 6);
             if (cleared) UI.Icon(ct, "check", 64).TR(34, 26, 64, 64);
 
@@ -540,7 +566,11 @@ namespace SB
                 MetaUi.Row(row, -4f, 0.5f, 1f, 0f, -46f);
                 var chest = UI.Icon(bt, claimed ? "chest_open" : "chest_closed", 120);
                 chest.C(0, -6, 120, 120);
-                if (!claimed && !can) chest.color = new Color(0.62f, 0.62f, 0.68f, 1f);
+                if (!claimed && !can)
+                {
+                    chest.color = new Color(0.62f, 0.62f, 0.68f, 1f);
+                    UI.Icon(bt, "lock", 50).C(45, -38, 50, 50);
+                }
                 string cap = claimed ? "Claimed" : can ? "CLAIM!" : "Wave " + Meta.StarWave(camp, star);
                 UI.Label(bt, cap, 3, claimed ? Pal.Grey : can ? Pal.Yellow : Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(20, 46, 6, 6);
                 if (claimed) UI.Icon(bt, "check", 64).C(52, -44, 64, 64);

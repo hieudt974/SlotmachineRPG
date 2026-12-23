@@ -8,12 +8,33 @@ namespace SB
     public partial class RunController
     {
         Popup evolvePop;
+        const float EvolveDelay = 0.45f;      // lets the absorb effect play before the popup comes up
+        float evolveAt = -1f;                 // unscaled time to ask for the open skill picks, < 0 = nothing to ask
 
-        /// Loops while evolutions are open: a big absorb can cross two milestones at once.
-        void ShowEvolve(HeroPiece p)
+        /// The next hero that still has to choose a skill, first the given one. Null = none.
+        HeroPiece NextPick(HeroPiece first = null)
+        {
+            if (first != null && first.NeedsPick && run.units.Contains(first)) return first;
+            foreach (var p in run.units) if (p.NeedsPick) return p;
+            return null;
+        }
+
+        /// Asks for the open skill picks once the player's hands are free. It looks at the field, not at the absorb that
+        /// started it, so quick absorbs (same hero or another one) never lose an evolution.
+        void TickEvolve()
+        {
+            if (evolveAt < 0f || Time.unscaledTime < evolveAt) return;
+            if (phase != RunPhase.Ready || spinning || downPiece != null || Popup.open.Count > 0) return;
+            ShowEvolve();
+        }
+
+        /// Loops until every pick is made: a big absorb can cross two milestones at once, and several heroes may be waiting.
+        void ShowEvolve(HeroPiece first = null)
         {
             if (evolvePop != null && evolvePop.root) return;
-            if (!p.NeedsPick || !run.units.Contains(p)) { TutorialAfterMerge(); return; }
+            evolveAt = -1f;
+            var p = NextPick(first);
+            if (p == null) { TutorialAfterMerge(); return; }
             var def = run.deck[p.deckIdx];
             int stage = p.picks.Count, form = stage + 2;          // the form this skill belongs to
             var pop = new Popup("EVOLUTION!", 1020, 1360, false);
@@ -37,14 +58,14 @@ namespace SB
             for (int i = 0; i < 2; i++)
             {
                 int c = i; var sk = opt[i];
-                var row = UI.Btn(body, sk.Active ? "card_epic" : "card_rare", null, () =>
+                var row = UI.Btn(body, "skill_row", null, () =>
                 {
                     if (!p.NeedsPick || p.picks.Count != stage) return;
                     run.Pick(p, c);
                     Sfx.Play("card_pick");
                     evolvePop = null;
                     pop.Close();
-                    Fx.Play("buff_up", p.pos + new Vector2(0, 0.7f), 1.2f);
+                    Fx.Play("buff_up", p.pos, 1.2f);
                     Fx.Text(p.pos + new Vector2(0, 2.2f), sk.name, Pal.Yellow, 4);
                     ShowEvolve(p);
                 });
@@ -57,9 +78,11 @@ namespace SB
         /// Icon, name, kind and description of a skill.
         static void SkillRow(Transform t, SkillDef sk, float x, float y, float w)
         {
-            UI.Img(t, Art.Skill(sk.id)).TL(x, y + 10, 160, 160);
+            UI.Img(t, Art.Skill("Field/" + sk.id)).TL(x, y + 10, 160, 160);
             var n = UI.Label(t, sk.name, 4, Pal.Yellow, TextAnchor.UpperLeft, true, true); n.wrap = false; n.TL(x + 184, y, w - 184, 56);
-            var k = UI.Label(t, sk.Kind, 2, sk.Active ? Pal.Cyan : sk.kind == "ATTACK" ? Pal.Orange : Pal.Green, TextAnchor.UpperLeft, true, true); k.wrap = false; k.TL(x + 184, y + 56, w - 184, 34);
+            string mark = sk.Active ? "active" : sk.kind == "ATTACK" ? "attack" : "passive";
+            UI.Icon(t, "kind_" + mark, 30).TL(x + 184, y + 57, 30, 30);
+            var k = UI.Label(t, sk.Kind, 2, sk.Active ? Pal.Cyan : sk.kind == "ATTACK" ? Pal.Orange : Pal.Green, TextAnchor.UpperLeft, true, true); k.wrap = false; k.TL(x + 220, y + 56, w - 220, 34);
             UI.Label(t, sk.desc, 3, Color.white, TextAnchor.UpperLeft, false, true).TL(x + 184, y + 92, w - 184, 150);
         }
 

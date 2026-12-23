@@ -10,6 +10,9 @@ namespace SB
     {
         /// How often the bot makes the good choice when it absorbs or picks a card; otherwise it takes a random one (a new player: 0.3).
         public static float Focus = 1f;
+        /// Spend Essence on rerolls until one of the first Wanted cards of Prefer shows up.
+        public static bool Rerolls = true;
+        public static int Wanted = 10;
         public static List<string> DefaultDeck;      // null = the starters
 
         public class Result
@@ -17,6 +20,7 @@ namespace SB
             public bool won; public int waves; public int wallHp; public float battleTime; public int heroDeaths; public int pieces, maxLevel, sumLevel;
             public float[] waveTime; public int[] waveWall;
             public int spins, hitSpins, heroes, nudgeHeroes, maxMiss, natural, pity, card, sold;
+            public int essEarned, essLeft, rerolls, offers, bought;
         }
 
         /// Cards the bot likes best, strongest first; any other card is taken as it comes.
@@ -50,16 +54,27 @@ namespace SB
                 var offer = run.RollCards(run.WaveKind != WaveType.Normal);
                 if (offer.Count > 0)
                 {
-                    CardDef pick = offer[0];
-                    int best = 999;
-                    foreach (var c in offer) { int k = System.Array.IndexOf(Prefer, c.id); if (k >= 0 && k < best) { best = k; pick = c; } }
-                    if (run.Rand() >= Focus) pick = offer[run.Rand(offer.Count)];
-                    run.TakeCard(pick);
-                    if (pick.id == "slot_old_crown") run.favoredHero = StrongestHero(run);
+                    res.offers++;
+                    int best = Best(run, offer, out var pick);
+                    // nothing it likes and can pay: reroll while enough is left to buy an Uncommon card afterwards
+                    while (Rerolls && best >= Wanted && run.essence >= run.RerollCost + Db.CardPrices[1])
+                    {
+                        var next = run.Reroll(run.WaveKind != WaveType.Normal);
+                        res.rerolls++;
+                        if (next.Count == 0) break;
+                        offer = next; best = Best(run, offer, out pick);
+                    }
+                    if (run.Rand() >= Focus) { var any = offer[run.Rand(offer.Count)]; if (run.CanBuy(any)) pick = any; }
+                    if (pick != null && run.BuyCard(pick))
+                    {
+                        res.bought++;
+                        if (pick.id == "slot_old_crown") run.favoredHero = StrongestHero(run);
+                    }
                 }
                 run.wave++;
                 run.BeginWave();
             }
+            res.essEarned = run.essenceEarned; res.essLeft = run.essence;
             res.waves = run.wavesCleared; res.wallHp = run.wallHp;
             res.spins = run.totalSpins; res.hitSpins = run.slot.statHitSpins; res.maxMiss = run.slot.statMaxMissStreak;
             res.natural = run.slot.statNatural; res.pity = run.slot.statPity; res.card = run.slot.statCard;
@@ -69,6 +84,20 @@ namespace SB
         }
 
         static int statHeroes, statNudge, statSold;
+
+        /// The bot's favourite card among those it can pay for and its rank (999 = none of the preferred ones); null = nothing affordable.
+        static int Best(RunState run, List<CardDef> offer, out CardDef pick)
+        {
+            pick = null; int best = 999;
+            foreach (var c in offer)
+            {
+                if (!run.CanBuy(c)) continue;
+                int k = System.Array.IndexOf(Prefer, c.id);
+                if (pick == null) pick = c;
+                if (k >= 0 && k < best) { best = k; pick = c; }
+            }
+            return best;
+        }
 
         static void Place(RunState run, List<LineHit> hits, bool nudge = false)
         {
@@ -174,14 +203,14 @@ namespace SB
         public static string Line(int camp, int lv, int star, int runs, float skill = 1f)
         {
             var c = Db.Camp(camp);
-            float spins = 0, hitSpins = 0, heroes = 0, nh = 0, nat = 0, pity = 0, card = 0, sold = 0; int maxMiss = 0;
+            float spins = 0, hitSpins = 0, heroes = 0, nh = 0, nat = 0, pity = 0, card = 0, sold = 0, ee = 0, el = 0, rr = 0, of = 0, bo = 0; int maxMiss = 0;
             int wins = 0; float waves = 0, wall = 0, deaths = 0, time = 0, pieces = 0, tier = 0, suml = 0;
             var wt = new float[c.waves]; var ww = new float[c.waves]; var cnt = new int[c.waves];
             for (int i = 0; i < runs; i++)
             {
                 var r = Play(camp, lv, star, 1000 + i * 7919 + camp * 31, null, skill);
                 if (r.won) wins++;
-                spins += r.spins; hitSpins += r.hitSpins; heroes += r.heroes; nh += r.nudgeHeroes; maxMiss = Mathf.Max(maxMiss, r.maxMiss); nat += r.natural; pity += r.pity; card += r.card; sold += r.sold;
+                spins += r.spins; hitSpins += r.hitSpins; heroes += r.heroes; nh += r.nudgeHeroes; maxMiss = Mathf.Max(maxMiss, r.maxMiss); nat += r.natural; pity += r.pity; card += r.card; sold += r.sold; ee += r.essEarned; el += r.essLeft; rr += r.rerolls; of += r.offers; bo += r.bought;
                 waves += r.waves; wall += r.wallHp; deaths += r.heroDeaths; time += r.battleTime; pieces += r.pieces; tier += r.maxLevel; suml += r.sumLevel;
                 for (int w = 0; w < c.waves; w++) if (r.waveTime[w] > 0) { wt[w] += r.waveTime[w]; ww[w] += r.waveWall[w]; cnt[w]++; }
             }
@@ -193,6 +222,7 @@ namespace SB
                 spins / wv, 100f * hitSpins / Mathf.Max(1f, spins), heroes / wv, nh / wv, heroes / Mathf.Max(1f, spins), maxMiss);
             sb.AppendFormat("    hits: natural {0:0}%  pity {1:0}%  card {2:0}% of spins   sold/run {3:0.0}\n",
                 100f * nat / Mathf.Max(1f, spins), 100f * pity / Mathf.Max(1f, spins), 100f * card / Mathf.Max(1f, spins), sold / runs);
+            sb.AppendFormat("    essence/run: earned {0:0.0}  left {1:0.0}   rerolls {2:0.0}, bought {4:0.0} in {3:0.0} offers\n", ee / runs, el / runs, rr / runs, of / runs, bo / runs);
             sb.Append("    t/wall per wave:");
             for (int w = 0; w < c.waves; w++) if (cnt[w] > 0) sb.AppendFormat(" {0:0}s/{1:0}", wt[w] / cnt[w], ww[w] / cnt[w]);
             sb.Append("\n");

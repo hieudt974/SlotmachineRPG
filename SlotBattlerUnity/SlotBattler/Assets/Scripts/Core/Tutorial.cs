@@ -80,6 +80,7 @@ namespace SB
         public void Build()
         {
             self = (RectTransform)transform;
+            if (FieldSkin.InRun || FieldSkin.InCamp) gameObject.AddComponent<FieldSkin>();
             if (hasTarget && force)
                 for (int i = 0; i < 4; i++) dims[i] = UI.Solid(self, new Color(0.05f, 0.04f, 0.1f, 0.6f), true, "dim" + i).RT();
             if (!hasTarget && !hintOnly)

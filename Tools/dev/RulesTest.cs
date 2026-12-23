@@ -81,6 +81,31 @@ public static class RulesTest
         Save.Load();
     }
 
+    /// Essence: income per wave and the rising price of a reroll.
+    static void Essence()
+    {
+        foreach (var c in Db.Camps)
+            for (int w = 1; w <= c.waves; w++)
+                Check("essence: 4 per wave, 7 for an elite wave, none for the last", Db.EssenceOf(c, w) == (w == c.waves ? 0 : Db.TypeOfWave(c, w) == WaveType.Elite ? 7 : 4));
+        var run = new RunState(Db.Camp(3), new List<string>(Db.StarterDeck), 7);
+        run.RollCards(false);
+        Check("essence: no reroll without Essence", !run.CanReroll);
+        run.GainEssence(5);
+        run.Reroll(false); Check("essence: the first reroll costs 1", run.essence == 4 && run.RerollCost == 2);
+        run.Reroll(false); Check("essence: the second one costs 2", run.essence == 2 && run.RerollCost == 3 && !run.CanReroll);
+        run.RollCards(false); Check("essence: a new offer starts at 1 again", run.RerollCost == 1);
+        int[] price = { 2, 3, 5, 8 };
+        foreach (var c in Db.Cards)
+        {
+            var r = new RunState(Db.Camp(3), new List<string>(Db.StarterDeck), 7);
+            int p = price[(int)c.rarity];
+            r.GainEssence(p - 1);
+            Check("cards: too little Essence buys nothing and costs nothing", !r.BuyCard(c) && !r.Has(c.id) && r.essence == p - 1);
+            r.GainEssence(1);
+            Check("cards: 2 / 3 / 5 / 8 Essence by rarity", r.BuyCard(c) && r.Has(c.id) && r.essence == 0);
+        }
+    }
+
     public static int Main()
     {
         Save.persist = false; Sfx.mute = true; Save.Load();
@@ -147,6 +172,20 @@ public static class RulesTest
             int picks = 0; while (t.NeedsPick) { var o = run.PickOptions(t); Check("evolve: 2 different skills to choose from", o.Length == 2 && o[0].id != o[1].id); run.Pick(t, seed % 2); picks++; }
             Check("evolve: picks = form - 1", picks == t.Form - 1 && run.SkillsOf(t).Count == picks);
         }
+        foreach (var m in new[] { new[] { 5, 4 }, new[] { 10, 8 }, new[] { 15, 15 }, new[] { 20, 25 } })
+        {
+            var tr = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); var hero = tr.PlaceNew(0); int fed = 0;
+            while (hero.level < m[0]) { tr.Absorb(tr.PlaceNew(0), hero); fed++; }
+            Check("levels: level " + m[0] + " takes " + m[1] + " twins", fed == m[1] && hero.level == m[0]);
+        }
+        foreach (var c in new[] { new[] { 7, 2, 0 }, new[] { 2, 7, 1 }, new[] { 4, 4, 1 }, new[] { 1, 1, 1 } })   // level dragged, level dropped on, who stays
+        {
+            var mr = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); var two = new[] { mr.PlaceNew(0, c[0]), mr.PlaceNew(1, c[1]) };
+            var stay = two[c[2]]; var spot = two[1].pos; int sum = two[0].xp + two[1].xp;
+            mr.Merge(two[0], two[1]);
+            Check("merge: the higher level hero stays, on a tie the one dropped on", mr.units.Count == 1 && mr.units[0] == stay && stay.xp == sum);
+            Check("merge: the survivor stands where it was dropped", stay.pos.x == spot.x && stay.pos.y == spot.y);
+        }
         for (int l = 1; l <= Db.MaxLevel; l++)
         {
             Check("levels: forms change at 5, 10, 15", Db.Form(l) == (l >= 15 ? 4 : l >= 10 ? 3 : l >= 5 ? 2 : 1));
@@ -169,6 +208,7 @@ public static class RulesTest
         }
         Traits();
         Joining();
+        Essence();
         foreach (var k in n) Console.WriteLine((bad.ContainsKey(k.Key) ? "FAIL " + bad[k.Key] + "/" : "ok   ") + k.Value + "  " + k.Key);
         return fails > 0 ? 1 : 0;
     }

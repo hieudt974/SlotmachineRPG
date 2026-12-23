@@ -27,7 +27,7 @@ namespace SB
     {
         public CampDef camp;
         public int wave = 1;
-        public int gold, essence;
+        public int gold, essence, essenceEarned;
         public int wallHp = Db.WallHp;
         public HeroDef[] deck = new HeroDef[5];
         public HeroSave[] deckSave = new HeroSave[5];
@@ -123,11 +123,13 @@ namespace SB
             keepBonus = total > 0 ? Mathf.RoundToInt(Db.WaveGoldKeepMax * alive / (float)total) : 0;
             gold += chalice; chalice = 0;
             gold += pickGold; pickGold = 0;
-            int e = Db.EssencePerWave + Db.EssenceMilestone(wave);
-            essence += e;
+            int e = Db.EssenceOf(camp, wave);
+            GainEssence(e);
             wavesCleared = wave;
             return e;
         }
+
+        public void GainEssence(int n) { essence += n; essenceEarned += n; }
 
         /// A Nudge was used. Golden Crest gives the charge back when it made a line.
         public void NudgeDone(bool madeLine)
@@ -204,7 +206,18 @@ namespace SB
             Mathf.Min(Db.XpFor(Db.MaxLevel), target.xp + victim.xp + (victim.deckIdx == target.deckIdx ? Db.SameHeroBonus : 0));
         public int LevelAfter(HeroPiece victim, HeroPiece target) => Db.LevelOf(XpAfter(victim, target));
 
-        /// Sacrifice the dragged hero: the target stays where it stands and takes over its XP. True when it evolved.
+        /// Who survives when one hero is dropped on another: the higher level one, whichever was dragged. On a tie the one dropped on.
+        public static HeroPiece Keeper(HeroPiece dragged, HeroPiece target) => dragged.level > target.level ? dragged : target;
+
+        /// Drop one hero on another. The survivor stands where the drop happened. True when it evolved.
+        public bool Merge(HeroPiece dragged, HeroPiece target)
+        {
+            var keep = Keeper(dragged, target);
+            keep.pos = target.pos;
+            return Absorb(keep == dragged ? target : dragged, keep);
+        }
+
+        /// Sacrifice the victim: the target stays where it stands and takes over its XP. True when it evolved.
         public bool Absorb(HeroPiece victim, HeroPiece target)
         {
             int form = target.Form;
@@ -238,6 +251,12 @@ namespace SB
         // ---------------- roguelike cards ----------------
         /// Roll the 3 cards offered after a cleared wave. Each card rolls its own rarity.
         public List<CardDef> RollCards(bool afterElite)
+        {
+            rerollsThisOffer = 0;
+            return RollOffer(afterElite);
+        }
+
+        List<CardDef> RollOffer(bool afterElite)
         {
             var res = new List<CardDef>();
             bool noLegend = camp.index <= 2;   // camps 1-2: no Legendary yet
@@ -275,16 +294,23 @@ namespace SB
             return null;
         }
 
-        public bool CanReroll => essence >= Db.RerollCost;
+        int rerollsThisOffer;
+        public int RerollCost => Db.RerollCostAt(rerollsThisOffer);
+        public bool CanReroll => essence >= RerollCost;
         public List<CardDef> Reroll(bool afterElite)
         {
-            essence -= Db.RerollCost;
-            return RollCards(afterElite);
+            essence -= RerollCost; rerollsThisOffer++;
+            return RollOffer(afterElite);
         }
 
-        public void TakeCard(CardDef def)
+        public bool CanBuy(CardDef def) => essence >= Db.CardPrice(def);
+        /// Buy a card of the offer. False when the Essence does not reach.
+        public bool BuyCard(CardDef def)
         {
+            if (!CanBuy(def)) return false;
+            essence -= Db.CardPrice(def);
             cards.Add(new CardInst { def = def });
+            return true;
         }
     }
 }

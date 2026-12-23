@@ -16,8 +16,16 @@ namespace SB
         void BotDrag(Vector2 from, Vector2 to, string shot)
         {
             BoardDown(from); BoardDrag(from + new Vector2(60, 60)); BoardDrag(to);
-            if (shot != null) botAp.ShotOnce(shot);
+            BotHeldShot(shot);
             BoardUp(to);
+        }
+
+        /// Picture of the held hero, fully lifted.
+        void BotHeldShot(string shot)
+        {
+            if (shot == null || dragPiece == null) return;
+            dragPiece.view.TickIdle(0.3f);
+            botAp.ShotOnce(shot);
         }
 
         /// Taps the speed button: a new profile must be able to switch to x2 in camp 1.
@@ -25,6 +33,47 @@ namespace SB
         {
             speedBtn.onClick.Invoke();
             return Save.D.speed2 && BattleScale == 2f * Game.DevSpeed && speedBtn.LabelOf().text == "x2";
+        }
+
+        static bool botFastDone;
+        int botFast; float botFastT; bool botFastCut; HeroPiece botVictim, botTarget;
+
+        /// Quick absorbs: one hero evolves, and before its popup comes up the next drag starts and makes another one evolve.
+        /// No popup may cut into the drag, and both heroes must be asked for a skill without pressing BATTLE.
+        bool BotFastAbsorb(AutoPlay ap)
+        {
+            float now = Time.realtimeSinceStartup;
+            switch (botFast)
+            {
+                case 0:
+                    var a = run.PlaceNew(0, 4); var b = run.PlaceNew(1); botTarget = run.PlaceNew(2, 4); botVictim = run.PlaceNew(3);
+                    a.xp = botTarget.xp = Db.XpFor(5) - 1;   // one XP short of evolving
+                    a.pos = new Vector2(-4f, 2.5f); b.pos = new Vector2(-1.4f, 2.5f); botTarget.pos = new Vector2(1.4f, 2.5f); botVictim.pos = new Vector2(4f, 2.5f);
+                    for (int i = 0; i < run.units.Count - 4; i++) run.units[i].pos = new Vector2(-4f + i * 2f, -3.5f);
+                    RefreshBoard();
+                    BotDrag(BotScreen(b.pos), BotScreen(a.pos), null);
+                    Vector2 at = BotScreen(botVictim.pos);
+                    BoardDown(at); BoardDrag(at + new Vector2(60, 60)); BoardDrag(BotScreen(botTarget.pos));
+                    // dropped right after the first popup is due, on a timer: BotStep is not called while a popup is open
+                    Tw.Delay(EvolveDelay + 0.05f, () => { botFastCut = Popup.open.Count > 0; ap.ShotOnce("fast_absorb_held"); BoardUp(BotScreen(botTarget.pos)); });
+                    botFast = 1; botFastT = now;
+                    return true;
+                case 1:   // AutoPlay answers the popups; it only comes back here while none is open
+                    if (now - botFastT < 2.5f) return true;
+                    int open = 0; foreach (var p in run.units) if (p.NeedsPick) open++;
+                    bool ok = open == 0 && !botFastCut && botTarget.picks.Count == 1 && !run.units.Contains(botVictim);
+                    ap.Log("quick absorbs: " + (ok ? "ok" : "FAILED, heroes without their skill: " + open + ", popup during the drag: " + botFastCut)); if (!ok) AutoPlay.Errors++;
+                    // a high level hero dropped on a low one: the high one must stay, on the spot of the low one
+                    var low = run.PlaceNew(0); var high = botTarget; int highXp = high.xp;
+                    low.pos = new Vector2(0f, -1f); RefreshBoard();
+                    BotDrag(BotScreen(high.pos), BotScreen(low.pos), "high_on_low_held");
+                    ap.ShotOnce("high_on_low_done");
+                    bool kept = run.units.Contains(high) && !run.units.Contains(low) && high.xp > highXp && high.pos == new Vector2(0f, -1f) && high.view != null && low.view == null;
+                    ap.Log("high level dropped on low: " + (kept ? "ok" : "FAILED")); if (!kept) AutoPlay.Errors++;
+                    botFast = 2; botFastDone = true;
+                    return false;
+            }
+            return false;
         }
 
         /// The symbol with the most copies on the reels.
@@ -44,6 +93,7 @@ namespace SB
                 {
                     if (spinning) return;
                     string tag = "run" + run.camp.index;
+                    if (!run.tutorial && !botFastDone && BotFastAbsorb(ap)) return;
                     if (run.wave == 1) ap.ShotOnce(tag + "_ready_start");
                     if (run.units.Count == run.unitLimit) ap.ShotOnce(tag + "_at_limit"); else if (run.OverLimit) ap.ShotOnce(tag + "_over_limit");
                     if (AutoPlay.Quick && !run.tutorial && run.units.Count > 0)
@@ -84,6 +134,11 @@ namespace SB
                     if (free && !botMoved && run.units.Count > 0)
                     {
                         botMoved = true;
+                        // hold a hero over SELL, then let the drag be cancelled
+                        Vector2 at = BotScreen(run.units[0].pos);
+                        BoardDown(at); BoardDrag(at + new Vector2(60, 60)); BoardDrag(Game.I.cam.WorldToScreenPoint(spinBtn.RT().TransformPoint(spinBtn.RT().rect.center)));
+                        BotHeldShot(tag + "_sell_drag");
+                        CancelDrag();
                         BotDrag(BotScreen(run.units[0].pos), BotScreen(new Vector2(Db.ZoneXMin + 0.5f, Db.ZoneYMin + 0.5f)), tag + "_dragging");
                         ap.ShotOnce(tag + "_moved");
                         ShowUnit(run.units[0]);
@@ -127,7 +182,10 @@ namespace SB
                     if (btns.Length > 0)
                     {
                         ap.Log("camp " + run.camp.index + " wave " + run.wave + " cleared, wall " + run.wallHp + ", gold " + run.gold + ", heroes " + run.units.Count);
-                        btns[0].onClick.Invoke();
+                        // the first card it can pay for, else SKIP (the last button)
+                        int buy = -1;
+                        for (int i = 0; i < botOffer.Count && buy < 0; i++) if (run.CanBuy(botOffer[i])) buy = i;
+                        btns[buy >= 0 ? buy : btns.Length - 1].onClick.Invoke();
                     }
                     break;
                 }

@@ -43,6 +43,11 @@ namespace SB
         public float critChance, critMult = 2.5f, lifesteal;
         public bool undyingUsed;
 
+        /// Half the room the drawn body takes on the field. Only spaces the units out; hits and ranges use radius.
+        public float body = Db.BodyHero;
+        /// Melee: the place around the target this unit fights from (see BattleSim.PickFlank).
+        public int flank = -1; public Unit flankOf;
+
         // live state
         public float hp, maxHp;
         public readonly List<ShieldLayer> shields = new List<ShieldLayer>();
@@ -79,7 +84,20 @@ namespace SB
 
         // presentation hooks (set by the view, ignored in headless mode)
         public UnitView view;
-        public float animAttackT, hitFlash, facing = 1f;
+        public float hitFlash, facing = 1f;
+
+        // The attack animation runs on the clock of the sim, so a blow lands on the frame that shows it.
+        /// Every attack sheet has 6 frames and makes contact (or lets go of the arrow) on the third.
+        public const float StrikeAt = 2f / 6f;
+        public float animAttackT, animDur = 0.3f;      // time left and length of the swing
+        public Action strike;                          // what the running swing does on its contact frame (see BattleSim.Strike)
+        public void Swing(float dur) { animAttackT = animDur = dur; }
+        /// Straight to the contact frame: the wind-up was already shown (a cast, a leap).
+        public void SwingHit(float dur) { animDur = dur; animAttackT = dur * (1f - StrikeAt); }
+        public float SwingK => 1f - Mathf.Clamp01(animAttackT / animDur);
+        public bool WindingUp => animAttackT > animDur * (1f - StrikeAt) + 0.0001f;
+        /// Turrets fire on their first frame.
+        public bool NoWindUp => summon && moveSpd <= 0;
 
         public bool Alive => !dead;
         public bool Targetable => !dead && spawnT <= 0 && stealthT <= 0 && pos.y < Db.FieldTop + 0.2f;
@@ -96,6 +114,16 @@ namespace SB
         public float SkillCd => skillCdBase * (1f - Mathf.Min(Db.CdrCap, cdr)) * cdMult;
         public float CdOf(SkillInst s) => s.def.cd * (1f - Mathf.Min(Db.CdrCap, cdr)) * cdMult;
         public bool HasSkill => isHero ? actives.Count > 0 : skillCdBase > 0;
+        /// The basic attack or a skill is off cooldown. Until then a unit holds its ground (see BattleSim.TickUnit).
+        public bool CanAct
+        {
+            get
+            {
+                if (atkTimer <= 0 || !isHero && skillCdBase > 0 && skillTimer >= SkillCd) return true;
+                for (int i = 0; i < actives.Count; i++) if (actives[i].timer >= CdOf(actives[i])) return true;
+                return false;
+            }
+        }
         /// Charge of the skill that is closest to ready.
         public float SkillFill
         {
@@ -149,7 +177,7 @@ namespace SB
         public string sprite = "arrow";
         public float scale = 1f;
         public Action<Projectile> onHit, onMove;
-        public bool done;
+        public bool done, landed;      // landed: the view has drawn it at its goal
         public float rot;
     }
 

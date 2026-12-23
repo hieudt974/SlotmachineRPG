@@ -16,7 +16,7 @@ namespace SB
             if (!ok) return false;
             if (sk != null) sk.timer = 0; else u.skillTimer = 0;
             u.skillCount++;
-            u.animAttackT = 0.35f;
+            if (u.casting == null) u.Swing(SkillSwing);      // a cast holds its wind-up and swings when it resolves
             onSkill?.Invoke(u);
             if (sk != null) onText?.Invoke(u, sk.def.name, Pal.Yellow);
             return true;
@@ -35,7 +35,7 @@ namespace SB
             if (u.castT > 0) return;
             string id = u.casting;
             u.casting = null;
-            u.animAttackT = 0.3f;
+            u.SwingHit(SwingTime);
             if (u.isHero) ResolveHeroCast(u, id); else ResolveEnemyCast(u, id);
         }
 
@@ -43,7 +43,7 @@ namespace SB
         {
             u.state = UState.Skill;
             u.skillActive -= dt;
-            u.animAttackT = 0.12f;      // hold the strike pose while channelling
+            u.animAttackT = 0.12f; u.animDur = 0.2f;      // hold the strike pose while channelling
             u.tickT -= dt;
             while (u.tickT <= 0)
             {
@@ -55,6 +55,8 @@ namespace SB
         // =====================================================================================
         // heroes
         // =====================================================================================
+        /// Offset for effects that burst from their centre (hits, slashes, smoke). Sheets with their pivot on the ground
+        /// (heal, buff_up, star_fall, shield_up, coin_burst, explosions, ice_burst...) are played on the feet, without it.
         static readonly Vector2 Chest = new Vector2(0, 0.7f);
 
         /// Run something a little later (follow-up strikes, falling meteors).
@@ -128,9 +130,12 @@ namespace SB
                 if (u.Has("twin_axes")) After(0.14f, () =>
                 {
                     if (u.dead || t.dead) return;
-                    u.animAttackT = 0.22f;
-                    Damage(u, t, dmg * 0.65f, DmgKind.Basic); OnHeroHit(u, t);
-                    onVfx?.Invoke("hit_slash", t.pos + Chest + new Vector2(0.1f, -0.2f), 1f);
+                    ExtraSwing(u, 0.22f, () =>
+                    {
+                        if (t.dead) return;
+                        Damage(u, t, dmg * 0.65f, DmgKind.Basic); OnHeroHit(u, t);
+                        onVfx?.Invoke("hit_slash", t.pos + Chest + new Vector2(0.1f, -0.2f), 1f);
+                    });
                 });
                 if (u.Has("fan_of_knives") && u.basicCount % 3 == 0)
                 {
@@ -155,7 +160,7 @@ namespace SB
         void Burst(Unit u, Unit t, float dmg) => Shoot(u, t, "orb_arcane", 11f, p =>
         {
             Vector2 at = p.to - new Vector2(0, 0.6f);
-            onVfx?.Invoke("explosion_small", at + Chest, 1.2f);
+            onVfx?.Invoke("explosion_small", at, 1.2f);
             foreach (var e in InRadius(enemies, at, 1.4f)) Damage(u, e, dmg * 1.2f, DmgKind.Skill);
         }).scale = 1.6f;
 
@@ -205,6 +210,9 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ active skills
+        // Effects with a wind-up of their own hurt when the picture does: the pillar of light comes down, the ice breaks out, the wave curls over.
+        const float BeamHit = 0.13f, IceHit = 0.13f, WaveHit = 0.5f;
+
         bool CastHero(Unit u, string id)
         {
             var t = u.target;
@@ -219,16 +227,19 @@ namespace SB
                 case "shield_bash":
                 {
                     if (dist > u.range + t.radius + 0.4f) return false;
-                    foreach (var e in InCone(enemies, u.pos, dir, 2.2f, 120f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1.2f); }
-                    onVfx?.Invoke("shield_up", u.pos + dir * 0.9f + Chest, 1f); onVfx?.Invoke("crit_hit", t.pos + Chest, 1.2f);
-                    onSfx?.Invoke("hit_heavy");
+                    Strike(u, () =>
+                    {
+                        onVfx?.Invoke("shield_up", u.pos + dir * 0.9f, 1f); onVfx?.Invoke("crit_hit", t.pos + Chest, 1.2f);
+                        onSfx?.Invoke("hit_heavy");
+                        foreach (var e in InCone(enemies, u.pos, dir, 2.2f, 120f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1.2f); }
+                    });
                     return true;
                 }
                 case "guardian_banner":
                 {
                     if (dist > 5f) return false;
                     foreach (var h in InRadius(heroes, u.pos, 4f)) { Shield(u, h, u.maxHp * 0.15f, 4f); h.AddBuff("banner", 4f, atk: 0.15f); }
-                    onVfx?.Invoke("magic_circle", u.pos, 1.6f); onVfx?.Invoke("buff_up", u.pos + Chest, 1.2f);
+                    onVfx?.Invoke("magic_circle", u.pos, 1.6f); onVfx?.Invoke("buff_up", u.pos, 1.2f);
                     onSfx?.Invoke("shield");
                     return true;
                 }
@@ -241,7 +252,7 @@ namespace SB
                     {
                         onVfx?.Invoke("ground_slam", at, 1.1f); onSfx?.Invoke("explosion");
                         foreach (var e in InRadius(enemies, at, 2.4f)) Damage(u, e, dmg, DmgKind.Skill);
-                        foreach (var h in InRadius(heroes, u.pos, 4f)) { Heal(u, h, u.maxHp * 0.12f); onVfx?.Invoke("heal", h.pos + Chest, 0.8f); }
+                        foreach (var h in InRadius(heroes, u.pos, 4f)) { Heal(u, h, u.maxHp * 0.12f); onVfx?.Invoke("heal", h.pos, 0.8f); }
                     });
                     return true;
                 }
@@ -253,18 +264,29 @@ namespace SB
                     for (int k = 0; k < 3; k++) After(0.01f + 0.2f * k, () =>
                     {
                         if (u.dead) return;
-                        u.animAttackT = 0.2f;
                         onVfx?.Invoke("axe_whirl", u.pos + new Vector2(0, 0.6f), 1f); onSfx?.Invoke("hit_melee");
-                        foreach (var e in InRadius(enemies, u.pos, 1.9f)) { Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e); }
+                        ExtraSwing(u, 0.2f, () => { foreach (var e in InRadius(enemies, u.pos, 1.9f)) { Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e); } });
                     });
+                    u.atkTimer = Mathf.Max(u.atkTimer, 0.62f);      // no axe swing in the middle of the spin
                     return true;
                 }
                 case "earthsplitter":
                 {
                     if (dist > 4.5f) return false;
-                    for (int k = 1; k <= 4; k++) { Vector2 at = u.pos + dir * (1.3f * k); After(0.06f * k, () => onVfx?.Invoke("ground_slam", at, 0.55f)); }
-                    onSfx?.Invoke("hit_heavy");
-                    foreach (var e in InLine(enemies, u.pos, dir, 5.6f, 0.8f)) { Damage(u, e, u.Atk * 2.3f, DmgKind.Skill); Stun(e, 0.8f); }
+                    Strike(u, () =>
+                    {   // the crack runs away from him and throws up whoever it reaches
+                        Vector2 a = u.pos; float dmg = u.Atk * 2.3f; var done = new HashSet<Unit>();
+                        onSfx?.Invoke("hit_heavy");
+                        for (int k = 1; k <= 4; k++)
+                        {
+                            Vector2 at = a + dir * (1.3f * k); float len = k == 4 ? 5.6f : 1.3f * k + 0.4f;
+                            After(0.06f * (k - 1), () =>
+                            {
+                                onVfx?.Invoke("ground_slam", at, 0.55f);
+                                foreach (var e in InLine(enemies, a, dir, len, 0.8f)) if (done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 0.8f); }
+                            });
+                        }
+                    });
                     return true;
                 }
                 case "meteor_axe":
@@ -277,8 +299,8 @@ namespace SB
                     After(0.45f, () =>
                     {
                         if (u.dead) return;
-                        u.pos = u.airTo; ClampToField(u); u.animAttackT = 0.3f;
-                        onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 1.2f); onVfx?.Invoke("ground_slam", at, 1f); onSfx?.Invoke("explosion");
+                        u.pos = u.airTo; ClampToField(u); u.airT = u.airMax = 0; u.SwingHit(SwingTime);
+                        onVfx?.Invoke("explosion_big", at, 1.2f); onVfx?.Invoke("ground_slam", at, 1f); onSfx?.Invoke("explosion");
                         foreach (var e in InRadius(enemies, at, 2.3f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 1.2f); }
                     });
                     return true;
@@ -298,8 +320,12 @@ namespace SB
                     ClampToField(u);
                     u.facing = -side.x; u.target = best;
                     onVfx?.Invoke("smoke_poof", from + Chest, 0.8f); onVfx?.Invoke("dash_trail", u.pos + Chest, 1f);
-                    onVfx?.Invoke("claw_swipe", best.pos + Chest, 1f); onSfx?.Invoke("hit_heavy");
-                    Damage(u, best, u.Atk * 2.4f, DmgKind.Skill); OnHeroHit(u, best);
+                    Strike(u, () =>
+                    {
+                        if (best.dead) return;
+                        onVfx?.Invoke("claw_swipe", best.pos + Chest, 1f); onSfx?.Invoke("hit_heavy");
+                        Damage(u, best, u.Atk * 2.4f, DmgKind.Skill); OnHeroHit(u, best);
+                    });
                     u.stealthT = 1.2f;
                     u.atkTimer = Mathf.Min(u.atkTimer, 0.2f);
                     return true;
@@ -323,25 +349,33 @@ namespace SB
                 case "multishot":
                 {
                     if (dist > u.range + 0.5f) return false;
-                    var l = Closest(u.pos, u.range + 2f);
-                    if (l.Count == 0) return false;
+                    if (Closest(u.pos, u.range + 2f).Count == 0) return false;
                     float dmg = u.Atk; bool frost = u.Has("frost_arrows"); string sprite = frost ? "arrow_frost" : u.form >= 3 ? "arrow_leaf" : "arrow";
-                    for (int i = 0; i < 5; i++) Shoot(u, l[i % l.Count], sprite, 12f + i, p => ArrowHit(u, p.target, dmg, frost, sprite, 0));
+                    Strike(u, () =>
+                    {
+                        var l = Closest(u.pos, u.range + 2f);
+                        for (int i = 0; i < 5 && l.Count > 0; i++) Shoot(u, l[i % l.Count], sprite, 12f + i, p => ArrowHit(u, p.target, dmg, frost, sprite, 0));
+                    });
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }
                 case "power_shot":
                 {
                     if (dist > u.range + 1f) return false;
-                    Vector2 a = u.pos; float dmg = u.Atk * 2.8f;
-                    var done = new HashSet<Unit>();
-                    var pr = ShootAt(u, u.pos + dir * 11f + new Vector2(0, 0.6f), "arrow_power", 18f, null);
-                    pr.onMove = p =>
+                    float dmg = u.Atk * 2.8f;
+                    Strike(u, () =>
                     {
-                        Vector2 q = p.pos - new Vector2(0, 0.7f);
-                        foreach (var e in InRadius(enemies, q, 0.7f))
-                            if (done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", e.pos + Chest, 1f); onSfx?.Invoke("hit_heavy"); }
-                    };
+                        Vector2 a = u.pos, d = !t.dead && (t.pos - a).sqrMagnitude > 0.01f ? (t.pos - a).normalized : dir;
+                        var done = new HashSet<Unit>();
+                        var pr = ShootAt(u, a + d * 11f + new Vector2(0, 0.6f), "arrow_power", 18f, null);
+                        pr.onMove = p =>
+                        {
+                            Vector2 q = p.pos - new Vector2(0, 0.7f);
+                            // whoever stands in the lane is hit when the arrow gets there, not while it is still on its way
+                            foreach (var e in InLine(enemies, q - d * 1.2f, d, 1.2f, 0.7f))
+                                if (Vector2.Dot(e.pos - q, d) <= 0.2f && done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", e.pos + Chest, 1f); onSfx?.Invoke("hit_heavy"); }
+                        };
+                    });
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }
@@ -349,20 +383,25 @@ namespace SB
                 {
                     if (dist > u.range + 1.5f) return false;
                     Vector2 at = BestSpot(u, u.range + 1.5f, 2.3f); float dmg = u.Atk * 0.45f;
-                    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 3f, tick = 99f, color = Pal.Green });
+                    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 3.3f, tick = 99f, color = Pal.Green });
                     AddZone(new Zone
                     {
                         kind = ZoneKind.Vfx, pos = at, dur = 3.02f, tick = 0.3f,
                         onTick = z =>
                         {
-                            foreach (var e in InRadius(enemies, at, 2.3f)) Damage(u, e, dmg, DmgKind.Skill);
                             for (int k = 0; k < 3; k++)
                             {
+                                bool first = k == 0;      // the volley hurts when it comes down
                                 Vector2 q = at + new Vector2(Rand(-1.9f, 1.9f), Rand(-1.3f, 1.3f));
-                                var p = ShootAt(u, q, u.Has("frost_arrows") ? "arrow_frost" : "arrow_leaf", 26f, pp => onVfx?.Invoke("hit_spark", pp.to, 0.7f));
+                                var p = ShootAt(u, q, u.Has("frost_arrows") ? "arrow_frost" : "arrow_leaf", 26f, pp =>
+                                {
+                                    onVfx?.Invoke("hit_spark", pp.to, 0.7f);
+                                    if (!first) return;
+                                    onSfx?.Invoke("hit_arrow");
+                                    foreach (var e in InRadius(enemies, at, 2.3f)) Damage(u, e, dmg, DmgKind.Skill);
+                                });
                                 p.pos = p.from = q + new Vector2(1.6f, 7f);
                             }
-                            onSfx?.Invoke("hit_arrow");
                         },
                     });
                     onSfx?.Invoke("skill_cast");
@@ -373,12 +412,12 @@ namespace SB
                 {
                     if (dist > u.range + 1.5f) return false;
                     float dmg = u.Atk * 2.1f, burn = u.Atk * 0.25f;
-                    Shoot(u, t, "fireball", 10f, p =>
+                    Strike(u, () => Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, "fireball", 10f, p =>
                     {
                         Vector2 at = p.to - new Vector2(0, 0.6f);
-                        onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 1f); onSfx?.Invoke("explosion");
+                        onVfx?.Invoke("explosion_big", at, 1f); onSfx?.Invoke("explosion");
                         foreach (var e in InRadius(enemies, at, 1.7f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, "burn", burn, 3f, 1); }
-                    });
+                    }));
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }
@@ -386,8 +425,16 @@ namespace SB
                 {
                     if (dist > u.range + 1f) return false;
                     Vector2 at = BestSpot(u, u.range + 1f, 2.5f);
-                    onVfx?.Invoke("ice_burst", at + new Vector2(0, 0.4f), 1.6f); onVfx?.Invoke("frost_ground", at, 1.4f); onSfx?.Invoke("ice");
-                    foreach (var e in InRadius(enemies, at, 2.5f)) { Damage(u, e, u.Atk * 1.5f, DmgKind.Skill); Stun(e, 1.5f); Slow(e, 0.4f, 3f); }
+                    Strike(u, () =>
+                    {
+                        float dmg = u.Atk * 1.5f;
+                        onVfx?.Invoke("ice_burst", at, 1.6f); onSfx?.Invoke("ice");
+                        After(IceHit, () =>
+                        {
+                            onVfx?.Invoke("frost_ground", at, 1.4f);
+                            foreach (var e in InRadius(enemies, at, 2.5f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 1.5f); Slow(e, 0.4f, 3f); }
+                        });
+                    });
                     return true;
                 }
                 case "meteor_storm":
@@ -402,7 +449,7 @@ namespace SB
                         Vector2 at = e.pos;
                         var p = ShootAt(u, at + new Vector2(0, 0.4f), "fireball", 17f, pp =>
                         {
-                            onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), 0.85f); onSfx?.Invoke("explosion");
+                            onVfx?.Invoke("explosion_big", at, 0.85f); onSfx?.Invoke("explosion");
                             foreach (var o in InRadius(enemies, at, 1.4f)) Damage(u, o, dmg, DmgKind.Skill);
                         });
                         p.pos = p.from = at + new Vector2(2.4f, 8f); p.scale = 1.3f;
@@ -442,7 +489,7 @@ namespace SB
             u.undyingUsed = true;
             u.hp = u.maxHp * 0.5f;
             onText?.Invoke(u, "UNDYING", Pal.Yellow);
-            onVfx?.Invoke("explosion_big", u.pos + new Vector2(0, 0.5f), 1.2f); onVfx?.Invoke("star_fall", u.pos + Chest, 1f); onSfx?.Invoke("shield");
+            onVfx?.Invoke("explosion_big", u.pos, 1.2f); onVfx?.Invoke("star_fall", u.pos, 1f); onSfx?.Invoke("shield");
             foreach (var e in InRadius(enemies, u.pos, 2.4f)) { Damage(u, e, u.Atk * 2.5f, DmgKind.Skill); Knockback(e, (e.pos - u.pos).normalized, 1.2f, 0.25f); }
         }
 
@@ -537,30 +584,38 @@ namespace SB
                 case "stomp":
                 {
                     float r = boss ? 3.4f : 2.6f;
-                    onVfx?.Invoke("ground_slam", u.pos, r / 2.6f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, u.pos, r / 2.6f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InRadius(heroes, u.pos, r)) { Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill); Stun(h, boss ? 1.5f : 1f); }
                     break;
                 }
                 case "thrust":
                 {
                     float len = boss ? 6f : 4.2f;
-                    onVfx?.Invoke("dash_trail", u.pos + new Vector2(0, 0.6f) + u.aimDir * 0.5f, 1.2f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, u.pos + new Vector2(0, 0.6f) + u.aimDir * 0.5f, 1.2f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InLine(heroes, u.pos, u.aimDir, len, boss ? 0.8f : 0.6f)) { Damage(u, h, u.Atk * (boss ? 2.2f : 1.8f), DmgKind.Skill); Knockback(h, u.aimDir, boss ? 1.5f : 1f, 0.25f); }
                     break;
                 }
                 case "charge":
                 {
-                    Vector2 a = u.pos;
+                    const float speed = 18f, nose = 1f;
+                    Vector2 a = u.pos, dir = u.aimDir; float dmg = u.Atk * 2.2f;
                     onSfx?.Invoke("hit_heavy");
-                    foreach (var h in InLine(heroes, a, u.aimDir, 6.5f, 0.9f)) { Damage(u, h, u.Atk * 2.2f, DmgKind.Skill); Knockback(h, new Vector2(-u.aimDir.y, u.aimDir.x) * (Rand() < 0.5f ? 1 : -1), 1.4f, 0.25f); onVfx?.Invoke("crit_hit", h.pos + Chest, 1f); }
-                    for (int k = 0; k < 4; k++) onVfx?.Invoke("smoke_poof", a + u.aimDir * (1.2f * k), 0.9f);
-                    u.kbVel = u.aimDir * 18f; u.kbT = 0.26f;
+                    // it runs its lane and tramples each hero as it gets there
+                    foreach (var h in InLine(heroes, a, dir, 6.5f, 0.9f))
+                        After(Mathf.Max(0f, Vector2.Dot(h.pos - a, dir) - nose) / speed, () =>
+                        {
+                            if (u.dead || h.dead) return;
+                            Damage(u, h, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", h.pos + Chest, 1f);
+                            Knockback(h, new Vector2(-dir.y, dir.x) * (Rand() < 0.5f ? 1 : -1), 1.4f, 0.25f);
+                        });
+                    for (int k = 0; k < 4; k++) { Vector2 at = a + dir * (1.2f * k); After(1.2f * k / speed, () => onVfx?.Invoke(u.enemy.id, at, 0.9f)); }
+                    u.kbVel = dir * speed; u.kbT = 0.3f;
                     break;
                 }
                 case "sweep":
                 {
                     float r = boss ? 3.6f : 2.6f;
-                    onVfx?.Invoke("hit_slash", u.pos + u.aimDir * 1.2f + new Vector2(0, 0.6f), 2f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, u.pos + u.aimDir * 1.2f + new Vector2(0, 0.6f), 2f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InCone(heroes, u.pos, u.aimDir, r, 130f)) { Damage(u, h, u.Atk * (boss ? 1.8f : 1.5f), DmgKind.Skill); Knockback(h, (h.pos - u.pos).normalized, boss ? 3f : 2f, 0.3f); }
                     break;
                 }
@@ -570,7 +625,7 @@ namespace SB
                     if (t == null || t.dead) t = Nearest(u, heroes);
                     if (t == null) break;
                     float dmg = u.Atk * 2.5f;
-                    var p = Shoot(u, t, u.enemy.proj, 13f, pr => { if (pr.target != null && !pr.target.dead) { Damage(u, pr.target, dmg, DmgKind.Skill); onVfx?.Invoke("crit_hit", pr.target.pos + new Vector2(0, 0.7f), 1f); onSfx?.Invoke("hit_heavy"); } });
+                    var p = Shoot(u, t, u.enemy.proj, 13f, pr => { if (pr.target != null && !pr.target.dead) { Damage(u, pr.target, dmg, DmgKind.Skill); onVfx?.Invoke(u.enemy.id, pr.target.pos + new Vector2(0, 0.7f), 1f); onSfx?.Invoke("hit_heavy"); } });
                     p.scale = 1.8f;
                     break;
                 }
@@ -578,7 +633,7 @@ namespace SB
                 {
                     Heal(u, u, u.maxHp * 0.08f);
                     onVfx?.Invoke("heal", u.pos, 1.5f);
-                    onVfx?.Invoke("ground_slam", u.pos, 0.9f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, u.pos, 0.9f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InRadius(heroes, u.pos, 2.4f)) Damage(u, h, u.Atk * 1.2f, DmgKind.Skill);
                     break;
                 }
@@ -591,7 +646,7 @@ namespace SB
                     ClampToField(u);
                     u.target = t; u.stealthT = 0;
                     onVfx?.Invoke("smoke_poof", u.pos + new Vector2(0, 0.6f), 1.3f);
-                    onVfx?.Invoke("crit_hit", t.pos + new Vector2(0, 0.7f), 1.2f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, t.pos + new Vector2(0, 0.7f), 1.2f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InRadius(heroes, t.pos, boss ? 1.8f : 1.3f)) Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill);
                     u.atkTimer = 0.4f;
                     break;

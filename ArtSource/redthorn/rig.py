@@ -81,7 +81,7 @@ class Pose:
         return self
 
     def shoot(self):
-        """Bow: the arrow leaves on the first frame of the sim, so draw is short and release long."""
+        """Bow: short draw, the arrow leaves on frame 3 (index 2), the contact frame of every attack (Unit.StrikeAt in the game)."""
         if self.k < 0:
             return self
         self.pull = [0.6, 1.0, 0.0, 0.0, 0.0, 0.2][self.k]

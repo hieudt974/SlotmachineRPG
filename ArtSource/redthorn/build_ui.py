@@ -281,6 +281,13 @@ simple("speed1", lambda c: c.pg(P(-7, -10, 10, 0, -7, 10), "cream", sh=2)); simp
 simple("token_upgrade", lambda c: (book(c, "blue"), c.pg(P(-1, -9, 6, -2, 2, -2, 2, 5, -4, 5, -4, -2, -8, -2), "gold", ol=1, sh=0)))
 @icon("token_break")
 def _(c): m = c.sp([(0, -12), (9, -7), (10, 4), (3, 12), (-6, 10), (-11, 1), (-7, -9)], "violet", sh=3); c.dst(m, [(-2, -11), (2, -4), (-3, 0), (2, 6), (0, 11)], 1.8, 1.8, R["violet"][2])
+@icon("essence")   # a round flask of glowing essence: pays for card rerolls in a run
+def _(c):
+    g = c.el(0, 3.5, 9.5, 9, "ghost", sh=0); n = c.raster([c.ell(0, 3.5, 8, 7.6)])
+    c.on(n, [P(-12, -12, 12, -12, 12, 16, -12, 16)], R["violet"][0]); c.on(n, [P(-12, 2, 12, 2, 12, 16, -12, 16)], R["pink"][1])
+    c.on(n, [P(-12, 8, 12, 8, 12, 16, -12, 16)], R["violet"][1]); c.on(n, [P(-12, 1, 12, 1, 12, 3, -12, 3)], R["pink"][2])
+    c.pg(P(-4, -12, 4, -12, 4, -8, -4, -8), "brown", sh=1); c.dot(-2, -7, 4, 3, R["ghost"][1])
+    c.on(None, [spts(1, 6, 4, 4, .3)], "#ffffff"); c.dot(-6, -2, 2, 3, "#ffffff")
 @icon("wall")
 def _(c): m = c.pg(P(-12, 11, -12, -10, -7, -10, -7, -6, -3, -6, -3, -10, 3, -10, 3, -6, 7, -6, 7, -10, 12, -10, 12, 11), "steel", sh=3); c.sp([(-4, 11, 1), (-4, 4), (0, 0), (4, 4), (4, 11, 1)], "brown", ol=2, sh=0); [c.dst(m, P(x, y, x + 5, y), 1.4, 1.4, R["steel"][0]) for x, y in ((-10, -2), (4, -2), (-11, 4), (7, 5))]
 

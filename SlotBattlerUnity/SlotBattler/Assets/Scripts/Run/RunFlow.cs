@@ -11,7 +11,19 @@ namespace SB
 
         static Color RarityColor(Rarity r) => r == Rarity.Legendary ? Pal.Gold : r == Rarity.Rare ? Art.Hex("d77bff") : r == Rarity.Uncommon ? Pal.Cyan : Pal.Light;
         static string RarityName(Rarity r) => r == Rarity.Legendary ? "LEGENDARY" : r == Rarity.Rare ? "RARE" : r == Rarity.Uncommon ? "UNCOMMON" : "COMMON";
-        static string RarityFrame(Rarity r) => r == Rarity.Legendary ? "card_legendary" : r == Rarity.Rare ? "card_epic" : "card_rare";
+        static string RarityFrame(Rarity r) => r == Rarity.Legendary ? "card_legendary" : r == Rarity.Rare ? "card_epic" : r == Rarity.Uncommon ? "card_rare" : "card_common";
+
+        static Sprite Relic(CardDef card, bool small = false)
+        {
+            string key = "Field/" + (small ? "small_" : "") + card.art;
+            return Art.Has("Cards/" + key) ? Art.Card(key) : Art.Card(card.id);
+        }
+
+        static void RarityMarks(Transform row, Rarity rarity, float x, float y, int size)
+        {
+            for (int i = 0; i <= (int)rarity; i++)
+                UI.Solid(row, RarityColor(rarity), false, "rarity").TR(x + i * (size + 4), y, size, size + 3);
+        }
 
         // ------------------------------------------------------------------ roguelike cards
         void ShowCards(bool afterElite)
@@ -22,28 +34,37 @@ namespace SB
             BuildCardOverlay(offer, afterElite);
         }
 
+        List<CardDef> botOffer;   // the cards on screen, for the auto-play bot
         void BuildCardOverlay(List<CardDef> offer, bool afterElite)
         {
+            botOffer = offer;
             if (overlay) Destroy(overlay.gameObject);
             overlay = UI.Rect(Game.I.popupLayer, "cardPick").Fill();
+            overlay.gameObject.AddComponent<FieldSkin>();
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.82f), true, "dim").Fill();
-            var title = UI.Label(overlay, "PICK 1 CARD", 7, Pal.Gold, TextAnchor.MiddleCenter, true, true);
+            var title = UI.Label(overlay, "BUY 1 CARD", 7, Pal.Gold, TextAnchor.MiddleCenter, true, true);
             title.C(0, 690, 1000, 110);
             var sub = UI.Label(overlay, "Cards change your slot machine until the end of this Camp", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
             sub.C(0, 600, 1000, 50);
             for (int i = 0; i < offer.Count; i++)
             {
                 var def = offer[i];
-                var row = UI.Btn(overlay, RarityFrame(def.rarity), null, () => PickCard(def));
+                var row = UI.Btn(overlay, RarityFrame(def.rarity), null, () => BuyCard(def));
                 row.GetComponent<PressFx>().sfx = null;
                 row.C(0, 380 - i * 310, 1000, 290);
                 var well = UI.Panel(row.transform, "panel_inset", false, "well");
-                well.LC(44, 0, 190, 190);
-                UI.Img(well.transform, Art.Card(def.id)).C(0, 0, 160, 160);
+                well.TL(44, 24, 180, 180);
+                UI.Img(well.transform, Relic(def)).C(0, 0, 160, 160);
+                bool canBuy = run.CanBuy(def);
+                var price = UI.Label(row.transform, Db.CardPrice(def).ToString(), 4, canBuy ? Color.white : Pal.Red, TextAnchor.MiddleRight, true, true);
+                price.wrap = false; price.TL(64, 208, 64, 56);
+                UI.Icon(row.transform, "essence", 52).TL(136, 210, 52, 52);
                 var name = UI.Label(row.transform, def.name, 4, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
-                name.wrap = false; name.TL(262, 44, 700, 60);
+                name.wrap = false; name.TL(262, 38, 500, 60);
+                if (name.PreferredWidth() > 500) name.scale = 3;
                 var rar = UI.Label(row.transform, RarityName(def.rarity), 2, RarityColor(def.rarity), TextAnchor.UpperRight, true, true);
-                rar.wrap = false; rar.TR(50, 50, 300, 40);
+                rar.wrap = false; rar.TR(46, 40, 184, 40);
+                RarityMarks(row.transform, def.rarity, 46, 79, 10);
                 var desc = UI.Label(row.transform, def.desc, 3, Color.white, TextAnchor.UpperLeft, false, true);
                 desc.TL(262, 112, 690, 150);
                 var rt = row.RT();
@@ -51,24 +72,38 @@ namespace SB
                 rt.localScale = Vector3.zero;
                 Tw.Delay(delay, () => { if (rt) Tw.PopIn(rt); });
             }
-            // rerolling the offer costs Essence (1 per cleared wave, more at waves 5 and 10)
-            var rb = UI.IconBtn(overlay, run.CanReroll ? "btn_blue" : "btn_grey", "refresh", "Reroll: " + Db.RerollCost + " Essence (" + run.essence + ")", () =>
+            // rerolling the offer costs Essence, more each time (see Db.RerollCostAt)
+            var purse = UI.Rect(overlay, "essence").C(0, -500, 300, 60);
+            UI.Icon(purse, "essence", 56).C(-44, 0, 56, 56);
+            var have = UI.Label(purse, run.essence.ToString(), 4, Pal.Essence, TextAnchor.MiddleLeft, true, true);
+            have.wrap = false; have.C(54, 0, 120, 56);
+            var rb = UI.IconBtn(overlay, run.CanReroll ? "btn_blue" : "btn_grey", "refresh", "", () =>
             {
                 if (!run.CanReroll) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
                 var next = run.Reroll(afterElite);
+                RefreshPurse();
                 Sfx.Play("card_show");
                 if (next.Count > 0) BuildCardOverlay(next, afterElite);
             }, 3, 60);
-            rb.C(0, -590, 760, 110);
+            rb.C(-165, -600, 460, 110);
+            var rl = UI.Label(rb.transform, "REROLL", 4, Color.white, TextAnchor.MiddleLeft, true, true);
+            rl.wrap = false; rl.LC(92, 4, 200, 60);
+            var rc = UI.Label(rb.transform, run.RerollCost.ToString(), 4, run.CanReroll ? Color.white : Pal.Red, TextAnchor.MiddleRight, true, true);
+            rc.wrap = false; rc.RC(80, 4, 70, 60);
+            UI.Icon(rb.transform, "essence", 56).RC(18, 4, 56, 56);
+            // no card this time: the Essence is saved for a better offer
+            var skip = UI.Btn(overlay, "btn_yellow", "SKIP", () => { if (phase != RunPhase.Cards) return; Tutorial.Clear(); if (overlay) Destroy(overlay.gameObject); NextWave(); }, 4);
+            skip.C(245, -600, 300, 110);
             Sfx.Play("card_show");
-            if (run.tutorial && run.wave == 1) Tutorial.Hint("After each wave you pick 1 card for your slot machine!", 120);
+            if (run.tutorial && run.wave == 1) Tutorial.Hint("Buy a card with Essence, or save it!", 120);
         }
 
-        void PickCard(CardDef def)
+        void BuyCard(CardDef def)
         {
             if (phase != RunPhase.Cards) return;
+            if (!run.BuyCard(def)) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
             Tutorial.Clear();
-            run.TakeCard(def);
+            RefreshPurse();
             Sfx.Play("card_pick");
             if (overlay) Destroy(overlay.gameObject);
             if (def.id == "slot_old_crown")
@@ -91,9 +126,10 @@ namespace SB
             foreach (var c in run.cards)
             {
                 var def = c.def;
-                var row = UI.Panel(content, "panel_inset", false, "row");
+                var row = UI.Panel(content, RarityFrame(def.rarity), false, "row");
                 row.TopBar(y, 170, 6, 6);
-                UI.Img(row.transform, Art.Card(def.id)).LC(20, 0, 120, 120);
+                RarityMarks(row.transform, def.rarity, 35, 26, 12);
+                UI.Img(row.transform, Relic(def)).LC(20, 0, 120, 120);
                 var name = UI.Label(row.transform, def.name, 3, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
                 name.wrap = false; name.TL(160, 14, 740, 50);
                 UI.Label(row.transform, def.desc, 2, Color.white, TextAnchor.UpperLeft).TL(160, 66, 740, 100);
@@ -120,10 +156,11 @@ namespace SB
 
             if (overlay) Destroy(overlay.gameObject);
             overlay = UI.Rect(Game.I.popupLayer, "result").Fill();
+            overlay.gameObject.AddComponent<FieldSkin>();
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.8f), true, "dim").Fill();
             var panel = UI.Panel(overlay, "panel_parchment", true, "panel");
             panel.C(0, 0, 900, 980);
-            var band = UI.Panel(panel.transform, won ? "btn_yellow" : "btn_grey", false, "band");
+            var band = UI.Img(panel.transform, FieldSkin.Panel(won ? "victory" : "defeat"), false, "band");
             band.TC(0, -50, 760, 140);
             UI.Label(band.transform, won ? "VICTORY!" : "DEFEAT", 6, Color.white, TextAnchor.MiddleCenter, true, true).Fill(10, 14, 10, 6);
             UI.Label(panel.transform, "Camp " + run.camp.index + ": " + run.camp.name, 4, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 120, 820, 60);
@@ -131,9 +168,10 @@ namespace SB
             int stars = Meta.Stars(run.camp.index);
             for (int i = 0; i < 3; i++)
             {
+                UI.Panel(panel.transform, "panel_inset", false, "socket").TC((i - 1) * 150, 194, 132, 132);
                 var st = UI.Icon(panel.transform, i < stars ? "star_gold" : "star_silver", 120);
                 st.TC((i - 1) * 150, 200, 120, 120);
-                if (i >= stars) st.color = new Color(0.35f, 0.3f, 0.3f, 0.6f);
+                if (i >= stars) st.color = new Color(0.55f, 0.55f, 0.65f, 0.8f);
                 else { var tr = st.transform; tr.localScale = Vector3.zero; Tw.Delay(0.25f + 0.2f * i, () => { if (tr) { Tw.PopIn(tr); Sfx.Play("coin"); } }); }
             }
             float y = 360;
@@ -244,7 +282,7 @@ namespace SB
                     if (!tutDragTip && run.wave >= 3 && tutStep == TutDone)
                     {
                         tutDragTip = true;
-                        Tutorial.Hint("Tip: DRAG heroes anywhere in the zone.\nDrop one on another hero to feed it,\nor on SPIN to SELL it.", 890);
+                        Tutorial.Hint("Tip: DRAG heroes anywhere in the zone.\nDrop one on another: the higher level one\nabsorbs the other. Or on SPIN to SELL it.", 890);
                         Tw.Delay(6f, () => { if (!disposed && tutStep == TutDone && !tutMergePending) Tutorial.Clear(); });
                         break;
                     }
@@ -300,7 +338,7 @@ namespace SB
             tutMergePending = false;
             tutStep = tutResume;
             Tutorial.Clear();
-            UI.Toast("Level up! At levels 5, 10 and 15 a hero evolves and learns a skill.");
+            UI.Toast("XP gained! At levels 5, 10 and 15 a hero evolves and learns a skill.");
             if (tutStep == TutFreeSpins && run.wave == 1) TutorialFreeSpins();
         }
 
@@ -316,7 +354,7 @@ namespace SB
             tutMergePending = true;
             tutResume = tutStep; tutStep = TutMerge;
             Tutorial.PointWorld(v.pos + new Vector2(0, 0.6f), 0.9f, (twin ? "Two of the same hero! DRAG this one onto its twin" : "The field is filling up. DRAG this hero onto another one")
-                + "\nto feed it: the other hero levels up.", false);
+                + "\nto merge them: the higher level one stays and takes the XP.", false);
         }
 
         void TutorialOnBattle()

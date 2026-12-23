@@ -213,7 +213,7 @@ namespace SB
         /// Red notification dot on the top-right corner of a widget.
         public static GameObject Dot(Transform parent, float size = 40f)
         {
-            var im = UI.Img(parent, Art.UI("badge_red"), false, "dot");
+            var im = UI.Img(parent, FieldSkin.Applies(parent) ? FieldSkin.Panel("badge_red") : Art.UI("badge_red"), false, "dot");
             im.TR(-6, -6, size, size);
             return im.gameObject;
         }
@@ -287,7 +287,7 @@ namespace SB
             const float cellW = 212f, cellH = 250f;
             float noteH = string.IsNullOrEmpty(note) ? 0f : 70f;
             float bodyH = 24f + rows * cellH + noteH + 150f;
-            var p = new Popup(title, 940, bodyH + 120f);
+            var p = new Popup(title, 940, bodyH + 120f, field: FieldSkin.InCamp);
             MetaUi.FitTitle(p);
             p.onClose = onClose;
             var body = p.body;
@@ -358,7 +358,7 @@ namespace SB
         public static void Show(string feature, IList<Reward> gift, Action onClose)
         {
             bool hasGift = gift != null && gift.Count > 0;
-            var p = new Popup("NEW FEATURE", 900, hasGift ? 900 : 780);
+            var p = new Popup("NEW FEATURE", 900, hasGift ? 900 : 780, field: FieldSkin.InCamp);
             p.onClose = onClose;
             var body = p.body;
             var frame = UI.Panel(body, "panel_inset", false, "icon").TC(0, 20, 200, 200);
@@ -415,7 +415,7 @@ namespace SB
     {
         public static void Show(CampDef c)
         {
-            var p = new Popup(c.name.ToUpperInvariant(), 1000, 1560);
+            var p = new Popup(c.name.ToUpperInvariant(), 1000, 1560, field: true);
             MetaUi.FitTitle(p);
             var content = UI.Scroll(p.body, out var sr);
             sr.RT().Fill(0, 0, 0, 10);
@@ -453,7 +453,7 @@ namespace SB
     {
         public static void Show(Action onClose = null)
         {
-            var p = new Popup("DAILY CHECK-IN", 1000, 1080);
+            var p = new Popup("DAILY CHECK-IN", 1000, 1080, field: true);
             p.onClose = onClose;
             var body = p.body;   // 940 wide
             UI.Label(body, "Log in every day for gifts. Day 7 gives 5 Souls!", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 92, 10, 10);
@@ -472,7 +472,7 @@ namespace SB
                 bool isClaimed = i < claimedCount;
                 bool isToday = can && i == idx;
 
-                if (isToday) UI.Solid(body, Pal.Yellow, false, "today").TL(x - 8f, y - 8f, cw + 16f, ch + 16f);
+                if (isToday) UI.Panel(body, "card_legendary", false, "today").TL(x - 10f, y - 10f, cw + 20f, ch + 20f);
                 var cell = UI.Panel(body, "panel_parchment", false, "day" + (i + 1)).TL(x, y, cw, ch);
                 var ct = cell.transform;
                 UI.Label(ct, "Day " + (i + 1), 3, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 18, cw - 20f, 46);
@@ -520,7 +520,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("PATROL", 940, 1060);
+            var p = new Popup("PATROL", 940, 1060, field: true);
             var body = p.body;   // 880 wide
             UI.Icon(body, "patrol", 96).TL(8, 12, 96, 96);   // 24 px art x4
             UI.Label(body, "Your team patrols on its own and gathers rewards, even while you are away. Up to 8 hours.",
@@ -586,7 +586,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1200);
+            var p = new Popup("SETTINGS", 960, 1200, field: FieldSkin.InCamp);
             Build(p);
         }
 

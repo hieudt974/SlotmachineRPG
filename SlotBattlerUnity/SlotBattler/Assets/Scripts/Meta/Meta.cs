@@ -20,7 +20,7 @@ namespace SB
         public Reward reward;
     }
 
-    public class SummonResult { public HeroDef hero; public int souls; }
+    public class SummonResult { public HeroDef hero; public int souls; public bool isNew; }     // isNew: the player did not own the hero before
 
     /// Out-of-battle rules: currencies, hero growth, summon, quests, daily login, patrol, unlocks.
     /// Pure logic (no UI) so screens only call these methods and refresh.
@@ -459,8 +459,9 @@ namespace SB
                 var pick = Db.Hero(d.heroes[UnityEngine.Random.Range(0, d.heroes.Count)].id);
                 int souls = UnityEngine.Random.value < 0.15f ? 2 : 1;
                 if (d.summonSinceRare >= 10) { souls = 4; d.summonSinceRare = 0; }
+                bool isNew = Save.GetHero(pick.id) == null;     // never today: only owned heroes are in the pool
                 Grant(new Reward("soul", souls, pick.id), false);
-                res.Add(new SummonResult { hero = pick, souls = souls });
+                res.Add(new SummonResult { hero = pick, souls = souls, isNew = isNew });
                 Track("summon");
             }
             Save.Write(); NotifyChanged();

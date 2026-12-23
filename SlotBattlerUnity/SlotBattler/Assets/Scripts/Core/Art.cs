@@ -112,8 +112,39 @@ namespace SB
             return m;
         }
 
+        static readonly Dictionary<Texture, Material> outlineMats = new Dictionary<Texture, Material>();
+
+        /// Material of the hero in the player's hand: the same sprite with an outline (_Outline), without its painted ground shadow.
+        public static Material OutlineMatFor(Sprite s)
+        {
+            var sh = Resources.Load<Shader>("Shaders/SBSpriteOutline");
+            if (!sh || !s) return MatFor(s);
+            if (!outlineMats.TryGetValue(s.texture, out var m) || !m)
+                outlineMats[s.texture] = m = new Material(sh) { name = "SB_outline_" + s.texture.name, mainTexture = s.texture };
+            return m;
+        }
+
         /// Assign a sprite together with its material.
         public static void Set(this SpriteRenderer sr, Sprite s) { sr.sprite = s; sr.sharedMaterial = MatFor(s); }
+
+        static Sprite teamRing;
+        /// Flat ring under the feet in battle, drawn white and tinted by team: 32 x 14 px, solid edge over a faint fill.
+        public static Sprite TeamRing
+        {
+            get
+            {
+                if (teamRing) return teamRing;
+                const int w = 32, h = 14;
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "team_ring", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[w * h];
+                bool In(int x, int y, float m) { float a = (x + 0.5f - w * 0.5f) / (w * 0.5f - m), b = (y + 0.5f - h * 0.5f) / (h * 0.5f - m); return a * a + b * b <= 1f; }
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        px[y * w + x] = !In(x, y, 0f) ? new Color32(255, 255, 255, 0) : new Color32(255, 255, 255, (byte)(In(x, y, 1.6f) ? 70 : 230));
+                t.SetPixels32(px); t.Apply();
+                return teamRing = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), PPU, 0, SpriteMeshType.FullRect);
+            }
+        }
 
         public static Texture2D White
         {
@@ -213,7 +244,15 @@ namespace SB
         public static Sprite Icon(string name) => Flat("Icons/" + name);
         public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
         public static Sprite Skill(string id) => Flat("Skills/" + id);
-        /// Head and shoulders of a hero form (48 x 48): slot symbols and small portraits.
+        /// Slot symbol of a hero (48 x 48): a simplified head, the same for all four forms. Drawn by ArtSource/slot/build_slot.py,
+        /// every new hero needs one.
+        public static Sprite Symbol(HeroDef d)
+        {
+            if (Has("Slot/" + d.art)) return Flat("Slot/" + d.art);
+            Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: add the hero to ArtSource/slot/build_slot.py");
+            return Face(d.sprite);
+        }
+        /// Head and shoulders of a hero form (48 x 48): small portraits.
         public static Sprite Face(string spriteId) => Has("Units/" + spriteId + "_face") ? Flat("Units/" + spriteId + "_face") : UnitIcon(spriteId);
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 
@@ -398,6 +437,7 @@ namespace SB
         public static readonly Color Purple = Art.Hex("a56be0");
         public static readonly Color Violet = Art.Hex("5a3d8c");
         public static readonly Color Brown = Art.Hex("6b4238");
+        public static readonly Color Essence = Art.Hex("f5a8ff");
         public static readonly Color Pink = Art.Hex("ff8f9c");
     }
 }

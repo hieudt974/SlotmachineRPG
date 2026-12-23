@@ -9,14 +9,16 @@ namespace SB
     {
         public static float EnemyHp = 1.6f, EnemyAtk = 1.25f;
         /// Waves hold few enemies now, so each normal enemy is much tougher and hits harder than its GDD stat line.
-        public static float NormalHp = 3.2f, NormalAtk = 1.8f;
-        public static float EliteHp = 0.5f, BossHp = 0.28f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
+        public static float NormalHp = 3.5f, NormalAtk = 2.1f;
+        public static float EliteHp = 0.5f, BossHp = 0.26f;        // the GDD elite/boss HP assumes deeper meta progress than this demo offers
         /// Extra difficulty per camp (HP x m, ATK x (1 + (m - 1) / 2)), tuned for an average player (BalanceBot skill=0.5 focus=0.6)
-        /// at hero rank = camp number: about 95% wins in camp 1, then 5-7% less per camp. The last camp has only 8 waves, hence its lower number.
-        public static float[] CampMult = { 0.33f, 0.62f, 0.96f, 1.39f, 1.58f, 1.16f, 0.74f };
+        /// at hero rank = camp number: about 90% wins in camp 1, 75% in camp 2, down to 45% in camps 6-7 (a good player: 97% down to 82%).
+        /// The last camp has only 8 waves, hence its lower number. Check with Tools/dev/profiles.sh.
+        public static float[] CampMult = { 0.35f, 0.57f, 0.88f, 1.3f, 1.42f, 1.08f, 0.72f };
         /// Enemy stats per wave: (1 + WaveStep * (wave - 1)) ^ WavePow. Teams grow a few absorbed heroes at a time, so the
-        /// waves follow a power curve instead of the old exponential one (which outran any team by wave 15).
-        public static float WaveStep = 0.3f, WavePow = 1.2f;
+        /// waves follow a power curve instead of the old exponential one (which outran any team by wave 15). It has to be this
+        /// steep: a fed carry with its skills outgrows a flatter curve, and the waves after the first elite become harmless.
+        public static float WaveStep = 0.2f, WavePow = 1.7f;
         public static bool EnemyArmorScalesWithWave = false;
         public static float HeroArmorPow = 0.5f;              // armour grows with sqrt(level multiplier)
     }
@@ -98,6 +100,7 @@ namespace SB
                     role = def.role, melee = def.melee,
                     baseAtk = def.atk * m * tc, baseHp = def.hp * m * tc, baseAmr = def.amr * m * Mathf.Pow(tc, Balance.HeroArmorPow),
                     aspdRate = def.aspd, range = def.range, moveSpd = def.moveSpd, radius = Db.RadiusNormal,
+                    body = Db.BodyHero + 0.1f * (p.Form - 1),      // later forms are drawn bigger
                     pos = p.pos,
                 };
                 foreach (var sk in run.SkillsOf(p)) { if (sk.Active) u.actives.Add(new SkillInst { def = sk, timer = sk.cd * 0.5f }); else u.perks.Add(sk.id); }
@@ -165,6 +168,7 @@ namespace SB
                 baseAmr = d.amr * camp.coef * (Balance.EnemyArmorScalesWithWave ? Db.WaveCoef(wave) : 1f),
                 aspdRate = d.aspd, range = d.range, moveSpd = d.speed, skillCdBase = d.skillCd, ccRes = d.ccRes,
                 radius = d.type == EnemyType.Normal ? Db.RadiusNormal : d.type == EnemyType.Elite ? Db.RadiusElite : Db.RadiusBoss,
+                body = d.type == EnemyType.Boss ? Db.BodyBoss : d.type == EnemyType.Elite ? Db.BodyElite : d.role == "Swarmer" ? Db.BodySmall : Db.BodyNormal,
                 pos = s.pos, spawnT = Db.SpawnEffectTime, facing = -1f,
             };
             if (camp.rule == "bog") u.movePct -= 0.25f;
@@ -198,7 +202,7 @@ namespace SB
 
             for (int i = 0; i < heroes.Count; i++) TickUnit(heroes[i], dt);
             for (int i = 0; i < enemies.Count; i++) TickUnit(enemies[i], dt);
-            Separate(heroes); Separate(enemies);
+            Separate(heroes); Separate(enemies); SeparateTeams();
             TickProjectiles(dt);
             TickZones(dt);
 
@@ -230,6 +234,7 @@ namespace SB
             if (u.isHero && !TickTrait(u, dt)) return;
             if (u.hitFlash > 0) u.hitFlash -= dt;
             if (u.animAttackT > 0) u.animAttackT -= dt;
+            if (u.strike != null && !u.WindingUp) { FireStrike(u); if (u.dead) return; }
             for (int i = u.buffs.Count - 1; i >= 0; i--)
             {
                 var b = u.buffs[i];
@@ -269,6 +274,9 @@ namespace SB
 
             if (u.casting != null) { TickCast(u, dt); return; }
             if (u.skillActive > 0) { TickChannel(u, dt); return; }
+            if (u.strike != null) { u.state = UState.Attack; u.atkTimer -= dt; return; }      // feet planted until the blow lands
+            u.atkTimer -= dt;      // the cooldown also runs while there is nobody to fight
+            bool ready = u.animAttackT <= u.animDur * 0.4f;      // the contact frames are seen before the next swing starts
 
             // enemies with nobody left to fight rush the wall, runners never do anything else
             if (!u.isHero && (rush || u.enemy.runner))
@@ -301,11 +309,10 @@ namespace SB
             float dx = t.pos.x - u.pos.x;
             if (Mathf.Abs(dx) > 0.05f) u.facing = Mathf.Sign(dx);
 
-            if (!u.isHero && u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
-            for (int i = 0; i < u.actives.Count; i++) if (u.actives[i].timer >= u.CdOf(u.actives[i]) && TryCastSkill(u, u.actives[i])) return;
+            if (ready && !u.isHero && u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
+            for (int i = 0; i < u.actives.Count && ready; i++) if (u.actives[i].timer >= u.CdOf(u.actives[i]) && TryCastSkill(u, u.actives[i])) return;
 
-            u.atkTimer -= dt;
-            if (u.isHero && u.atkTimer <= 0 && u.hero.id == "H_HEAL" && Mend(u)) { u.atkTimer = u.AttackInterval; u.animAttackT = 0.3f; return; }
+            if (ready && u.isHero && u.atkTimer <= 0 && u.hero.id == "H_HEAL" && Mend(u)) { u.atkTimer = u.AttackInterval; u.Swing(SwingTime); return; }
             float dist = Vector2.Distance(u.pos, t.pos);
             bool inRange = dist <= u.range + t.radius;
             // enemies first walk into the field, only then they may stop and shoot
@@ -314,14 +321,16 @@ namespace SB
             // so the fight happens in the middle of the screen instead of at the spawn line
             if (u.isHero && !inRange && t.pos.y > Db.EngageY && t.state != UState.Attack) { u.state = UState.Idle; return; }
             if (inRange)
-            {
+            {   // in the fight: swing when the attack is ready, stand still until then (the view shows the idle frames)
                 u.state = UState.Attack;
-                if (u.atkTimer <= 0) { BasicAttack(u, t); u.atkTimer = u.AttackInterval; }
+                if (u.atkTimer <= 0 && ready) { u.atkTimer = u.AttackInterval; BasicAttack(u, t); }
             }
+            // out of reach with everything on cooldown: wait on the spot. Only enemies on their way into the field keep walking.
+            else if (t != null && !(ready && u.CanAct)) u.state = UState.Idle;
             else
             {
                 u.state = u.moveSpd > 0 ? UState.Move : UState.Idle;
-                Vector2 dir = t != null ? (t.pos - u.pos) / Mathf.Max(0.001f, dist) : Vector2.down;
+                Vector2 dir = t == null ? Vector2.down : u.melee ? (FlankPos(u, t) - u.pos).normalized : (t.pos - u.pos) / Mathf.Max(0.001f, dist);
                 u.pos += dir * u.MoveSpeed * dt;
                 ClampToField(u);
             }
@@ -335,27 +344,81 @@ namespace SB
             if (u.isHero && u.pos.y > Db.FieldTop - 0.5f) u.pos.y = Db.FieldTop - 0.5f;
         }
 
+        // Places around a target, in the order they fill up: its two sides first (so a fight reads side-on), then above and below.
+        static readonly Vector2[] Flanks =
+        {
+            new Vector2(1f, 0f), new Vector2(-1f, 0f), new Vector2(0.5f, 0.87f), new Vector2(-0.5f, 0.87f), new Vector2(0.5f, -0.87f), new Vector2(-0.5f, -0.87f),
+        };
+
+        /// Where a melee unit stands to hit t: next to it, inside its own reach, with room for both bodies.
+        Vector2 FlankPos(Unit u, Unit t)
+        {
+            float gap = Mathf.Min(u.body + t.body, u.range + t.radius - 0.1f);
+            if (u.flankOf != t || u.flank < 0) { u.flank = PickFlank(u, t, gap); u.flankOf = t; }
+            return t.pos + Flanks[u.flank] * gap;
+        }
+
+        int PickFlank(Unit u, Unit t, float gap)
+        {
+            int best = 0; float bd = float.MaxValue;
+            var team = u.isHero ? heroes : enemies;
+            for (int i = 0; i < Flanks.Length; i++)
+            {
+                Vector2 p = t.pos + Flanks[i] * gap;
+                float d = Vector2.Distance(p, u.pos) + (i < 2 ? 0f : 0.8f);
+                if (Mathf.Abs(p.x) > Db.FieldHalfW - 0.3f || p.y < Db.WallY + 2.4f) d += 6f;      // off the field
+                for (int k = 0; k < team.Count; k++)
+                {
+                    var o = team[k];
+                    if (o != u && !o.dead && o.flankOf == t && o.target == t && o.flank == i) d += 4f;      // taken
+                }
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
+        }
+
+        /// Bodies are drawn upright, so neighbours need less room above each other than side by side.
+        const float BodyFlat = 0.85f;
+
         void Separate(List<Unit> list)
         {
             for (int i = 0; i < list.Count; i++)
-            {
-                var a = list[i];
-                if (a.dead || a.spawnT > 0) continue;
                 for (int j = i + 1; j < list.Count; j++)
                 {
-                    var b = list[j];
-                    if (b.dead || b.spawnT > 0) continue;
-                    float min = (a.radius + b.radius) * 1.7f;      // wide enough that a melee pack forms an arc around its target
-                    Vector2 d = b.pos - a.pos;
-                    float sq = d.sqrMagnitude;
-                    if (sq >= min * min) continue;
-                    float dist = Mathf.Sqrt(sq);
-                    Vector2 n = dist > 0.001f ? d / dist : new Vector2(((a.uid * 7 + b.uid) % 2 == 0) ? 1 : -1, 0.3f).normalized;
-                    float push = (min - dist) * 0.5f * 0.35f;
-                    float wa = a.moveSpd <= 0 ? 0f : a.IsBig ? 0.2f : 1f, wb = b.moveSpd <= 0 ? 0f : b.IsBig ? 0.2f : 1f;
-                    a.pos -= n * push * wa; b.pos += n * push * wb;
+                    var a = list[i]; var b = list[j];
+                    // a pack around one target stands closer, or it would push itself out of reach
+                    bool pack = a.melee && b.melee && a.target != null && a.target == b.target;
+                    PushApart(a, b, pack ? 0.8f : 1f, 0.35f);
                 }
-            }
+        }
+
+        /// Heroes and monsters may close in for a fight, but not stand inside each other.
+        void SeparateTeams()
+        {
+            for (int i = 0; i < heroes.Count; i++)
+                for (int j = 0; j < enemies.Count; j++)
+                {
+                    var e = enemies[j];
+                    if (rush || e.enemy.runner || e.enemy.bomber) continue;
+                    PushApart(heroes[i], e, 0.75f, 0.2f);
+                }
+        }
+
+        void PushApart(Unit a, Unit b, float room, float strength)
+        {
+            if (a.dead || a.spawnT > 0 || a.airMax > 0 || b.dead || b.spawnT > 0 || b.airMax > 0) return;
+            float min = (a.body + b.body) * room;
+            Vector2 d = b.pos - a.pos; d.y /= BodyFlat;
+            float sq = d.sqrMagnitude;
+            if (sq >= min * min) return;
+            float dist = Mathf.Sqrt(sq);
+            Vector2 n = dist > 0.001f ? d / dist : new Vector2(((a.uid * 7 + b.uid) % 2 == 0) ? 1 : -1, 0.3f).normalized;
+            // right above each other hides the one behind: slide out to the side
+            if (Mathf.Abs(n.x) < 0.5f) n.x = (Mathf.Abs(n.x) > 0.05f ? Mathf.Sign(n.x) : (a.uid + b.uid) % 2 == 0 ? 1f : -1f) * 0.5f;
+            n.y *= BodyFlat;
+            float push = (min - dist) * 0.5f * strength;
+            float wa = a.moveSpd <= 0 ? 0f : a.IsBig ? 0.2f : 1f, wb = b.moveSpd <= 0 ? 0f : b.IsBig ? 0.2f : 1f;
+            a.pos -= n * push * wa; b.pos += n * push * wb;
         }
 
         Unit Nearest(Unit u, List<Unit> pool)
@@ -386,17 +449,55 @@ namespace SB
         // =====================================================================================
         // attacks, damage, healing
         // =====================================================================================
+        const float SwingTime = 0.3f, SkillSwing = 0.35f;
+
+        /// Do something on the contact frame of the swing that starts now. Nothing happens if the unit falls before that.
+        void Strike(Unit u, Action a)
+        {
+            if (u.strike != null) FireStrike(u);
+            if (u.NoWindUp) a(); else u.strike = a;
+        }
+
+        void FireStrike(Unit u) { var a = u.strike; u.strike = null; a(); }
+
+        /// A follow-up blow with a swing of its own, unless the unit is already busy with something else.
+        void ExtraSwing(Unit u, float dur, Action a)
+        {
+            if (u.strike != null || u.casting != null || u.airMax > 0) { a(); return; }
+            u.Swing(dur); Strike(u, a);
+        }
+
+        /// The target of a swing when it lands: the one it was aimed at, or whoever is in reach if that one is gone.
+        Unit InReach(Unit u, Unit t)
+        {
+            float reach = u.range + 0.8f;
+            if (!t.dead && Vector2.Distance(t.pos, u.pos) <= reach + t.radius) return t;
+            t = Nearest(u, u.isHero ? enemies : heroes);
+            return t != null && Vector2.Distance(t.pos, u.pos) <= reach + t.radius ? t : null;
+        }
+
         void BasicAttack(Unit u, Unit t)
         {
-            u.animAttackT = 0.3f; u.basicCount++;
+            u.Swing(SwingTime); u.basicCount++;
             onAttack?.Invoke(u);
+            Strike(u, () =>
+            {
+                var at = InReach(u, t);
+                float next = u.atkTimer;
+                if (at != null) { BasicHit(u, at); u.atkTimer = Mathf.Max(u.atkTimer, next); }      // a kill does not shorten the pause after this swing
+                else u.atkTimer = Mathf.Min(u.atkTimer, 0.1f);      // nobody left to hit: the swing does not count
+            });
+        }
+
+        void BasicHit(Unit u, Unit t)
+        {
             float dmg = u.Atk;
             if (u.isHero) { HeroAttack(u, t, dmg); return; }
             if (u.enemy.bomber) { Explode(u); return; }
             if (u.melee)
             {
                 Damage(u, t, dmg, DmgKind.Basic);
-                onVfx?.Invoke("hit_spark", t.pos + new Vector2(0, 0.7f), 1f);
+                onVfx?.Invoke(u.enemy.hitFx, t.pos + new Vector2(0, 0.7f), 1f);
                 onSfx?.Invoke("hit_melee");
                 if (u.enemy.knockbackChance > 0 && Rand() < u.enemy.knockbackChance) Knockback(t, (t.pos - u.pos).normalized, 1f, 0.25f);
             }
@@ -405,13 +506,15 @@ namespace SB
                 if (u.enemy.splash > 0)
                 {
                     Vector2 at = p.to - new Vector2(0, 0.6f);
-                    onVfx?.Invoke("explosion_small", at + Chest, u.enemy.splash); onSfx?.Invoke("hit_heavy");
+                    // the thrower's rocks rise from the ground, the others burst in the air
+                    onVfx?.Invoke(u.enemy.id, u.enemy.id == "mon_fort_thrower" ? at : at + Chest, u.enemy.splash);
+                    onSfx?.Invoke("hit_heavy");
                     foreach (var h in InRadius(heroes, at, u.enemy.splash)) Damage(u, h, dmg, DmgKind.Basic);
                     return;
                 }
                 if (p.target == null || p.target.dead) return;
                 Damage(u, p.target, dmg, DmgKind.Basic);
-                onVfx?.Invoke("hit_spark", p.target.pos + new Vector2(0, 0.7f), 1f);
+                onVfx?.Invoke(u.enemy.hitFx, p.target.pos + new Vector2(0, 0.7f), 1f);
                 onSfx?.Invoke("hit_arrow");
             }, u.enemy.projArc);
         }
@@ -534,7 +637,7 @@ namespace SB
         void Kill(Unit t, Unit src)
         {
             if (t.dead) return;
-            t.dead = true; t.hp = 0; t.state = UState.Dead; t.casting = null; t.skillActive = 0;
+            t.dead = true; t.hp = 0; t.state = UState.Dead; t.casting = null; t.skillActive = 0; t.strike = null;
             t.shields.Clear(); t.dots.Clear();
             onDeath?.Invoke(t);
             if (t.summon) { SummonDied(t); return; }
@@ -575,7 +678,7 @@ namespace SB
             if (src != null) amount *= 1f + src.healPowerPct;
             if (overtime) amount *= Db.OvertimeHealMult;
             t.shields.Add(new ShieldLayer { amount = amount, time = time });
-            onVfx?.Invoke("shield_up", t.pos + new Vector2(0, 0.6f), 1f);
+            onVfx?.Invoke("shield_up", t.pos, 1f);
         }
 
         public void Stun(Unit t, float dur)

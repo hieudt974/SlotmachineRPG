@@ -1,0 +1,183 @@
+"""Slot reel symbols: the simplified head of every hero -> Resources/Art/Slot/<hero sheet>.png, 48 x 48.
+
+    python ArtSource/slot/build_slot.py             draw, check, install
+    python ArtSource/slot/build_slot.py --preview   also write preview.png next to this file
+
+A NEW HERO needs a symbol too. Add h_<name>(c) below, where the sheet name in Db.cs is "hero_<name>", and run this script.
+It reads the roster from Db.cs and stops if a hero has no drawing; ArtSource/verify_assets.py fails if the file is missing.
+
+Style: front view, head only, the FACE and EYES shared by everybody. The headgear, hair or beard tells who it is, so give
+each hero a silhouette and main colour of its own. Big flat shapes, about a dozen colours, no weapon, no body, one clear
+pixel to the edge of the cell."""
+import os, re, sys, uuid
+import numpy as np
+from PIL import Image, ImageDraw
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.join(HERE, "..", "..", "SlotBattlerUnity", "SlotBattler", "Assets")
+OUT = os.path.join(ASSETS, "Resources", "Art", "Slot")
+N, K = 48, 8
+INK = "#1d1430"
+R = {k: ["#" + c for c in v.split()] for k, v in dict(       # shade, base, light
+    steel="7d8fc0 b9c9ea f1f7ff", iron="4d5684 7f8fc0 b9c9ea", blue="233a9c 2f62d9 5fa0ff", sky="1c86d6 35bdf7 c6f3ff",
+    navy="2b2a55 454a86 6f78b8", violet="4a2080 7534b4 a45fe0", pink="a62a6c e2478f ff8dbb", red="a3203c dd3b45 ff7a66",
+    green="1c6b40 35a04b 7bd05a", teal="135f5c 1f8a7c 4cc0a0", mint="12a070 3fe39a c8ffe0", gold="c9741c f8b62c ffe680",
+    orange="c04a18 f27a26 ffae4a", brown="4f2a2a 7a4330 a8643c", wood="7a4028 b0673a d8925a", cream="d9b98c f7e6c2 fffbe8",
+    white="b4bfe0 eef2ff ffffff", skin="e09a72 fbc99c ffe0bc", tan="a9663f cf8a58 e6a878", dark="7a4530 a5643f c08052",
+    grey="7f9a8c a9c2ac cbdcc4", umber="33191c 54292a 7a4330", coal="2a2140 40345c 62548a", plum="4a2468 74389a a060c4").items()}
+HALF = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+def rgb(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+def shift(m, dx, dy):
+    o = np.zeros_like(m); h, w = m.shape
+    o[max(dy, 0):h + min(dy, 0), max(dx, 0):w + min(dx, 0)] = m[max(-dy, 0):h + min(-dy, 0), max(-dx, 0):w + min(-dx, 0)]
+    return o
+def grow(m, n=1):
+    for _ in range(n): m = m | shift(m, 1, 0) | shift(m, -1, 0) | shift(m, 0, 1) | shift(m, 0, -1)
+    return m
+def raster(draw):
+    im = Image.new("L", (N * K, N * K)); draw(ImageDraw.Draw(im))
+    return np.asarray(im, float).reshape(N, K, N, K).mean((1, 3)) >= 128
+def poly(*p):
+    p = list(zip(p[::2], p[1::2])); return raster(lambda d: d.polygon([(x * K, y * K) for x, y in p], 255))
+def blob(*pts):
+    """Closed smooth curve through the points, a third value of 1 keeps a corner sharp."""
+    n, out = len(pts), []
+    for i in range(n):
+        a, b, c, e = (pts[(i + j) % n] for j in (-1, 0, 1, 2))
+        t1 = (0, 0) if len(b) > 2 else ((c[0] - a[0]) / 2, (c[1] - a[1]) / 2)
+        t2 = (0, 0) if len(c) > 2 else ((e[0] - b[0]) / 2, (e[1] - b[1]) / 2)
+        for s in range(12):
+            t = s / 12; h = (2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2)
+            out += [h[0] * b[k] + h[1] * t1[k] + h[2] * c[k] + h[3] * t2[k] for k in (0, 1)]
+    return poly(*out)
+def oval(x, y, rx, ry=None):
+    ry = ry or rx; return raster(lambda d: d.ellipse([(x - rx) * K, (y - ry) * K, (x + rx) * K, (y + ry) * K], fill=255))
+def ring(x, y, r, w): return oval(x, y, r) & ~oval(x, y, r - w)
+def box(x, y, w, h): return poly(x, y, x + w, y, x + w, y + h, x, y + h)
+def bar(x0, y0, x1, y1, w):
+    d = np.hypot(x1 - x0, y1 - y0); a, b = (y0 - y1) / d * w / 2, (x1 - x0) / d * w / 2
+    return poly(x0 + a, y0 + b, x1 + a, y1 + b, x1 - a, y1 - b, x0 - a, y0 - b)
+def flip(m): return m[:, ::-1]
+def both(m): return m | flip(m)
+
+class Icon:
+    """Flat parts with a one pixel ink line, one shade on the lower right and one light on the upper left."""
+    def __init__(s): s.p = np.zeros((N, N, 4), np.uint8)
+    def fill(s, m, c): s.p[m] = rgb(c)
+    def part(s, m, col, sh=2, hi=1, line=True):
+        lo, mid, li = R[col]
+        if line: s.fill(grow(m), INK)
+        s.fill(m, mid)
+        if sh: s.fill(m & ~shift(m, -sh, -sh), lo)
+        if hi: s.fill(m & ~shift(m, hi, hi) & shift(m, -1, -1), li)
+        return s
+    def on(s, m, c, clip=None):
+        """Flat detail without a line."""
+        s.fill(m if clip is None else m & clip, c)
+    def done(s): return Image.fromarray(s.p)
+
+# ------------------------------------------------------------------ heads
+FACE = blob((12, 26), (13.5, 20), (24, 17), (34.5, 20), (36, 26), (34, 34), (24, 38.5), (14, 34))
+EYES = both(box(17, 27, 3, 5))
+def face(c, skin, brow=None):
+    c.part(FACE, skin, 2, 0); c.on(EYES, INK); c.on(box(17, 27, 1, 2) | box(28, 27, 1, 2), "#ffffff")
+    if brow: c.on(both(poly(15, 23, 21, 25, 21, 27, 15, 25)), R[brow][0])
+
+def h_knight(c):
+    c.part(both(blob((11, 20), (9, 27), (11, 34), (15, 33), (16, 22))), "brown")
+    face(c, "skin")
+    c.part(blob((25, 9, 1), (17, 3), (8, 4), (4, 10, 1), (11, 11), (18, 15, 1)), "red")
+    c.part(blob((11, 20, 1), (13, 11), (24, 6), (35, 11), (37, 20, 1)), "steel", 3)
+    c.part(blob((4, 21), (12, 18), (24, 17), (36, 18), (44, 21), (37, 25), (24, 23.5), (11, 25)), "steel")
+def h_axe(c):
+    face(c, "skin", "orange")
+    c.part(blob((9, 25, 1), (14, 30), (24, 31.5), (34, 30), (39, 25, 1), (39, 35), (32, 42), (24, 45), (16, 42), (9, 35)), "orange", 3)
+    c.on(box(20, 35, 8, 2), R["brown"][0])
+    c.part(blob((11, 18, 1), (12, 8), (24, 4), (36, 8), (37, 18, 1)), "teal", 3)
+    m = blob((8, 17), (10, 14), (24, 13), (38, 14), (40, 17), (39, 22), (24, 21), (9, 22)); c.part(m, "cream")
+def h_blade(c):
+    c.part(blob((24, 3), (35, 7), (41, 18), (40, 32), (33, 41), (15, 41), (8, 32), (7, 18), (13, 7)), "violet", 3)
+    face(c, "skin")
+    c.part(blob((12, 25, 1), (13, 18), (24, 15), (35, 18), (36, 25, 1), (30, 22, 1), (27, 26, 1), (23, 22, 1), (18, 26, 1), (16, 22, 1)), "coal", 0)
+    c.part(blob((8, 33, 1), (24, 35), (40, 33, 1), (39, 41), (24, 45), (9, 41)), "pink")
+def h_bow(c):
+    c.part(both(blob((14, 25, 1), (3, 21, 1), (8, 31), (14, 32, 1))), "skin", 2, 0)
+    c.part(both(blob((12, 20), (9, 27), (12, 36), (16, 35), (17, 22))), "orange")
+    face(c, "skin")
+    c.part(blob((13, 24, 1), (14, 17), (34, 17), (35, 24, 1), (27, 21), (22, 25, 1)), "orange", 0)
+    c.part(blob((30, 14, 1), (33, 5), (42, 2, 1), (42, 10), (36, 17, 1)), "red")
+    c.part(blob((10, 21, 1), (14, 9), (25, 5), (34, 9), (38, 21, 1), (24, 17)), "green", 3)
+    c.part(blob((6, 22), (14, 17), (24, 15.5), (34, 17), (42, 22), (34, 22), (24, 20.5), (14, 22)), "green")
+def wizard(c, col, band, d):
+    f = (lambda m: m) if d > 0 else flip
+    c.part(f(blob((12, 20, 1), (15, 10), (22, 3), (32, 2), (37, 8, 1), (31, 8), (33, 13), (36, 20, 1))), col, 3)
+    c.part(f(blob((12, 20, 1), (13.5, 14.5, 1), (24, 13), (34, 14.5, 1), (36, 20, 1), (24, 18))), band, 1)
+    c.part(blob((3, 22), (12, 18), (24, 17), (36, 18), (45, 22), (36, 25), (24, 23), (12, 25)), col)
+def h_mage(c):
+    c.part(both(blob((11, 20), (9, 27), (11, 34), (15, 33), (16, 22))), "brown")
+    face(c, "skin"); wizard(c, "blue", "gold", 1)
+def h_necro(c):
+    c.part(both(blob((11, 20), (8, 29), (9, 40, 1), (16, 35), (16, 22))), "coal", 0)
+    face(c, "grey")
+    c.on(EYES, R["mint"][0]); c.on(both(box(18, 28, 1, 3)), INK)
+    wizard(c, "navy", "mint", -1)
+def h_hook(c):
+    c.part(blob((37, 18, 1), (45, 17, 1), (42, 23), (45, 31, 1), (37, 27)), "red")
+    face(c, "tan")
+    c.part(blob((10, 24, 1), (12, 12), (24, 6), (36, 12), (38, 24, 1), (24, 19)), "red", 3)
+    for x, y in ((17, 14), (25, 10), (31, 16), (23, 16)): c.on(box(x, y, 2, 2), "#ffffff")
+    c.part(oval(13, 35, 2.5), "gold", 0, 0)
+def h_tink(c):
+    c.part(blob((9, 30, 1), (4, 23, 1), (9, 20, 1), (5, 12, 1), (13, 12, 1), (15, 3, 1), (23, 8, 1), (32, 2, 1), (34, 10, 1), (43, 9, 1), (39, 18, 1), (44, 23, 1), (39, 30, 1)), "orange", 3)
+    face(c, "skin")
+    y = 18
+    c.part(box(10, y - 2, 28, 4), "brown", 1, 0)
+    c.part(both(oval(17, y, 6)), "gold", 1); c.part(both(oval(17, y, 3.5)), "sky", 1, 0); c.on(box(15, y - 2, 2, 2) | box(29, y - 2, 2, 2), "#ffffff")
+def h_heal(c):
+    c.part(blob((24, 3), (36, 8), (41, 20), (41, 34), (43, 44, 1), (24, 42), (5, 44, 1), (7, 34), (7, 20), (12, 8)), "white", 3)
+    m = blob((24, 11), (34, 15), (38, 25), (37, 36), (24, 41), (11, 36), (10, 25), (14, 15)); c.part(m, "sky", 0, 0)
+    face(c, "tan")
+    c.part(blob((12, 27, 1), (13, 18), (24, 15), (35, 18), (36, 27, 1), (32, 22), (24, 18, 1), (16, 22)), "umber", 0)
+    c.part(poly(24, 3, 27, 7, 31, 10, 27, 13, 24, 17, 21, 13, 17, 10, 21, 7), "gold", 1)
+def h_luck(c):
+    c.part(both(blob((12, 18), (7, 25), (9, 35), (14, 36, 1), (16, 22))), "plum")
+    face(c, "skin")
+    c.part(blob((12, 26, 1), (12, 17), (36, 17), (36, 26, 1), (31, 22), (25, 25, 1), (19, 22)), "plum", 0)
+    c.on(box(23, 34, 5, 1) | box(27, 33, 1, 1), R["brown"][0])
+    c.part(blob((7, 18), (8, 9), (20, 4), (34, 5), (41, 12), (40, 19), (24, 20)), "green", 3)
+    c.part(blob((16, 19, 1), (28, 15), (42, 15), (46, 20), (36, 22), (26, 21)), "green")
+    c.part(oval(23, 5, 2.5), "gold", 0, 0)
+
+# ------------------------------------------------------------------ build
+def roster():
+    with open(os.path.join(ASSETS, "Scripts", "Core", "Db.cs"), encoding="utf8") as f:
+        return re.findall(r'\bH\("H_\w+", "[^"]+", "[^"]+", "hero_(\w+)"', f.read())
+
+def write_meta(path, text):
+    """Unity settings for a new file. An existing meta keeps its guid."""
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf8", newline="\n") as f: f.write(text)
+
+def main():
+    heroes = roster()
+    missing = [h for h in heroes if "h_" + h not in globals()]
+    if not heroes or missing: sys.exit("No slot symbol for: %s. Add h_<name>(c) to build_slot.py" % (", ".join(missing) or "(no heroes found in Db.cs)"))
+    icons = {}
+    for h in heroes:
+        c = Icon(); globals()["h_" + h](c); a = c.p[..., 3] > 0
+        if a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any(): sys.exit(h + ": touches the edge of the cell")
+        icons[h] = c.done()
+    with open(os.path.join(ASSETS, "Resources", "Art", "Units", "hero_knight_f1_face.png.meta"), encoding="utf8") as f: tex = f.read()
+    os.makedirs(OUT, exist_ok=True)
+    write_meta(OUT + ".meta", "fileFormatVersion: 2\nguid: %s\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n" % uuid.uuid4().hex)
+    for h, im in icons.items():
+        p = os.path.join(OUT, "hero_%s.png" % h)
+        write_meta(p + ".meta", re.sub(r"guid: \w+", "guid: " + uuid.uuid4().hex, tex, count=1)); im.save(p)
+    print("%d slot symbols -> %s" % (len(icons), os.path.normpath(OUT)))
+    if "--preview" in sys.argv:
+        cell = Image.open(os.path.join(ASSETS, "Resources", "Art", "UI", "Field", "slot_cell.png")).convert("RGBA")
+        w = Image.new("RGBA", (50 * len(icons), 50), INK)
+        for i, im in enumerate(icons.values()): w.alpha_composite(cell, (i * 50 + 1, 1)); w.alpha_composite(im, (i * 50 + 1, 1))
+        w.resize((w.width * 4, w.height * 4), Image.NEAREST).save(os.path.join(HERE, "preview.png"))
+
+if __name__ == "__main__": main()

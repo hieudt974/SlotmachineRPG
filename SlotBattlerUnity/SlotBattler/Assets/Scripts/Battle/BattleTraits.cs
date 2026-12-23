@@ -32,11 +32,11 @@ namespace SB
             {
                 uid = ++uidSeq, isHero = true, summon = true, owner = o, hero = d, level = o.level, form = 1, spriteId = d.art, role = d.role, melee = d.melee,
                 baseAtk = o.baseAtk * d.atk, baseHp = o.baseHp * d.hp, baseAmr = o.baseAmr * d.amr, aspdRate = d.aspd, range = d.range, moveSpd = d.moveSpd,
-                radius = Db.RadiusNormal, pos = pos, life = life, spawnT = 0.25f, facing = o.facing,
+                radius = Db.RadiusNormal, body = Db.BodySmall, pos = pos, life = life, spawnT = 0.25f, facing = o.facing,
             };
             if (camp.rule == "bog") u.movePct -= 0.25f;
-            if (id == "S_TITAN" || id == "S_COLOSSUS") { u.perks.Add("cleave"); u.radius = Db.RadiusElite; }
-            if (id == "S_WALL") { u.perks.Add("spikes"); u.taunt = 0.12f; u.radius = 0.8f; }
+            if (id == "S_TITAN" || id == "S_COLOSSUS") { u.perks.Add("cleave"); u.radius = Db.RadiusElite; u.body = Db.BodyElite; }
+            if (id == "S_WALL") { u.perks.Add("spikes"); u.taunt = 0.12f; u.radius = 0.8f; u.body = Db.BodyHero; }
             if ((id == "S_TURRET" || id == "S_FLAMER") && o.Has("overclock")) u.aspdPct += 0.6f;
             if (id == "S_SKEL" && o.Has("grave_guard")) { u.hpPct += 0.6f; u.atkPct += 0.6f; }
             if (id == "S_TENTACLE") { u.baseHp = 1000000f; u.stealthT = 99f; }
@@ -89,7 +89,7 @@ namespace SB
 
         void BoomAt(Unit src, Vector2 at, float r, float dmg, float stun = 0f)
         {
-            onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), r / 1.8f); onSfx?.Invoke("explosion");
+            onVfx?.Invoke("explosion_big", at, r / 1.8f); onSfx?.Invoke("explosion");
             foreach (var e in InRadius(enemies, at, r)) { Damage(src, e, dmg, DmgKind.Skill); if (stun > 0) Stun(e, stun); }
         }
 
@@ -137,6 +137,14 @@ namespace SB
                 if (k < wk) { wk = k; worst = h; }
             }
             if (worst == null) return false;
+            var first = worst;
+            Strike(u, () => MendHit(u, first));
+            return true;
+        }
+
+        void MendHit(Unit u, Unit worst)
+        {
+            if (worst.dead) return;
             float amt = u.Atk;
             Vector2 from = u.pos + new Vector2(u.facing * 0.5f, 1.4f);
             var done = new List<Unit>();
@@ -145,13 +153,12 @@ namespace SB
                 done.Add(worst);
                 LightLine(from, worst.pos + Chest);
                 Heal(u, worst, amt * (k == 0 ? 1f : 0.6f));
-                onVfx?.Invoke("heal", worst.pos + Chest, 0.7f);
+                onVfx?.Invoke("heal", worst.pos, 0.7f);
                 from = worst.pos + Chest;
                 Vector2 at = worst.pos; worst = null; float bk = 0.99f;
                 foreach (var h in InRadius(heroes, at, 5f)) if (!done.Contains(h) && h.maxHp < 900000f && h.hp / h.maxHp < bk) { bk = h.hp / h.maxHp; worst = h; }
             }
             onSfx?.Invoke("heal");
-            return true;
         }
 
         void LightLine(Vector2 a, Vector2 b)
@@ -166,7 +173,7 @@ namespace SB
             dawnUsed = true;
             t.hp = t.maxHp * 0.6f; t.dots.Clear(); t.stunT = 0;
             onText?.Invoke(t, "SECOND DAWN", Pal.Yellow);
-            onVfx?.Invoke("star_fall", t.pos + Chest, 1.1f); onVfx?.Invoke("summon_beam", t.pos, 0.8f); onSfx?.Invoke("shield");
+            onVfx?.Invoke("star_fall", t.pos, 1.1f); onVfx?.Invoke("summon_beam", t.pos, 0.8f); onSfx?.Invoke("shield");
             return true;
         }
 
@@ -199,7 +206,7 @@ namespace SB
                 case "S_FLAMER":
                 {
                     Vector2 dir = (t.pos - u.pos).sqrMagnitude > 0.001f ? (t.pos - u.pos).normalized : new Vector2(u.facing, 0);
-                    onVfx?.Invoke("explosion_small", u.pos + dir * 1.6f + Chest, 0.7f);
+                    onVfx?.Invoke("explosion_small", u.pos + dir * 1.6f, 0.7f);
                     foreach (var e in InCone(enemies, u.pos, dir, u.range + 0.5f, 70f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, "burn", dmg * 0.4f, 2f, 1); }
                     return true;
                 }
@@ -255,7 +262,7 @@ namespace SB
 
         void Explode(Unit u)
         {
-            onVfx?.Invoke("explosion_big", u.pos + new Vector2(0, 0.4f), 0.9f); onSfx?.Invoke("explosion");
+            onVfx?.Invoke(u.enemy.id, u.pos + new Vector2(0, 0.4f), 0.9f); onSfx?.Invoke("explosion");
             float dmg = u.Atk * 3f;
             foreach (var h in InRadius(heroes, u.pos, 1.6f)) Damage(u, h, dmg, DmgKind.Skill);
             Kill(u, null);
@@ -267,7 +274,7 @@ namespace SB
                 if (!e.dead && e.enemy.pack)
                 {
                     int n = 0; foreach (var b in e.buffs) if (b.tag == "pack") n++;
-                    if (n < 5) { e.AddBuff("pack", -1f, aspd: 0.15f, move: 0.1f, stack: true); if (n == 0) onVfx?.Invoke("buff_up", e.pos + Chest, 0.7f); }
+                    if (n < 5) { e.AddBuff("pack", -1f, aspd: 0.15f, move: 0.1f, stack: true); if (n == 0) onVfx?.Invoke("buff_up", e.pos, 0.7f); }
                 }
             if (t.enemy.splitInto != null) for (int k = -1; k <= 1; k += 2) Reinforce(t.enemy.splitInto, t.pos + new Vector2(0.5f * k, 0));
             foreach (var u in heroes)
@@ -281,7 +288,7 @@ namespace SB
                 else if (u.hero.id == "H_LUCK" && u.Has("pickpocket") && run.pickGold < 80)
                 {
                     run.pickGold += 8;
-                    onText?.Invoke(t, "+8 GOLD", Pal.Gold); onVfx?.Invoke("coin_burst", t.pos + Chest, 0.6f);
+                    onText?.Invoke(t, "+8 GOLD", Pal.Gold); onVfx?.Invoke("coin_burst", t.pos, 0.6f);
                 }
             }
         }
@@ -310,15 +317,18 @@ namespace SB
         void Bombard(Unit src, Vector2 at, float r, float delay, Func<Unit, float> dmg, float stun, string sprite = "boulder")
         {
             AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = r, dur = delay, tick = 99f, color = TeleColor });
-            After(Mathf.Max(0.01f, delay - 0.4f), () =>
+            const float fall = 0.4f;
+            After(Mathf.Max(0.01f, delay - fall), () =>
             {
-                var p = new Projectile { src = src, homing = false, sprite = sprite, speed = 20f, scale = 1.6f, from = at + new Vector2(1.2f, 8f), pos = at + new Vector2(1.2f, 8f), to = at };
+                Vector2 from = at + new Vector2(1.2f, 8f);
+                var p = new Projectile { src = src, homing = false, sprite = sprite, speed = Vector2.Distance(from, at) / fall, scale = 1.6f, from = from, pos = from, to = at };
+                p.onHit = q =>
+                {
+                    bool powder = src?.enemy?.id == "mon_band_powder";
+                    onVfx?.Invoke(powder ? src.enemy.id : "explosion_big", powder ? at + new Vector2(0, 0.4f) : at, r / 1.7f); onVfx?.Invoke("ground_slam", at, r / 2.2f); onSfx?.Invoke("explosion");
+                    foreach (var h in InRadius(heroes, at, r)) { Damage(src, h, dmg(h), DmgKind.Skill); if (stun > 0) Stun(h, stun); }
+                };
                 projectiles.Add(p); onProjectile?.Invoke(p);
-            });
-            After(delay, () =>
-            {
-                onVfx?.Invoke("explosion_big", at + new Vector2(0, 0.4f), r / 1.7f); onVfx?.Invoke("ground_slam", at, r / 2.2f); onSfx?.Invoke("explosion");
-                foreach (var h in InRadius(heroes, at, r)) { Damage(src, h, dmg(h), DmgKind.Skill); if (stun > 0) Stun(h, stun); }
             });
         }
 
@@ -340,22 +350,28 @@ namespace SB
                         if (d > bd && d < 10f) { bd = d; far = e; }
                     }
                     if (far == null) { if (dist > 3f) return false; far = t; }
-                    var v = far; float dmg = u.Atk * 2f; Vector2 side = new Vector2(v.pos.x >= u.pos.x ? 1f : -1f, 0.35f).normalized;
-                    LightLine(u.pos + Chest, v.pos + Chest);
-                    if (v.enemy.flying) v.groundT = 3f;
-                    Damage(u, v, dmg, DmgKind.Skill); OnHeroHit(u, v);
-                    onVfx?.Invoke("crit_hit", v.pos + Chest, 1f); onSfx?.Invoke("hit_heavy");
-                    if (v.dead) return true;
-                    if (u.Has("barbed")) { AddDot(u, v, "bleed", u.Atk * 0.12f, 4f, 4); v.vulnT = 4f; v.vulnPct = Mathf.Max(v.vulnPct, 0.15f); }
-                    if (v.enemy.type != EnemyType.Boss) { v.airFrom = v.pos; v.airTo = u.pos + side * 1.2f; v.airT = v.airMax = 0.35f; v.casting = null; }
-                    Stun(v, 1.5f);
+                    var v = far; float dmg = u.Atk * 2f;
+                    Strike(u, () => Shoot(u, v, "harpoon", 26f, p =>
+                    {
+                        if (v.dead) return;
+                        Vector2 side = new Vector2(v.pos.x >= u.pos.x ? 1f : -1f, 0.35f).normalized;
+                        LightLine(u.pos + Chest, v.pos + Chest);
+                        if (v.enemy.flying) v.groundT = 3f;
+                        onVfx?.Invoke("crit_hit", v.pos + Chest, 1f); onSfx?.Invoke("hit_heavy");
+                        Damage(u, v, dmg, DmgKind.Skill); OnHeroHit(u, v);
+                        if (v.dead) return;
+                        if (u.Has("barbed")) { AddDot(u, v, "bleed", u.Atk * 0.12f, 4f, 4); v.vulnT = 4f; v.vulnPct = Mathf.Max(v.vulnPct, 0.15f); }
+                        if (v.enemy.type != EnemyType.Boss) { v.airFrom = v.pos; v.airTo = u.pos + side * 1.2f; v.airT = v.airMax = 0.35f; v.casting = null; v.strike = null; }
+                        Stun(v, 1.5f);
+                    }).scale = 1.3f);
                     return true;
                 }
                 case "tidal_wave":
                 {
                     if (dist > 4f) return false;
-                    onVfx?.Invoke("water_wave", u.pos + new Vector2(0, 1.6f), 1.25f); onSfx?.Invoke("skill_cast");
-                    foreach (var e in InRadius(enemies, u.pos, 4.5f)) { Damage(u, e, u.Atk * 1.6f, DmgKind.Skill); Knockback(e, (e.pos - u.pos).normalized + new Vector2(0, 0.8f), 2.4f, 0.3f); Slow(e, 0.4f, 3f); }
+                    Vector2 c = u.pos; float dmg = u.Atk * 1.6f;
+                    onVfx?.Invoke("water_wave", c + new Vector2(0, 1.6f), 1.25f); onSfx?.Invoke("skill_cast");
+                    After(WaveHit, () => { foreach (var e in InRadius(enemies, c, 4.5f)) { Damage(u, e, dmg, DmgKind.Skill); Knockback(e, (e.pos - c).normalized + new Vector2(0, 0.8f), 2.4f, 0.3f); Slow(e, 0.4f, 3f); } });
                     return true;
                 }
                 case "kraken":
@@ -386,8 +402,11 @@ namespace SB
                     bool any = false;
                     foreach (var h in heroes) if (h.summon && !h.dead && h.owner == u && h.hero.id == "S_SKEL" && InRadius(enemies, h.pos, 1.7f).Count > 0) any = true;
                     if (!any) return false;
-                    foreach (var h in heroes.ToArray())
-                        if (h.summon && !h.dead && h.owner == u && h.hero.id == "S_SKEL") { BoomAt(u, h.pos, 1.8f, u.Atk * 2.2f); Kill(h, null); }
+                    Strike(u, () =>
+                    {
+                        foreach (var h in heroes.ToArray())
+                            if (h.summon && !h.dead && h.owner == u && h.hero.id == "S_SKEL") { BoomAt(u, h.pos, 1.8f, u.Atk * 2.2f); Kill(h, null); }
+                    });
                     return true;
                 }
                 case "bone_colossus":
@@ -419,7 +438,7 @@ namespace SB
                     if (w == null) return false;
                     Vector2 at = w.pos;
                     AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.4f, dur = 4f, tick = 99f, color = Pal.Yellow });
-                    AddZone(new Zone { kind = ZoneKind.Vfx, pos = at, dur = 4.02f, tick = 0.5f, onTick = z => { foreach (var h in InRadius(heroes, at, 2.4f)) { Heal(u, h, u.Atk * 0.4f); onVfx?.Invoke("heal", h.pos + Chest, 0.5f); } } });
+                    AddZone(new Zone { kind = ZoneKind.Vfx, pos = at, dur = 4.02f, tick = 0.5f, onTick = z => { foreach (var h in InRadius(heroes, at, 2.4f)) { Heal(u, h, u.Atk * 0.4f); onVfx?.Invoke("heal", h.pos, 0.5f); } } });
                     onSfx?.Invoke("heal");
                     return true;
                 }
@@ -433,7 +452,7 @@ namespace SB
                         if (h.dead) continue;
                         h.stunT = h.slowT = h.vulnT = 0; h.dots.Clear(); h.immuneT = 3f;
                         h.AddBuff("purify", 3f, dr: 0.2f);
-                        if (!h.summon) onVfx?.Invoke("shield_up", h.pos + Chest, 0.7f);
+                        if (!h.summon) onVfx?.Invoke("shield_up", h.pos, 0.7f);
                     }
                     onSfx?.Invoke("shield");
                     return true;
@@ -441,14 +460,18 @@ namespace SB
                 case "judgement":
                 {
                     if (dist > 9f) return false;
-                    foreach (var e in enemies.ToArray())
+                    Strike(u, () =>
                     {
-                        if (!e.Targetable || e.pos.y > Db.FieldTop - 1f) continue;
-                        onVfx?.Invoke("summon_beam", e.pos, 0.7f);
-                        Damage(u, e, u.Atk * 1.7f, DmgKind.Skill);
-                    }
-                    foreach (var h in heroes.ToArray()) if (!h.dead && h.maxHp < 900000f) { Heal(u, h, u.Atk * 0.8f); if (!h.summon) onVfx?.Invoke("heal", h.pos + Chest, 0.7f); }
-                    onSfx?.Invoke("lightning");
+                        float dmg = u.Atk * 1.7f;
+                        foreach (var e in enemies.ToArray())
+                        {
+                            if (!e.Targetable || e.pos.y > Db.FieldTop - 1f) continue;
+                            onVfx?.Invoke("summon_beam", e.pos, 0.7f);
+                            After(BeamHit, () => Damage(u, e, dmg, DmgKind.Skill));
+                        }
+                        foreach (var h in heroes.ToArray()) if (!h.dead && h.maxHp < 900000f) { Heal(u, h, u.Atk * 0.8f); if (!h.summon) onVfx?.Invoke("heal", h.pos, 0.7f); }
+                        onSfx?.Invoke("lightning");
+                    });
                     return true;
                 }
                 // ---- Jinx
@@ -456,8 +479,7 @@ namespace SB
                 {
                     if (dist > u.range + 1.5f) return false;
                     int r = 1 + rng.Next(6);
-                    var pr = Shoot(u, t, "die", 9f, p => { BoomAt(u, p.to - new Vector2(0, 0.6f), 1.7f, u.Atk * 0.6f * r, r == 6 ? 1.2f : 0f); }, 1.6f);
-                    pr.scale = 1.3f;
+                    Strike(u, () => Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, "die", 9f, p => { BoomAt(u, p.to - new Vector2(0, 0.6f), 1.7f, u.Atk * 0.6f * r, r == 6 ? 1.2f : 0f); }, 1.6f).scale = 1.3f);
                     onText?.Invoke(u, "ROLLS " + r + (r == 6 ? "!" : ""), r >= 5 ? Pal.Yellow : Color.white);
                     return true;
                 }
@@ -469,7 +491,7 @@ namespace SB
                     foreach (var a in best.actives) if (a.def.id == "wild_card") return false;      // two Jinxes do not feed each other
                     best.FillSkills(1f);
                     best.AddBuff("wild", 5f, aspd: 0.3f);
-                    onVfx?.Invoke("buff_up", best.pos + Chest, 1f); onText?.Invoke(best, "WILD!", Pal.Pink); onSfx?.Invoke("skill_cast");
+                    onVfx?.Invoke("buff_up", best.pos, 1f); onText?.Invoke(best, "WILD!", Pal.Pink); onSfx?.Invoke("skill_cast");
                     return true;
                 }
                 case "jackpot":
@@ -481,14 +503,17 @@ namespace SB
                     float mul = three >= 0 ? 3f : 1f;
                     string[] w = { "SWORDS", "HEARTS", "STARS" };
                     onText?.Invoke(u, three >= 0 ? "JACKPOT! " + w[three] : "x" + n[0] + " SWORD  x" + n[1] + " HEART  x" + n[2] + " STAR", three >= 0 ? Pal.Yellow : Color.white);
-                    onVfx?.Invoke("coin_burst", u.pos + Chest, 1.2f); onSfx?.Invoke("skill_cast");
-                    foreach (var e in enemies.ToArray())
+                    onVfx?.Invoke("coin_burst", u.pos, 1.2f); onSfx?.Invoke("skill_cast");
+                    Strike(u, () =>
                     {
-                        if (!e.Targetable || e.pos.y > Db.FieldTop - 1f) continue;
-                        if (n[0] > 0) { Damage(u, e, u.Atk * 0.8f * n[0] * mul / (three == 0 ? 1.5f : 1f), DmgKind.Skill); onVfx?.Invoke("hit_slash", e.pos + Chest, 0.9f); }
-                        if (n[2] > 0) Stun(e, 0.6f * n[2] * mul / (three == 2 ? 2f : 1f));
-                    }
-                    if (n[1] > 0) foreach (var h in heroes.ToArray()) if (!h.dead && h.maxHp < 900000f) { Heal(u, h, h.maxHp * 0.07f * n[1] * mul / (three == 1 ? 1.5f : 1f)); onVfx?.Invoke("heal", h.pos + Chest, 0.6f); }
+                        foreach (var e in enemies.ToArray())
+                        {
+                            if (!e.Targetable || e.pos.y > Db.FieldTop - 1f) continue;
+                            if (n[0] > 0) { Damage(u, e, u.Atk * 0.8f * n[0] * mul / (three == 0 ? 1.5f : 1f), DmgKind.Skill); onVfx?.Invoke("hit_slash", e.pos + Chest, 0.9f); }
+                            if (n[2] > 0) Stun(e, 0.6f * n[2] * mul / (three == 2 ? 2f : 1f));
+                        }
+                        if (n[1] > 0) foreach (var h in heroes.ToArray()) if (!h.dead && h.maxHp < 900000f) { Heal(u, h, h.maxHp * 0.07f * n[1] * mul / (three == 1 ? 1.5f : 1f)); onVfx?.Invoke("heal", h.pos, 0.6f); }
+                    });
                     return true;
                 }
             }
@@ -562,23 +587,31 @@ namespace SB
                 case "none": return true;
                 case "breath":
                 {
-                    for (int k = 1; k <= 3; k++) onVfx?.Invoke("explosion_big", u.pos + u.aimDir * (1.5f * k) + Chest, 0.5f + 0.2f * k);
+                    const float perUnit = 0.05f;      // the fire rolls out and burns whoever it reaches
+                    Vector2 a = u.pos, dir = u.aimDir;
+                    for (int k = 1; k <= 3; k++) { int n = k; After(perUnit * 1.5f * (n - 1), () => onVfx?.Invoke(u.enemy.id, a + dir * (1.5f * n) + Chest, 0.5f + 0.2f * n)); }
                     onSfx?.Invoke("explosion");
-                    float burn = u.Atk * 0.25f;
-                    foreach (var h in InCone(heroes, u.pos, u.aimDir, 5.2f, 60f)) { Damage(u, h, u.Atk * 1.7f, DmgKind.Skill); AddDot(u, h, "burn", burn, 4f, 1); }
+                    float dmg = u.Atk * 1.7f, burn = u.Atk * 0.25f;
+                    foreach (var h in InCone(heroes, a, dir, 5.2f, 60f))
+                        After(perUnit * Mathf.Max(0f, Vector2.Distance(h.pos, a) - 1.5f), () => { if (h.dead) return; Damage(u, h, dmg, DmgKind.Skill); AddDot(u, h, "burn", burn, 4f, 1); });
                     return true;
                 }
                 case "wail":
-                    onVfx?.Invoke("shield_up", u.pos + Chest, 2.4f); onSfx?.Invoke("lightning");
-                    foreach (var h in InRadius(heroes, u.pos, 6f)) { Damage(u, h, u.Atk * 0.9f, DmgKind.Skill); Slow(h, 0.4f, 3f, true); }
+                {
+                    onVfx?.Invoke(u.enemy.id, u.pos + Chest, 2.4f); onSfx?.Invoke("lightning");
+                    float dmg = u.Atk * 0.9f;
+                    // the ring starts 1.8 wide and spreads to 4.5 in a third of a second
+                    foreach (var h in InRadius(heroes, u.pos, 6f))
+                        After(0.33f * Mathf.Clamp01((Vector2.Distance(h.pos, u.pos) - 1.8f) / 2.7f), () => { Damage(u, h, dmg, DmgKind.Skill); Slow(h, 0.4f, 3f, true); });
                     return true;
+                }
                 case "shaman":
                     onSfx?.Invoke("shield");
-                    foreach (var e in InRadius(enemies, u.pos, 6f)) { Heal(null, e, e.maxHp * (e.IsBig ? 0.04f : 0.25f)); if (!e.IsBig) Shield(null, e, e.maxHp * 0.25f, 5f); onVfx?.Invoke("heal", e.pos + Chest, 0.8f); }
+                    foreach (var e in InRadius(enemies, u.pos, 6f)) { Heal(null, e, e.maxHp * (e.IsBig ? 0.04f : 0.25f)); if (!e.IsBig) Shield(null, e, e.maxHp * 0.25f, 5f); onVfx?.Invoke(u.enemy.id, e.pos, 0.8f); }
                     return true;
                 case "howl":
                 {
-                    onSfx?.Invoke("skill_cast"); onVfx?.Invoke("shield_up", u.pos + Chest, 2f);
+                    onSfx?.Invoke("skill_cast"); onVfx?.Invoke(u.enemy.id, u.pos + Chest, 2f);
                     foreach (var e in enemies) if (!e.dead) e.AddBuff("howl", 5f, atk: 0.15f, aspd: 0.3f, move: 0.3f);
                     int wolves = 0; foreach (var e in enemies) if (!e.dead && e.enemy.id == "mon_howl_wolf") wolves++;
                     if (wolves < 3) for (int k = -1; k <= 1; k += 2) Reinforce("mon_howl_wolf", new Vector2(4.6f * k, Mathf.Min(Db.FieldTop, u.pos.y + 2f)));
@@ -590,15 +623,15 @@ namespace SB
                     for (int k = 0; k < 5; k++)
                     {
                         var h = RandomOf(heroes);
-                        if (h != null) Shoot(u, h, "knife", 13f + k, p => { if (p.target != null && !p.target.dead) { Damage(u, p.target, dmg, DmgKind.Skill); onVfx?.Invoke("hit_spark", p.target.pos + Chest, 1f); onSfx?.Invoke("hit_arrow"); } }).scale = 1.3f;
+                        if (h != null) Shoot(u, h, "knife", 13f + k, p => { if (p.target != null && !p.target.dead) { Damage(u, p.target, dmg, DmgKind.Skill); onVfx?.Invoke(u.enemy.hitFx, p.target.pos + Chest, 1f); onSfx?.Invoke("hit_arrow"); } }).scale = 1.3f;
                     }
-                    u.stealthT = 1.2f; onVfx?.Invoke("smoke_poof", u.pos + Chest, 1.8f);
+                    u.stealthT = 1.2f; onVfx?.Invoke(u.enemy.id, u.pos + Chest, 1.8f);
                     int rats = 0; foreach (var e in enemies) if (!e.dead && e.enemy.runner) rats++;
                     if (rats < 2) for (int k = -1; k <= 1; k += 2) Reinforce("mon_band_looter", new Vector2(3.4f * k, Db.FieldTop - 0.5f));
                     return true;
                 }
                 case "quake":
-                    onVfx?.Invoke("ground_slam", u.pos, 1.3f); onSfx?.Invoke("hit_heavy");
+                    onVfx?.Invoke(u.enemy.id, u.pos, 1.3f); onSfx?.Invoke("hit_heavy");
                     foreach (var h in InRadius(heroes, u.pos, 3f)) { Damage(u, h, u.Atk * 1.9f, DmgKind.Skill); Knockback(h, h.pos - u.pos, 1.4f, 0.25f); }
                     return true;
             }

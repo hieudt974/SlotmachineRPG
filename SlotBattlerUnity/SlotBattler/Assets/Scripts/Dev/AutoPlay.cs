@@ -22,7 +22,7 @@ namespace SB
         readonly Dictionary<object, int> popupClicks = new Dictionary<object, int>();
         readonly HashSet<object> lookOnly = new HashSet<object>();     // popups to screenshot without pressing anything (cheats)
         int campsPlayed, homeStage, lastCampCleared;
-        bool tour;
+        bool tour, touring;
         HomeScreen lastHome;
         StreamWriter log;
 
@@ -49,6 +49,7 @@ namespace SB
                     foreach (var id in later) d.heroes.Add(new HeroSave { id = id, level = from });
                     for (int i = 0; i < 3 && i < later.Count; i++) d.deck[4 - i] = later[later.Count - 1 - i];
                 };
+            if (MetaTour.On) { Save.devProfile = MetaTour.Profile; Game.DevSpeed = 1f; }
             var go = new GameObject("AutoPlay");
             DontDestroyOnLoad(go);
             go.AddComponent<AutoPlay>();
@@ -110,12 +111,14 @@ namespace SB
             if (!rt)
             {   // SB_AUTOPLAY_WIDE=1 renders a landscape frame to check the 9:16 column used on wide windows
                 bool wide = Environment.GetEnvironmentVariable("SB_AUTOPLAY_WIDE") == "1";
-                rt = wide ? new RenderTexture(1920, 1080, 24) : new RenderTexture(1080, 1920, 24); rt.Create();
+                int tall = int.TryParse(Environment.GetEnvironmentVariable("SB_AUTOPLAY_TALL"), out int th) ? Mathf.Clamp(th, 1000, 3000) : 1920;   // height of a taller phone
+                rt = wide ? new RenderTexture(1920, 1080, 24) : new RenderTexture(1080, tall, 24); rt.Create();
             }
             if (Game.I.cam.targetTexture != rt) { Game.I.cam.targetTexture = rt; Game.I.RefreshViewport(); }
             float now = Time.realtimeSinceStartup;
             if (now - startT > 900f) { Finish("timeout"); return; }
             if (now - startT < 3f) return;      // let the first fade finish
+            if (MetaTour.On) { if (!touring) { touring = true; StartCoroutine(MetaTour.Run(this, Finish)); } return; }
             if (now < nextAct) return;
             nextAct = now + 0.12f;
             try { Step(); }
@@ -160,7 +163,7 @@ namespace SB
                     {
                         if (!b.interactable || !b.image || !b.image.sprite) continue;
                         string sn = b.image.sprite.texture.name;
-                        if (sn == "btn_green" || sn == "btn_yellow" || (sn.StartsWith("card_") && g.run)) { b.onClick.Invoke(); return; }
+                        if (sn == "btn_green" || sn == "btn_yellow" || ((sn.StartsWith("card_") || sn == "skill_row") && g.run)) { b.onClick.Invoke(); return; }
                     }
                 if (p.root) p.Close();
                 return;
@@ -247,7 +250,7 @@ namespace SB
                 case 8:   // tour: the sheet of every hero and a summon
                     if (!tour) break;      // the fight is starting
                     if (tourPopup < Db.Heroes.Count) { HeroDetailPopup.Show(home, Db.Heroes[tourPopup].id); if (Popup.open.Count > 0) lookOnly.Add(Popup.open[Popup.open.Count - 1]); tourPopup++; break; }
-                    if (tourPopup == Db.Heroes.Count) { tourPopup++; TeamSwapPopup.Show(Db.Heroes.Find(x => !Meta.InTeam(x.id) && Save.GetHero(x.id) != null)?.id ?? "H_AXE"); lookOnly.Add(Popup.open[Popup.open.Count - 1]); break; }
+                    if (tourPopup == Db.Heroes.Count) { tourPopup++; TeamPage.Open(home, null); Shot("home" + visit + "_change_team"); home.OnTab(HomeScreen.TabCampaign); break; }
                     if (tourPopup <= Db.Heroes.Count + 7) { CampInfoPopup.Show(Db.Camp(tourPopup - Db.Heroes.Count)); lookOnly.Add(Popup.open[Popup.open.Count - 1]); tourPopup++; break; }
                     homeStage = 7; tourDone = true; break;
                 case 6: SettingsPopup.Show(); if (Popup.open.Count > 0) lookOnly.Add(Popup.open[Popup.open.Count - 1]); homeStage++; break;

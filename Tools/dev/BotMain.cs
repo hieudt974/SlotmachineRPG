@@ -16,6 +16,11 @@ public static class BotMain
             if (k == "camps") { camps = v; continue; }
             if (k == "skill") { skill = float.Parse(v, CultureInfo.InvariantCulture); continue; }
             if (k == "focus") { BalanceBot.Focus = float.Parse(v, CultureInfo.InvariantCulture); continue; }
+            if (k == "prices") { Db.CardPrices = Array.ConvertAll(v.Split(','), int.Parse); continue; }
+            if (k == "income") { var q = v.Split(','); Db.EssencePerWave = int.Parse(q[0]); Db.EssenceElite = int.Parse(q[1]); continue; }
+            if (k == "reroll") { Db.RerollCostBase = int.Parse(v); continue; }
+            if (k == "rerolls") { BalanceBot.Rerolls = v == "1"; continue; }
+            if (k == "wanted") { BalanceBot.Wanted = int.Parse(v); continue; }
             if (k == "deck") { deck = new System.Collections.Generic.List<string>(); foreach (var n in v.Split('+')) foreach (var h in Db.Heroes) if (h.name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) deck.Add(h.id); BalanceBot.DefaultDeck = deck; continue; }
             if (k == "tune") { tune = v; continue; }
             if (k == "mult") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Balance.CampMult[i] = float.Parse(q[i], CultureInfo.InvariantCulture); continue; }

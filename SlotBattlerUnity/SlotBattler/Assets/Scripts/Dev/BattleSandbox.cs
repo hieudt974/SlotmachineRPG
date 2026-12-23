@@ -65,8 +65,8 @@ namespace SB
         {
             worldRoot = new GameObject("SandboxWorld").transform;
             worldRoot.SetParent(Game.I.world, false);
-            WorldSprite(Art.World("Bg/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
-            WorldSprite(Art.World("Bg/wall", 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall);
+            WorldSprite(Art.World("Bg/Field/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
+            WorldSprite(Art.World("Bg/Field/wall_" + run.camp.theme, 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall);
             for (int i = 0; i < grid.Length; i++)
                 {
                 var m = WorldSprite(Art.WhiteSprite, GridPos(i) + new Vector2(0, 0.45f), Z.Slots);
