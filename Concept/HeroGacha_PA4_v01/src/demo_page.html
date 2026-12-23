@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hero và Gacha: concept PA4</title>
+<style>
+@font-face{font-family:Pixelta;src:url(data:font/ttf;base64,%FONT%)}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#141728;color:#f4e5c0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+main{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:flex-start;min-height:100vh;padding:16px}
+canvas{height:min(calc(100vh - 32px),1280px);aspect-ratio:9/16;max-width:100%;border-radius:10px;touch-action:manipulation;cursor:pointer;box-shadow:0 0 0 3px #3d4870;position:sticky;top:16px}
+@media(max-width:760px){canvas{position:static}}
+aside{width:270px}h2{font-size:15px;margin:0 0 8px;color:#ffd76e}section{margin-bottom:24px}
+button{display:block;width:100%;min-height:44px;margin:0 0 6px;padding:8px 14px;text-align:left;font:inherit;color:#f4e5c0;background:#1d223c;border:2px solid #3d4870;border-radius:6px;cursor:pointer}
+button:hover{background:#2c3560}button[aria-pressed=true]{border-color:#f2b23a;color:#ffd76e}button:focus-visible{outline:3px solid #6fd0f5}
+summary{cursor:pointer;min-height:44px;padding:10px 0;color:#c3cde4}summary:focus-visible{outline:3px solid #6fd0f5}.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}.pick button{margin:0;padding:8px 4px;text-align:center;font-size:14px}p{margin:0 0 6px;font-size:14px;color:#c3cde4}
+</style></head><body><main><canvas id="c" width="1080" height="1920" aria-label="Màn hình game, bấm trực tiếp để chơi thử"></canvas>
+<aside><section id="a"><h2>Hero management</h2><button data-s="roster">Danh sách hero</button><button data-s="detail">Chi tiết và nâng cấp</button><button data-s="team">Đổi đội hình</button></section>
+<section id="b"><h2>Gacha</h2><button data-s="summon">Máy slot Jester</button><button data-s="pull" data-t="blue">VFX: 1 Soul</button><button data-s="pull" data-t="purple">VFX: 2 Souls</button><button data-s="pull" data-t="gold">VFX: Jackpot</button><button data-s="multi">VFX: Summon x10</button></section><details id="o"><summary>Danh sách hero: các phương án đã thử</summary><p>Phần đội hình</p><div class="pick"><button data-top="poster">Poster</button><button data-top="panels">Khung tranh</button><button data-top="march">Hành quân</button></div><p>Dạng thẻ</p><div class="pick"><button data-list="square">Vuông</button><button data-list="wide">Ngang</button><button data-list="tiles">Ô + bảng</button></div><button data-old="1">Bản cũ để so sánh</button></details></aside></main>
+<script>%JS%</script><script>
+const DATA = %DATA%;
+HeroConcept.mount(document.getElementById('c'), { atlas: 'data:image/png;base64,%ATLAS%', data: DATA, screen: 'roster', top: 'panels', list: 'square' }).then(s => {
+  window.stage = s; const B = [...document.querySelectorAll('button[data-s]')], O = [...document.querySelectorAll('#o button')], look = { top: 'panels', list: 'square', old: false };
+  const show = () => { s.o.top = look.old ? '' : look.top; s.o.list = look.list; O.forEach(b => b.setAttribute('aria-pressed', b.dataset.old ? look.old : !look.old && (b.dataset.top === look.top || b.dataset.list === look.list))); };
+  O.forEach(b => b.onclick = () => { look.old = !!b.dataset.old; if (b.dataset.top) look.top = b.dataset.top; if (b.dataset.list) look.list = b.dataset.list; show(); s.go('roster'); mark(B[0]); s.play(); }); show();
+  const mark = b => B.forEach(x => x.setAttribute('aria-pressed', x === b)); s.onscreen = n => { if (n !== 'pull') mark(B.find(b => b.dataset.s === n)); };
+  B.forEach(b => b.onclick = () => { const o = s.o; o.tier = b.dataset.t || 'gold'; o.screen = b.dataset.s; o.hero = { blue: 'axe', purple: 'hook', gold: 'blade' }[o.tier]; s.go(b.dataset.s); mark(b); s.play(); });
+});
+</script></body></html>

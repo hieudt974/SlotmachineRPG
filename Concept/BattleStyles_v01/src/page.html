@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Battle, 3 style unit</title>
+<style>
+@font-face{font-family:Pixelta;src:url(data:font/ttf;base64,__FONT__)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#17161d;color:#eeeaf2;font:15px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;justify-content:center}
+button{font:inherit;color:inherit;background:#2a2833;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}button:hover{background:#383545}button[aria-pressed=true]{background:#eeeaf2;color:#17161d}button:focus-visible{outline:2px solid #ffcb6a;outline-offset:2px}
+main{flex:1;min-height:0;display:flex;gap:16px;justify-content:center;padding:0 16px 12px}
+figure{margin:0;height:100%;min-width:0;display:flex;flex-direction:column;align-items:center}figcaption{padding:4px 0;color:#b5b0c0}
+canvas,img{flex:1;min-height:0;max-width:100%;aspect-ratio:9/16;object-fit:contain;border-radius:8px}
+body.shot nav,body.shot figcaption{display:none}body.shot main{padding:0;gap:0}body.shot canvas{border-radius:0;flex:none;width:1080px;height:1920px;max-width:none}
+</style></head><body>
+<nav id="nav"></nav><main id="main"></main>
+<script>
+__JS__
+const q=new URLSearchParams(location.search),main=document.getElementById('main'),nav=document.getElementById('nav');
+let view=q.get('view')||'all',play=true,B=new Battle(),cv=[];
+const TABS=[['all','So sánh'],['a',A.name],['b',Bk.name],['c',C.name]];
+function build(){main.innerHTML='';cv=[];const add=(k,n)=>{const f=document.createElement('figure'),c=document.createElement('canvas'),p=document.createElement('figcaption');c.width=1080;c.height=1920;p.textContent=n;f.append(p,c);main.append(f);cv.push([k,c.getContext('2d')])};
+ if(view=='all'){const f=document.createElement('figure');f.innerHTML='<figcaption>Bản hiện tại</figcaption><img alt="Màn battle hiện tại" src="__NOW__">';main.append(f);for(const k of'abc')add(k,STY[k].name)}else add(view,STY[view].name);
+ nav.innerHTML='';for(const[k,n]of TABS){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k==view);b.onclick=()=>{view=k;build()};nav.append(b)}
+ const b=document.createElement('button');b.textContent=play?'Dừng':'Chạy';b.onclick=()=>{play=!play;build()};nav.append(b);const r=document.createElement('button');r.textContent='Tới boss';r.onclick=()=>{B.reset();advance(B,24);draw()};nav.append(r);draw()}
+function draw(){for(const[k,g]of cv)frame(g,k,B)}
+if(q.has('t')){play=false;document.body.classList.add('shot');advance(B,+q.get('t'))}
+document.fonts.load('20px Pixelta').then(()=>{build();document.body.dataset.ready=1;let last=performance.now(),acc=0;(function loop(n){const d=Math.min(.1,(n-last)/1000);last=n;if(play){acc+=d;while(acc>=1/60){B.step(1/60);acc-=1/60}draw()}requestAnimationFrame(loop)})(last)});
+</script></body></html>

@@ -1,0 +1,77 @@
+{
+ "id": "hero_axe_f2",
+ "animations": {
+  "idle": {
+   "file": "brunn_idle.png",
+   "fw": 158,
+   "fh": 122,
+   "count": 6,
+   "ms": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+   ],
+   "loop": true,
+   "pivotX": 0.6013,
+   "pivotY": 0.0328
+  },
+  "walk": {
+   "file": "brunn_walk.png",
+   "fw": 160,
+   "fh": 129,
+   "count": 6,
+   "ms": [
+    90,
+    90,
+    90,
+    90,
+    90,
+    90
+   ],
+   "loop": true,
+   "pivotX": 0.6,
+   "pivotY": 0.0465
+  },
+  "attack": {
+   "file": "brunn_attack.png",
+   "fw": 292,
+   "fh": 185,
+   "count": 11,
+   "ms": [
+    80,
+    110,
+    130,
+    60,
+    40,
+    60,
+    130,
+    90,
+    70,
+    90,
+    80
+   ],
+   "loop": false,
+   "pivotX": 0.4521,
+   "pivotY": 0.0378,
+   "hitFrame": 5
+  },
+  "hurt": {
+   "file": "brunn_hurt.png",
+   "fw": 186,
+   "fh": 136,
+   "count": 4,
+   "ms": [
+    70,
+    110,
+    90,
+    90
+   ],
+   "loop": false,
+   "pivotX": 0.6667,
+   "pivotY": 0.0294
+  }
+ }
+}

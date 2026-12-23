@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rowan 8-bit, 4 dạng tiến hóa</title>
+<style>
+@font-face{font-family:Pixelta;src:url(data:font/ttf;base64,__FONT__)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#17161d;color:#eeeaf2;font:15px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;justify-content:center}
+button{font:inherit;color:inherit;background:#2a2833;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}button:hover{background:#383545}button[aria-pressed=true]{background:#eeeaf2;color:#17161d}button:focus-visible{outline:2px solid #ffcb6a;outline-offset:2px}
+main{flex:1;min-height:0;display:flex;gap:16px;justify-content:center;padding:0 16px 16px}canvas{height:100%;min-width:0;object-fit:contain;border-radius:8px}
+@media(max-width:800px){main{flex-direction:column;overflow:auto;align-items:center}canvas{height:auto;width:100%}}
+body.shot nav{display:none}body.shot main{padding:0;gap:0}body.shot canvas{border-radius:0;flex:none;height:1920px}
+</style></head><body><nav id="nav"></nav><main><canvas id="b" width="1080" height="1920"></canvas><canvas id="s" width="1600" height="1920"></canvas></main>
+<script>
+__JS__
+const gb=document.getElementById('b').getContext('2d'),gs=document.getElementById('s').getContext('2d'),nav=document.getElementById('nav');
+function bar(){nav.innerHTML='';const add=(n,on,fn)=>{const b=document.createElement('button');b.textContent=n;if(on!=null)b.setAttribute('aria-pressed',on);b.onclick=()=>{fn();bar()};nav.append(b)};add('Tự tiến hóa',auto,()=>auto=!auto);for(let f=1;f<5;f++)add(f+'. '+RW.names[f],f==form,()=>{auto=false;set(f)});add(play?'Dừng':'Chạy',null,()=>play=!play)}
+stage.src='__STAGE__';bag.src='__BAG__';now.src='__ROWAN__';
+Promise.all([document.fonts.load('20px Pixelta'),stage.decode(),bag.decode(),now.decode()]).then(()=>{if(!play){document.body.classList.add('shot');advance(B,+q.get('t'))}else advance(B,7);bar();let last=performance.now(),acc=0,T=0;const draw=()=>{battle(gb);sheet(gs,T)};draw();
+ (function loop(n){const d=Math.min(.1,(n-last)/1000);last=n;if(play){T+=d;acc+=d;flash=Math.max(0,flash-d);const f0=form;while(acc>=1/60){B.step(1/60);acc-=1/60}if(auto&&Math.floor(T/5)!=Math.floor((T-d)/5)){set(form%4+1);bar()}draw()}requestAnimationFrame(loop)})(last)});
+</script></body></html>

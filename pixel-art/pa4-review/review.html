@@ -1,0 +1,272 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slot Battler • Rà soát art PA4</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}body{margin:0;background:#12111c;color:#f7efdb;font:16px/1.52 "Segoe UI",sans-serif}header{position:sticky;top:0;z-index:4;background:#151320f7;border-bottom:1px solid #373044}nav,main{margin:auto;max-width:1184px;padding:0 24px}nav,nav div,.row,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}nav{padding-block:13px;justify-content:space-between}nav div{gap:22px}a{color:#f7cf81;text-decoration:none}nav a{font-size:14px;font-weight:600;color:#cbc7d8}a:hover{color:white;text-decoration:underline}b,strong{color:#ffe7ad}.tag,.eye,small,code{font:600 12px/1.5 Consolas,monospace;letter-spacing:.04em}small,code{color:#aaa3bc;overflow-wrap:anywhere}.eye,.tag{color:#efba68;letter-spacing:.12em;text-transform:uppercase}.tag{border:1px solid #5c4836;padding:4px 9px;border-radius:4px}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.15;letter-spacing:-.025em}h1{font-size:clamp(34px,4.4vw,61px);margin:10px 0 16px}h2{font-size:clamp(28px,3vw,42px);margin:6px 0 16px}h3{font-size:18px;line-height:1.35;margin:6px 0}section{margin:54px 0}p{color:#c5bfd2;margin:6px 0 12px}p.lead{max-width:810px;font-size:18px}.hero{display:grid;grid-template-columns:1.7fr 1fr;align-items:center;gap:24px;margin:40px 0 24px}canvas,img{image-rendering:pixelated;max-width:100%;vertical-align:middle}#cast{width:100%}.controls{margin:20px 0 14px;gap:7px}button,select,input{font:600 14px/1.3 "Segoe UI";color:#e7e0ef;background:#242135;border:1px solid #423953;padding:10px 14px;border-radius:6px;cursor:pointer}input{cursor:text;min-width:180px;flex:1}button:hover,select:hover{border-color:#f2bd79}button.on{background:#f4c271;color:#26172a;border-color:#ffdfa3}button:focus-visible,a:focus-visible{outline:2px solid #61e9dd}
+.grid,.triple,.pair,.four,.shelf{display:grid;gap:16px}.triple{grid-template-columns:repeat(3,1fr);gap:24px}.pair{grid-template-columns:repeat(2,1fr)}.four{grid-template-columns:repeat(4,1fr)}.shelf{grid-template-columns:repeat(4,1fr);gap:10px}.box,.tile,details{padding:18px;background:#201e2e;border:1px solid #383348;border-radius:8px}figure{margin:0;min-width:0}figure canvas{width:100%;border:1px solid #4c4050}figcaption{font-size:14px;color:#bbb4ca;margin-top:8px}figure strong{display:block;padding-bottom:8px}.blurb{padding:14px 18px;border-left:3px solid #d59d55;background:#211e2c;margin-top:16px;color:#d8d0df}.muted{font-size:14px;color:#ada6bf}.p0{color:#ff977c}.p1{color:#efc273}.p2{color:#82cef9}.p3{color:#73d5b8}.box p{font-size:15px}.box p:last-child{margin-bottom:0}.shelf canvas{width:100%}.shelf figure{background:#242132;padding:12px;border-radius:6px}.shelf figcaption{text-align:center;color:#e4d8c7}.shelf canvas{border:0}.swatch{display:inline-flex;align-items:center;gap:6px;font:13px Consolas;color:#c9c3d6}.swatch i{width:22px;height:22px;border:1px solid #ffffff28;display:block}
+details{padding:14px 18px;margin-bottom:8px}summary{cursor:pointer;font-weight:650}details p{margin:10px 0}#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px}.tile{padding:10px;min-width:0;text-align:center}.tile canvas{width:100%;height:88px;object-fit:contain}.tile small{display:block;font-size:11px;letter-spacing:0}#count{margin-bottom:12px}.tile span{display:block;overflow-wrap:anywhere;font:13px/1.3 Consolas;margin:4px 0;color:#f6e9d0}.tile:hover{border-color:#ac8758}.ref img{width:100%}.ref figcaption{text-align:center}hr{border:0;border-top:1px solid #363043;margin:40px 0}.priority{display:flex;gap:10px;align-items:baseline;justify-content:space-between}.priority small{white-space:nowrap}#plan .box{border-top:2px solid #65526d}#plan code{display:block;margin-top:12px;font-weight:400}.hero .eye{color:#76d6bd}footer{margin:40px 0 60px;color:#b6acc4}#top{margin-top:24px}.strip{background:#211d30;border-top:1px solid #3a324c;padding:14px 16px;gap:22px}.minihead{font-weight:700;font-size:14px;margin-bottom:6px}.nojs{color:#fd9}
+@media(max-width:880px){.hero{grid-template-columns:1fr}.hero canvas{max-width:390px}.four,.shelf{grid-template-columns:1fr 1fr}.triple{gap:8px}nav div{gap:10px}nav{gap:6px}header{position:static}}
+@media(max-width:650px){.pair,.triple{grid-template-columns:1fr}.triple figure{max-width:360px;margin:auto}nav,main{padding-inline:14px}.hero{gap:0}.shelf,.four{gap:6px}.controls button{padding:8px}section{margin:34px 0}.box{padding:14px}.hero p{font-size:16px}}
+</style>
+<header><nav><div><b>SLOT BATTLER</b><span class="tag">PA4 &nbsp; / &nbsp; ART REVIEW</span></div><div><a href="#top">So sánh</a><a href="#studies">8 mẫu</a><a href="#audit">Ưu tiên</a><a href="#flows">Màn hình</a><a href="#inventory">327 file</a></div></nav></header>
+<main><noscript>Bật JavaScript để xem các bản dựng và tra cứu asset.</noscript>
+<section id="top">
+<div class="hero"><div><div class="eye">Hướng mỹ thuật · Bản đề xuất 01</div><h1>Từ cổng thành đến máy quay</h1>
+<p class="lead">Ưu tiên làm lại <b>máy 3 × 3, khung giao diện và cổng thành</b>. Đây là nơi chân dung và đội hình PA4 đứng sát những mảng gỗ, đá và nút bấm còn phẳng nhất.</p></div><canvas id="cast" width="200" height="92"></canvas></div>
+<div class="row strip" id="summary"></div>
+<div class="controls" id="camp"></div>
+<div class="triple" id="boards">
+<figure><strong>01 &nbsp; Hiện tại · Dựng lại</strong><canvas id="old" width="360" height="640"></canvas><figcaption>Asset Unity hiện có. Lưới 3 × 3, chân dung 48 px, ba nút Nudge dưới cột và hai nút hành động chính.</figcaption></figure>
+<figure><strong>02 &nbsp; Đề xuất · Chuẩn bị</strong><canvas id="ready" width="360" height="640"></canvas><figcaption>Gỗ sẫm, gờ đồng và chốt đá. Đường sáng nối ba ô trúng. Chừa vùng thao tác ở hai cạnh và không thu nhỏ chân dung.</figcaption></figure>
+<figure><strong>03 &nbsp; Đề xuất · Giao chiến</strong><canvas id="fight" width="360" height="640"></canvas><figcaption>Giữ địa hình gốc để thử cổng, cờ và HUD với quân từng vùng. Chỉ hiện máu trong chiến đấu, dành biển cấp cho lúc chuẩn bị.</figcaption></figure>
+</div>
+<div class="blurb" id="biome"></div>
+<p class="muted">Chọn vùng để đổi nền, màu cờ, biểu tượng cổng và nhóm quái. Đây là mockup tĩnh ghép từ sprite hiện tại, có giản lược vị trí, cỡ quân và chữ. Chỉ số minh họa. Không phải ảnh chụp Unity hay bản mô phỏng luật chơi.</p>
+</section>
+<section id="studies"><div class="eye">01 / So sánh trực tiếp</div><h2>Một vật liệu, nhiều kích cỡ</h2>
+<p>Trái là sprite hiện tại, phải là phác thảo mới ở cùng khung xem. Mẫu 40 px thử cách chia mảng và bắt sáng. Khi thu nhỏ cho HUD cần bỏ nét phụ, giữ hình chính.</p>
+<div id="examples" class="shelf"></div>
+<div class="pair" style="margin-top:16px"><div class="box"><h3>Nguyên tắc lấy từ PA4</h3><p>Viền mận gần đen, vật thể có mặt khuất lạnh và mép trên đón sáng ấm. Đặt một cụm sáng ở điểm cần đọc trước. Ở nền, hạ tương phản và hạn chế các chấm sáng lẻ.</p><div id="swatches" class="row"></div><p class="muted">Bảng màu đề xuất cho vật liệu, dựa trên ramp của summons.mjs và projectiles.mjs. Không đổi toàn bộ Pal.</p></div>
+<div class="box"><h3>Phân biệt từ hình dáng</h3><p><b>Hero</b> dùng cùng khung, huy hiệu khiên / kiếm / trượng chỉ vai trò. <b>Skill</b> có dấu tia cho Active, dấu khiên tròn cho Passive và mũi tên cho thay đổi đòn đánh. <b>Thẻ</b> giữ màu theo độ hiếm, thêm 1–4 khía.</p><canvas id="tiers" width="480" height="68"></canvas></div></div>
+</section>
+<section id="audit"><div class="eye">02 / Kế hoạch theo nhóm</div><h2>Phần cần sửa và phần nên giữ</h2>
+<p>Đếm theo PNG trong <code>Assets/Resources/Art</code>. Mỗi file thuộc đúng một nhóm. Mức ưu tiên phản ánh tác động khi chơi. Số file trong nhóm bao gồm cả thành phần chỉ cần kiểm tra.</p>
+<div class="controls" id="rank"></div><div id="plan" class="pair"></div></section>
+<section id="flows"><div class="eye">03 / Theo hành trình người chơi</div><h2>Từng màn hình sẽ đổi gì?</h2>
+<div id="flowlist"></div>
+<h3 style="margin-top:30px">Đã có concept riêng cho Heroes và Summon</h3>
+<p>Bốn hình dưới lấy từ <code>Concept/HeroGacha_PA4_v01</code>. Unity hiện dùng bảng đội hình, banner 5 hero và các popup. Tận dụng sân trại và máy Jester đã có, sau đó cập nhật viền, nút, icon và hiệu ứng nhận quà theo bộ chung.</p>
+<div class="four ref" id="refs"></div>
+<div class="blurb"><b>Trình tự đề xuất</b> &nbsp; Làm một màn Ready hoàn chỉnh ở Redthorn, kiểm tra lại ở Fortress và Glowmire. Khi cổng và máy đã ổn mới triển khai đủ 7 vùng, rồi triển khai thẻ, kỹ năng, phần thưởng và các màn meta. Kiểm tra trước ở kích thước điện thoại.</div>
+</section>
+<section id="inventory"><div class="eye">04 / Tra theo tên file</div><h2>Danh mục ngoài hero và enemy</h2>
+<p>Chọn một nhóm để xem hướng sửa. Gõ tên file, tên hero hoặc độ hiếm. Bấm vào ô để xem ảnh nguồn và hướng sửa. Mỗi thẻ có một đề xuất riêng. Skill có ghi chú theo chủ nhân.</p>
+<div class="controls"><select id="category" aria-label="Nhóm"></select><input id="search" placeholder="Ví dụ: Rowan, slot_, Legendary, mon_fort…" aria-label="Tìm file"><button id="clear">Xóa lọc</button></div>
+<div id="advice"></div><div id="count" class="muted"></div><div id="gallery"></div></section>
+<hr><footer><b>Phạm vi và giới hạn</b><p>541 PNG trong Resources/Art, trừ 120 file hero và 94 file quái làm chuẩn đối chiếu, còn 327. Có kiểm tra thêm nguồn C#, hai bảng glyph, hai manifest và màn hình concept. Loại kho 3rdPartyAsset, bản nguồn, ảnh chụp cũ, tài nguyên Editor và âm thanh khỏi số lượng. Các màn QA dùng lại art chung. ProjectSettings chưa khai báo bộ icon ứng dụng hoặc logo splash riêng. Nếu cần nhận diện phát hành, thử biểu tượng chìa khóa Soul trên nền cổng thành.</p>
+<p>Đây là rà soát tĩnh. Chưa đo độ đọc, tốc độ hiệu ứng hay vùng chạm trên máy thật. Không mặc định mọi PNG đều đang được gọi. Khi tích hợp, giữ pivot và hitbox, kiểm tra 9-slice trong Art.cs, thử 9:16 và 9:20, màn đông quân ở x2, mô tả dài và các trạng thái khóa. Tránh chạy lại generator cũ trực tiếp lên bộ PA4.</p><a href="#top">↑ Về đầu trang</a></footer></main>
+<dialog id="zoom" style="background:#282437;color:#fff;border:1px solid #72688c;max-width:94vw"><form method="dialog"><button style="float:right">Đóng</button></form><p id="path"></p><p id="specific" style="max-width:540px"></p><img id="source" style="max-width:85vw;max-height:70vh;object-fit:contain" alt="Ảnh nguồn"></dialog>
+<script>
+/*DATA*/
+const $=id=>document.getElementById(id),IM={}, N=['Làm trước','Vẽ có chọn lọc','Chỉnh nhẹ','Giữ / kiểm tra'], size=k=>ITEMS.filter(i=>i[1]==k).length;
+const camps=[
+['meadow','Redthorn Glade','thorn','goblin archer sentry briar shroom boar','#bc3249','Dấu gai đỏ','Tách tán tròn thành cụm lá có cạnh nhọn, xen một thân gai cong và vết cắt trên gốc cây. Giữ cỏ dịu ở giữa, bớt chấm đỏ sát đường để tách bờm Boar.'],
+['mire','Glowmire','mire','eel dartfly shellback tadling hexer gnash','#12646c','Đèn đầm lầy','Giữ mặt nước xanh. Dồn ánh phát quang thành cụm nấm ở mép, thêm cọc gỗ mục. Hạ sáng vũng quanh quân để đạn độc và vòng hồi máu nổi rõ.'],
+['desert','Sunken Sands','sand','cactling mummy jackal scarab golem scorpion tyrant','#b45427','Ấn mặt trời','Ngắt hàng gạch thẳng bằng cát phủ từng mảng. Đưa phù điêu và cột gãy ra biên, dùng bóng tím xám dưới cát và tránh trắng ở giữa.'],
+['redrock','Red Rock Hills','rock','miner blaster boulderback bat foreman geode cinderjaw','#843c35','Hầm mỏ','Giữ đường ray làm dấu nhận diện, giảm tương phản tà vẹt ngay dưới chân lính. Thêm thanh chống, quặng tím nhỏ ở góc, tránh lẫn đòn lửa.'],
+['darkwood','Howling Woods','howl','wolf owl stump wisp banshee werewolf moonfang','#503691','Mảnh trăng','Thay một phần cụm cây lặp bằng rễ móc và thân cây ngược sáng. Giữ đường mòn lam xám, tránh điểm sáng cùng sắc Wisp trong vùng giao tranh.'],
+['hideout','Bandit Hideout','band','cutthroat crossbow barrel looter powder duelist raven','#8b244b','Trại cướp','Tách đường đất khỏi nền nâu bằng bóng lạnh. Dồn gỗ ghép, dây thừng, vải rách và lửa trại về mép. Tránh đặt thùng trang trí giống quái Barrel.'],
+['fortress',"Giant's Fortress",'fort','guard thrower hammer sapper shaman king','#325988','Vương miện băng','Hạ sáng gạch tuyết và làm mờ vòng rune cố định để khỏi lẫn báo đòn. Gờ đá xanh dày, trụ vỡ và cờ lam. Dành sắc trắng nhất cho giáp và phép.']
+];
+const flows=[
+['Chuẩn bị · Slot / Nudge / Bomb / X2','Giữ cửa sổ 150 × 150 px trên lưới rộng 360 px, bước 50 px. Cần gạt lên / xuống cùng điểm xoay. Thử ô trống, đã dùng, trúng, Bomb, Clover và đổi ô giữa bằng Fang. X2 chỉ hiện khi có thẻ. FREE, FULL và thiếu vàng phải đọc được bằng chữ.'],
+['Đặt quân · Kéo / hấp thụ / bán / tiến hóa','Khung đặt quân bằng bốn góc nhỏ và nền mờ. Đích hợp lệ sáng lên, đích sai hiện dấu chéo. Lúc kéo, giữ vùng SELL tách khỏi ABSORB. Popup Evolution đặt hai form cùng chân và hai hàng skill, ký hiệu loại ngay trước tên. Hồ sơ trong trận dùng lại hàng skill.'],
+['Giao chiến · HUD / sát thương / cảnh báo / tốc độ','Giữ vòng chân đồng minh lam, đối thủ đỏ. Thanh HP, giáp và hồi chiêu dùng đầu chặn khác nhau, không trang trí giữa thanh. Pips thường là đinh, elite có sừng, boss có miện. Thử số sát thương chồng, cảnh báo cone/circle, banner cuối wave và khóa x2.'],
+['Pick Card · Dải thẻ / danh sách / chọn hero','Giữ tên và mô tả trên mảng mực phẳng. Khía độ hiếm đi cùng chữ, không dùng màu vai trò. Áp dụng cả khi reroll, xem danh sách và chọn mục tiêu cho Crown / Ban Stamp. Dải tối đa 18 thẻ dùng silhouette rút gọn.'],
+['Kết quả · Thắng / thua / tạm dừng','Thay dải nút làm tiêu đề bằng cờ chiến thắng có ba ổ sao hoặc cờ bạc rách khi thua. Đặt phần thưởng trên một hàng tối. Popup tạm dừng giữ Resume nổi bật, tách Give Up và xác nhận bằng đỏ.'],
+['Home · Campaign / thông tin vùng','Đặt biển tên vùng lên giấy da có mép gấp. Khay quái giữ căn chân và tỷ lệ boss lớn. Ba rương theo mốc có khóa, sẵn nhận, đã mở. Camp Info dùng lại huy hiệu boss và nhóm trait, phân biệt quy tắc vùng với mô tả quái.'],
+['Heroes · Đội hình / chi tiết / đổi đội / tăng hạng và sao','Dùng phương án sân trại đã có. Roster giữ portrait PA4, khung trung tính với huy hiệu vai trò. Chi tiết dùng bệ riêng cho từng form. Rank nhấn đường viền giáp. Sao nhấn luồng Soul. Đổi đội làm rõ ai vào, ai ra.'],
+['Summon · x1 / x10 / kết quả','Dùng concept Jester với rèm tím cho gacha, máy gỗ thấp cho chiến đấu. Chia sẻ mặt nạ và trục đồng. Giữ hiển thị giá, xác suất, mốc bảo đảm và số Soul 1 / 2 / 4. x10 cần nhận ra từng hero và số Soul ngay cả khi bỏ qua diễn hoạt.'],
+['Quests · Daily / Achievements / điểm hoạt động','Một dải tiến độ qua 5 rương. Nhiệm vụ dạng phiếu giấy, góc gấp khi đã nhận. Chỉ nút Claim sáng. Tab có chốt chọn và chấm báo riêng, không dùng vàng cho mọi dòng.'],
+['Check-in / Patrol / thưởng / mở khóa / hero mới','Ngày hiện tại có bốn góc sáng, ngày đã nhận đóng dấu. Patrol dùng lửa trại và mốc giờ. Reward phân biệt xem trước và đã nhận. Feature dùng huy hiệu chức năng, New Hero dành khoảng trống cho silhouette.'],
+['FTUE / tooltip / toast / cài đặt','Giữ lớp dim và bàn tay. Đầu ngón chạm đúng mục tiêu, bong bóng tránh vùng kéo. Toast nền tối gọn. Cài đặt âm thanh và xác nhận dùng khung chung, nhãn ON / OFF đi cùng trạng thái màu.']
+];
+const skillNotes={Rowan:'Thép xanh, gờ vàng. Khiên lao ngang khác giáp tĩnh; Sunfall đi dọc từ trên xuống.',Brunn:'Lưỡi rìu bạc và da đỏ. Xoáy tròn, khe nứt đất và rìu rơi có ba hướng riêng.',Nyx:'Lụa tím, thép lạnh. Bóng lướt kéo chéo, dao xòe nan, độc giữ lõi xanh.',Fern:'Cánh lá và gỗ ấm. Phân biệt chùm tên xòe, mưa tên dọc và quỹ đạo nảy.',Pip:'Lam tím cho phép, giữ màu hệ lửa / băng. Chain Spark gãy góc, tia Astral thẳng.',Bo:'Dây thừng, thép biển. Móc kéo hướng vào, neo giáng xuống, Kraken cuộn lên.',Morrow:'Xương ngà và lửa ngọc. Một sọ, hàng quân và khối xương lớn khác rõ về số lượng.',Otto:'Đồng cháy và lõi lam. Đồng bộ nòng súng, rào và giáp với summon thật.',Mira:'Vàng nắng, ngọc sáng. Vùng bảo hộ là vòm, hồi phục là giọt, Judgement là cột.',Jinx:'Mận và đỏ son. Khối xúc xắc, xòe bài, chồng chip và cửa sổ 777 có hình riêng.'};
+const detailsByCard={
+twisted_bell:'Chuông đồng lệch, hai vệt rung vòng lại gợi lượt quay bù.',
+double_ledger:'Sổ đôi mở chéo, dấu ô vuông rơi khỏi trang bên phải.',
+ban_stamp:'Con dấu gỗ đỏ đóng chéo lên huy hiệu đầu người.',
+x2:'Hai đồng xu chồng lệch. Chữ x2 chiếm gần hết mặt trước.',
+echo_mirror:'Mặt gương lam có bốn góc phản quang cùng một lõi Essence.',
+greedy_tail:'Đuôi cáo quấn hai vòng quanh xu, chóp lông sáng.',
+old_crown:'Miện méo với một ổ đá ở tâm để gợi chọn đích.',
+spare_battery:'Ống đồng tích điện có ba vạch và chốt Nudge.',
+twin_cherries:'Hai quả đỏ ở hai mép, chung cuống cong bắc ngang.',
+joker_seed:'Mầm lá tím đội mũ ba chóp, hạt vàng còn nứt vỏ.',
+torn_note:'Góc giấy kem rách bậc thang, nửa mặt nạ in tím.',
+rewind_clock:'Đồng hồ bỏ túi, kim xoay ngược và đồng xu nhỏ.',
+copycap:'Mũ xanh với hai bóng ở rìa hướng vào ngôi sao giữa.',
+echo_lantern:'Đèn lồng cổ, hai ngọn lửa xanh trùng hình lệch nhau.',
+witch_torch:'Đuốc xiên, lửa lục cuộn quanh một vạch ngang tối.',
+chalice:'Cúp vàng hứng xu, thành cúp khắc ba nấc tích lũy.',
+gold_tooth:'Răng vàng có rãnh sâu, tia lóe ở góc cắn.',
+black_note:'Vé đen viền bạc, dấu mặt nạ trắng nguyên vẹn.',
+resonant_anvil:'Đe thép đón bốn tia va đập hội tụ ở mặt trên.',
+crooked_fang:'Nanh cong ôm hai mũi tên hoán đổi, nhấn ô giữa.',
+magic_lamp:'Đèn dầu có khói uốn thành mũi tên đẩy xuống.',
+clover:'Bốn lá ngọc trên góc ô máy, hai hạt sáng báo thưởng.',
+rebound_axis:'Trục đồng có bánh răng xanh, chốt đẩy bật xuống.',
+long_fuse:'Dây cháy cuộn quanh bom, một đốm cam ở đầu xa.',
+powder_keg:'Thùng gỗ có đai thép, ngòi bén lửa và dấu đỏ.',
+wildcard:'Mặt nạ đủ ba chóp trên khung bài mạ vàng.',
+golden_lever:'Lặp lại tay gạt máy, tay nắm vàng có ba vết khắc.',
+golden_crest:'Huy hiệu cánh đồng, hai chốt và một mũi tên xuống.'
+}
+function note(n,t){
+ if(n.startsWith('Cards/slot_'))return detailsByCard[n.slice(11)]
+ if(n.startsWith('Skills/'))return skillNotes[t]
+ if(n.startsWith('Bg/bg_'))return camps.find(c=>'Bg/bg_'+c[0]===n)?.[6]
+}
+let g
+const ink='#190f25',paper='#ffedbc',gold='#ffb22d',lit='#fff4c7',dark='#241932',steel='#69749d',brass='#b45629'
+function ctx(c){g=c.getContext('2d');g.imageSmoothingEnabled=false;g.clearRect(0,0,c.width,c.height)}
+function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),w,h)}
+function pic(n,x,y,w,h){const i=IM[n];g.drawImage(i,Math.round(x),Math.round(y),w||i.width,h||w||i.height)}
+function art(i,x,y,w=40){g.drawImage(IM.study,i%4*40,Math.floor(i/4)*40,40,40,x,y,w,w)}
+function unit(id,x,y,f=1){let t=UNITS[id].icon,s=Math.round(t*f);g.drawImage(IM['Units/'+id+'_icon'],0,0,t,t,Math.round(x-s/2),y-s,s,s)}
+function label(t,x,y,n=12,c=lit){
+ g.save();g.textAlign='center';g.font='bold '+n+'px Georgia';g.fillStyle=ink;g.lineWidth=3;g.lineJoin='round';g.strokeText(t,x,y);g.fillStyle=c;g.fillText(t,x,y);g.restore()
+}
+function cut(x,y,w,h,c,k=3){rect(x+k,y,w-2*k,h,c);rect(x,y+k,w,h-2*k,c);rect(x+1,y+1,w-2,h-2,c)}
+function pin(x,y){cut(x-3,y-3,7,7,ink,2);cut(x-2,y-2,5,5,brass,1);rect(x-2,y-2,4,3,gold);rect(x-1,y-2,2,1,lit)}
+function box(x,y,w,h,c='#312946',rim='#756080'){
+ cut(x,y,w,h,ink);cut(x+2,y+2,w-4,h-4,rim,2);cut(x+3,y+3,w-6,h-6,c,2);rect(x+4,y+h-5,w-8,2,'#0003')
+}
+function bevel(x,y,w,h,k){
+ const [s,b,l]=({blue:['#233260','#3c62a1','#89c5eb'],green:['#174543','#268562','#93e67b'],red:['#72213e','#c03847','#ff9966'],gold:['#873b20','#d67a27','#ffdc78'],slate:['#272039','#444063','#8784ad']})[k]
+ cut(x,y,w,h,ink);cut(x+2,y+2,w-4,h-4,s);cut(x+2,y+2,w-4,h-9,b)
+ rect(x+5,y+2,w-10,2,l);rect(x+3,y+4,2,h-13,l);rect(x+6,y+2,9,1,paper);rect(x+w-5,y+6,1,h-14,s)
+ for(let a of [x+6,x+w-7]){rect(a,y+h-10,2,2,s);rect(a,y+h-11,2,1,l)}
+}
+function slice(n,x,y,w,h,m=9){let i=IM['UI/'+n],a=i.width,b=i.height
+ for(let j=0;j<3;j++)for(let k=0;k<3;k++)g.drawImage(i,[0,m,a-m][k],[0,m,b-m][j],[m,a-2*m,m][k],[m,b-2*m,m][j],x+[0,m,w-m][k],y+[0,m,h-m][j],[m,w-2*m,m][k],[m,h-2*m,m][j])
+}
+function wood(x,y,w,h){
+ rect(x,y,w,h,ink)
+ for(let i=0;i<h-2;i+=24){let z=y+i+1;rect(x+1,z,w-2,23,i%48?'#412134':'#492639');rect(x+1,z,w-2,1,'#774138');rect(x+1,z+21,w-2,2,'#31182c')
+ for(let j=0;j<10;j++)rect(x+5+(i*7+j*73)%(w-44),z+4+(j*11+i)%15,7+j*3,1,j%2?'#361d30':'#5f3036')}
+}
+function bar(x,y,w){rect(x,y,w,6,ink);rect(x,y,w,1,brass);rect(x,y+1,w,1,'#ffc25a');rect(x,y+2,w,2,brass);rect(x+5,y+1,14,1,lit)}
+function crest(x,y,i){
+ let map=['10001/11011/01110/00100/01110/00100','00100/01110/01010/11011/01110/00100','00100/10101/01110/11011/01110/10101','11111/01010/00100/01010/10001/00000','01110/11000/11000/11001/01110/00000','10001/01010/00100/01110/10101/00000','10101/11111/01110/01110/00000/01110'][i]
+ map.split('/').forEach((r,b)=>[...r].forEach((k,a)=>{if(k==1)rect(x-5+a*2,y+b*2,2,2,b<3?lit:gold)}))
+}
+function wall(y,i){
+ rect(0,y+11,360,54,ink)
+ for(let j=0;j<4;j++)for(let a=-j%2*16;a<360;a+=32){
+ let b=y+13+j*13
+ rect(a,b,32,12,'#39304a');rect(a+1,b,30,10,['#605979','#716985','#514e70'][Math.abs(a/16+j*5)%3])
+ rect(a+1,b,30,2,'#9993a9');rect(a+2,b,7,1,'#c9bdbe');rect(a+2,b+2,2,7,'#88819b');rect(a+24,b+8,6,2,'#443c5e')
+ }
+ rect(0,y+12,360,5,'#22192d99')
+ for(let a=-4;a<360;a+=26){box(a,y,16,15,'#6b6382','#aaa3ac');rect(a+2,y+2,12,2,'#d3cccb')}
+ for(let a of [14,318]){box(a,y-5,28,69,'#494460','#a09ab1');rect(a+9,y+17,9,24,ink);rect(a+11,y+18,2,20,'#827e96');bar(a-2,y+7,32);bar(a-2,y+48,32)}
+ for(let a of [83,277]){for(let j=0;j<42;j++){
+ let w=13-Math.max(j-30,0);rect(a-w-2,y+j,w*2+4,1,ink);rect(a-w,y+j,w*2,1,camps[i][4]);rect(a-w+1,y+j,2,1,'#ffffff33');rect(a+w-4,y+j,4,1,'#0003')}
+ bar(a-16,y,32);crest(a,y+14,i)}
+ for(let j=0;j<24;j++){let h=Math.floor(Math.sqrt(576-j*j));rect(179-h-4,y+26-j,h*2+10,1,ink);rect(179-h-2,y+28-j,h*2+6,1,'#aa99a0');rect(179-h,y+31-j,h*2+2,1,'#54415e')}
+ box(153,y+21,54,44,'#392034','#948697')
+ for(let a=0;a<6;a++){rect(157+a*8,y+24,7,37,'#804136');rect(157+a*8,y+24,1,36,'#c47343')}
+ for(let j of [27,48]){bar(155,y+j,50);pin(160,y+j+2);pin(199,y+j+2)}
+ rect(179,y+23,2,40,ink);box(169,y+4,22,22,dark,gold);crest(180,y+9,i)
+}
+function machine(y,v){
+ const button=(x,z,w,h,k)=>v?bevel(x,y+z,w,h,k):slice('btn_'+k,x,y+z,w,h)
+ if(v){wood(0,y,360,300);bar(0,y,360);bar(0,y+244,360)
+ box(86,y+11,188,193,'#8b4336',brass);box(90,y+15,180,185,'#582637',gold);box(99,y+25,162,167,dark,'#da843d')
+ for(let a of [95,265]){for(let b of [20,62,111,160,195])pin(a,y+b)}
+ for(let b of [18,190])bar(100,y+b,160)
+ box(163,y+8,34,19,'#ae5934',gold);cut(174,y+10,12,14,ink);cut(176,y+11,8,11,'#d62451');rect(177,y+12,4,4,'#ff9072')
+ }else pic('Bg/bg_slot',0,y)
+ rect(105,y+34,150,150,ink)
+ let ids=['bow','knight','mage','blade',null,'blade','axe','mage','bow']
+ ids.forEach((id,j)=>{
+ let x=106+j%3*50,z=y+35+Math.floor(j/3)*50,hit=j>2&&j<6
+ if(v){cut(x,z,48,48,hit?'#ffcd51':'#c78c62');cut(x+2,z+2,44,44,hit?'#ffed98':'#f4dab0');rect(x+3,z+3,42,3,'#b5694755')}
+ else pic('UI/slot_cell'+(hit?'_hit':''),x,z)
+ if(id)pic('Units/hero_'+id+'_f1_face',x,z)
+ else if(v)art(0,x,z,48);else pic('UI/slot_joker',x,z,48)
+ })
+ if(v){for(let b of [84,133]){rect(103,y+b,154,2,gold);rect(103,y+b,154,1,lit)}for(let a of [103,256])pin(a,y+109)}
+ else pic('UI/slot_frame',85,y+14)
+ button(10,26,72,73,'red');pic('Icons/bomb',27,y+31,38);label('BOMB x1',46,y+87,12)
+ button(10,108,72,39,'blue');label('X2',46,y+133,17)
+ if(v){box(278,y+26,74,39);box(10,y+194,72,32)
+ box(298,y+99,36,75,'#575273',gold);box(307,y+105,18,62,ink,steel);rect(312,y+76,8,62,steel);rect(313,y+76,2,61,'#cfddff')
+ cut(303,y+74,26,22,ink,5);cut(305,y+75,22,18,'#962040');cut(305,y+75,20,15,'#ea3648');rect(308,y+77,9,4,'#ffa163');rect(309,y+77,4,2,white);bar(301,y+133,30)
+ }else{slice('panel_dark',272,y+26,79,36);slice('panel_dark',10,y+194,72,32);pic('UI/slot_lever_up',287,y+68)}
+ pic('Icons/helmet',279,y+34,21);label('5/8',322,y+50,14);label('NUDGE',46,y+208,10);label('2 free',46,y+220,10)
+ for(let j=0;j<3;j++){button(109+j*50,204,42,26,'blue');pic('UI/slot_arrow',118+j*50,y+206)}
+ rect(57,y+231,246,13,'#231628');label('Drag heroes to move them or merge to level up',180,y+241,10)
+ button(10,249,202,35,'green');button(218,249,132,35,'red')
+ label('SPIN',72,y+272,19);pic('Icons/gold',129,y+254,23);label('100',174,y+271,16);label('BATTLE',284,y+272,17)
+}
+const white='#fffbea'
+function render(i){
+ const [bg,name,id,list,tone,emblem,desc]=camps[i],mobs=list.split(' '),nw=[10,10,15,15,15,15,8][i]
+ $('biome').innerHTML='<b>'+name+' · '+emblem+'</b> &nbsp; '+desc
+ for(let page of ['old','ready','fight']){
+ const v=page!=='old',fight=page==='fight',base=fight?521:289
+ ctx($(page));pic('Bg/bg_'+bg,0,base-632)
+ if(v)wall(base,i);else pic('Bg/wall',0,base-8)
+ if(!fight){rect(36,52,288,224,'#fff0ca22')
+ for(let x of [36,322])for(let y of [52,274]){
+ rect(x==36?x:x-(v?16:284),y,v?18:286,2,v?paper:'#fff5d055')
+ rect(x,y==52?y:y-(v?16:220),2,v?18:222,v?paper:'#fff5d055')}
+ }else{
+ for(let j=0;j<5;j++){let a=[72,180,288,93,265][j],b=[161,222,158,293,299][j]
+ let u='mon_'+id+'_'+mobs[[1,mobs.length-1,2,0,3][j]]
+ unit(u,a,b);let z=b-UNITS[u].icon+2;rect(a-17,z,34,5,ink);rect(a-16,z+1,27-j*3,3,'#f15355')}
+ }
+ let ids=['knight','axe','bow','mage','blade']
+ ids.forEach((k,j)=>{let a=[118,232,64,176,289][j],b=(fight?360:149)+(j<2?0:92)
+ let u='hero_'+k+'_f'+(fight?2:1)
+ pic('Props/shadow',a-19,b-8,38,10);unit(u,a,b)
+ if(!fight){pic('Props/lv_1',a-11,b,22,11);pic('Props/num_'+[4,2,1,3,2][j],a-2,b+2)}
+ else{let z=b-UNITS[u].icon;rect(a-18,z,36,6,ink);rect(a-17,z+1,29-j,3,'#8de574');rect(a-17,z+5,18,1,gold)}
+ })
+ if(v){box(0,0,360,49,'#251e34','#554460');bar(0,46,360);bevel(6,6,36,36,'slate')}
+ else{slice('panel_dark',0,0,360,50,11);slice('btn_blue',6,6,36,36)}
+ pic('Icons/pause',14,13,20);label('Camp '+(i+1)+'  -  Wave '+(fight?nw:3)+'/'+nw,158,20,14)
+ for(let j=0;j<nw;j++){let a=Math.floor(158+(j-(nw-1)/2)*12)
+ if(j===nw-1||(j+1)%(nw===8?4:5)===0)pic('Icons/skull_'+(j===nw-1?'boss':'elite'),a-7,26,15)
+ else{rect(a-4,29,8,8,j<2||fight?'#82bf72':j==2?gold:'#504d69');if(v)rect(a-3,29,6,1,'#fff6')}}
+ pic('Icons/wall',257,4,21);rect(279,9,73,12,ink);rect(281,11,66,8,'#509e53');label('920 / 1000',315,18,9)
+ pic('Icons/gold',258,26,18);label('1,200',301,40,14,gold)
+ if(fight){box(0,590,360,50);label('Enemies left  5',81,620,15);bevel(266,596,87,38,'gold');label('x2',310,621,17)}
+ else machine(353,v)
+ }
+}
+const positions=['UI/slot_joker','Icons/key_summon','Icons/chest_closed','Icons/soul','Skills/shield_bash','Skills/fireball','Cards/slot_twisted_bell','Cards/slot_powder_keg']
+function fill(){
+ ctx($('cast'));unit('hero_knight_f2',28,91);unit('hero_mage_f2',84,91);unit('mon_thorn_boar',151,93)
+ $('summary').innerHTML=N.map((n,j)=>'<b class="p'+j+'">'+ITEMS.filter(a=>GROUPS[a[1]][0]===j).length+' &nbsp;·&nbsp; '+n+'</b>').join('')
+ $('camp').innerHTML=camps.map((a,i)=>'<button onclick="selectCamp('+i+')">'+(i+1)+' &nbsp;'+a[1]+'</button>').join('')
+ selectCamp(0)
+ $('examples').innerHTML=positions.map((n,i)=>'<figure><canvas id="e'+i+'" width="126" height="50"></canvas><figcaption>'+['Joker','Chìa triệu hồi','Rương mốc','Soul','Rowan · Shield Bash','Pip · Fireball','Twisted Bell','Powder Keg'][i]+'</figcaption></figure>').join('')
+ positions.forEach((n,i)=>{ctx($('e'+i));pic(n,4,5,40);rect(56,24,12,1,steel);for(let a=0;a<4;a++){rect(68-a,24-a,1,1,steel);rect(68-a,24+a,1,1,steel)}
+ if(i===4||i===5)box(81,4,42,42,i===4?'#233363':'#50243d',i===4?'#416da3':'#984b49');art(i,82,5)})
+ ctx($('tiers'));['Common','Uncommon','Rare','Legendary'].forEach((s,i)=>{let c=['#abadc8','#6fd0f5','#d77bff','#ffbd46'][i],x=3+i*120;box(x,6,112,58,dark,c);label(s,x+56,34,15,c);for(let a=0;a<=i;a++)rect(x+53+(a-i/2)*10,45,6,7,c)})
+ $('swatches').innerHTML=['190F25','422038','844333','FFB22D','FFED9C','D6EDFF'].map(c=>'<span class="swatch"><i style="background:#'+c+'"></i>#'+c+'</span>').join('')
+ $('flowlist').innerHTML=flows.map(([name,tx],i)=>'<details '+(i<2?'open':'')+'><summary>'+name+'</summary><p>'+tx+'</p></details>').join('')
+ $('flowlist').innerHTML+='<details><summary>Địa hình · Đủ 7 vùng</summary>'+camps.map(m=>'<p><b>'+m[1]+'</b> &nbsp; '+m[6]+'</p>').join('')+'</details>'
+ $('refs').innerHTML=[1,2,6,9].map((n,i)=>'<figure><img alt="PA4 v01" src="'+IMG['ref'+n]+'"><figcaption>'+['Roster','Hero detail','Summon','Jackpot'][i]+' · PA4 v01</figcaption></figure>').join('')
+ $('rank').innerHTML=['Tất cả',...N].map((s,i)=>'<button onclick="plan('+(i-1)+')">'+s+'</button>').join('');plan(-1)
+ $('category').innerHTML='<option value="">Mọi nhóm</option>'+Object.entries(GROUPS).map(([k,v])=>'<option value="'+k+'">'+v[1]+' ('+size(k)+')</option>').join('')
+ $('search').oninput=gallery;$('category').onchange=gallery;$('clear').onclick=()=>jump('',false);gallery()
+ document.body.dataset.ready=$('gallery').childElementCount
+}
+function selectCamp(i){[...$('camp').children].forEach((el,j)=>el.classList.toggle('on',i===j));render(i)}
+function plan(p){
+ [...$('rank').children].forEach((el,j)=>el.classList.toggle('on',p===j-1))
+ $('plan').innerHTML=Object.entries(GROUPS).filter(([k,v])=>p<0||v[0]===p).map(([k,[a,b,c,d,e]])=>'<article class="box"><div class="priority"><span class="eye p'+a+'">'+N[a]+'</span><button onclick="jump(\''+k+'\')">'+size(k)+' file ↗</button></div><h3>'+b+'</h3><p>'+c+'</p><p><b>Đề xuất</b> &nbsp; '+d+'</p><code>'+e+'</code></article>').join('')
+}
+function jump(k,scroll=true){$('search').value='';$('category').value=k;gallery();if(scroll)$('inventory').scrollIntoView()}
+function gallery(){
+ const k=$('category').value,q=$('search').value.toLowerCase().trim(),list=ITEMS.filter(([n,c,w,h,t])=>(!k||c==k)&&(n+'.png '+t+' '+GROUPS[c][1]).toLowerCase().includes(q))
+ $('advice').innerHTML=k?'<p>'+GROUPS[k][3]+'</p>':''
+ if(k==='skills')$('advice').innerHTML+=Object.entries(skillNotes).filter(([a,b])=>list.some(i=>i[4]===a)).map(([a,b])=>'<p><strong>'+a+'</strong> &nbsp; '+b+'</p>').join('')
+ $('count').textContent=list.length+' / 327 PNG'
+ $('gallery').innerHTML=list.map(([n,c,w,h,t],i)=>'<button class="tile" id="tile'+i+'"><canvas width="136" height="88"></canvas><span>'+n+'</span><small>'+w+' × '+h+' '+t+'</small><small class="p'+GROUPS[c][0]+'">'+N[GROUPS[c][0]]+'</small></button>').join('')
+ list.forEach(([n,c,w,h,t],i)=>{
+ let el=$('tile'+i);el.onclick=()=>{$('path').textContent=n+'.png · '+IM[n].width+' × '+IM[n].height+' · '+GROUPS[c][1];$('specific').textContent=note(n,t)||GROUPS[c][3];$('source').src=IMG[n];$('source').style.width=Math.min(1500,w<110?8*w:w)+'px';$('zoom').showModal()}
+ ctx(el.firstChild);let [d,id]=n.split('/'),sx=0,sy=0
+ if(d==='Vfx'){let f=FX[id],j=Math.floor(f.frames/3);w=f.fw;h=f.fh;sx=j%f.cols*w;sy=Math.floor(j/f.cols)*h}
+ if(d==='Units'){let u=UNITS[id.replace('_icon','')];if(id.endsWith('_icon'))w=h=u.icon;else {w=u.fw;h=u.fh}}
+ if(d==='Font'){w=480;h=144}
+ let r=Math.min(132/w,84/h,6);if(r>=1)r=Math.floor(r)
+ g.drawImage(IM[n],sx,sy,w,h,Math.round((136-w*r)/2),Math.round((88-h*r)/2),Math.round(w*r),Math.round(h*r))
+ })
+}
+window.onerror=(msg,u,l)=>{document.title='ERROR '+msg+' @'+l;document.body.prepend(document.title)}
+Promise.all(Object.entries(IMG).map(([k,src])=>new Promise((ok,no)=>{let m=IM[k]=new Image();m.onload=ok;m.onerror=()=>no(k);m.src=src}))).then(fill).catch(e=>{document.title='FAILED '+e;document.body.prepend(String(e.stack||e))})
+</script></html>
