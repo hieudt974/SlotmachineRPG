@@ -26,6 +26,7 @@ public static class BotMain
             if (k == "wanted") { BalanceBot.Wanted = int.Parse(v); continue; }
             if (k == "deck") { deck = new System.Collections.Generic.List<string>(); foreach (var n in v.Split('+')) foreach (var h in Db.Heroes) if (h.name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) deck.Add(h.id); BalanceBot.DefaultDeck = deck; continue; }
             if (k == "tune") { tune = v; continue; }
+            if (k == "wavelv") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Balance.WaveLevel[i] = float.Parse(q[i], CultureInfo.InvariantCulture); continue; }
             if (k == "mult") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Balance.CampMult[i] = float.Parse(q[i], CultureInfo.InvariantCulture); continue; }
             var f = typeof(Balance).GetField(k);
             if (f == null) { Console.WriteLine("unknown " + k); return 1; }

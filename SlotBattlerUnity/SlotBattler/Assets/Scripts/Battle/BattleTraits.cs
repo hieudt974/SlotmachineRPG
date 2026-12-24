@@ -186,7 +186,7 @@ namespace SB
             switch (u.hero.id)
             {
                 case "H_HOOK":
-                    Shoot(u, t, "harpoon", 17f, p => HookHit(u, p.target, dmg));
+                    Shoot(u, t, "harpoon", 17f, p => HookHit(u, p.target, p.pos, dmg));
                     return true;
                 case "H_NECRO":
                     Shoot(u, t, "skull_bolt", 11f, p =>
@@ -217,7 +217,7 @@ namespace SB
             return false;
         }
 
-        void HookHit(Unit u, Unit t, float dmg)
+        void HookHit(Unit u, Unit t, Vector2 at, float dmg)
         {
             if (t == null || t.dead) return;
             if (t.enemy.flying) t.groundT = 3f;
@@ -227,8 +227,8 @@ namespace SB
             if (Vector2.Distance(t.pos, u.pos) > 1.3f) Knockback(t, u.pos - t.pos, 0.6f, 0.12f);
             if (u.Has("anchor_smash") && u.basicCount % 3 == 0)
             {
-                onVfx?.Invoke("ground_slam", t.pos, 0.8f); onSfx?.Invoke("hit_heavy");
-                foreach (var e in DamageRadius(enemies, t.pos, 1.5f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1f); }
+                onVfx?.Invoke("ground_slam", at, 0.8f); onSfx?.Invoke("hit_heavy");
+                foreach (var e in DamageRadius(enemies, at, 1.5f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1f); }
             }
         }
 
@@ -484,7 +484,7 @@ namespace SB
                 {
                     if (dist > u.range + 1.5f) return false;
                     int r = 1 + rng.Next(6);
-                    Strike(u, () => Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, "die", 9f, p => { BoomAt(u, p.to - new Vector2(0, 0.6f), 1.7f, u.Atk * 0.6f * r, r == 6 ? 1.2f : 0f); }, 1.6f).scale = 1.3f);
+                    Strike(u, () => Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, "die", 9f, p => { BoomAt(u, p.pos, 1.7f, u.Atk * 0.6f * r, r == 6 ? 1.2f : 0f); }, 1.6f).scale = 1.3f);
                     onText?.Invoke(u, "ROLLS " + r + (r == 6 ? "!" : ""), r >= 5 ? Pal.Yellow : Color.white);
                     return true;
                 }
@@ -536,6 +536,8 @@ namespace SB
         // elites and bosses of camps 4-7
         // =====================================================================================
         const float WailRadius = 3f;
+        /// Cinderjaw's fire: how long it burns, and the time between two hits (at 0, 0.3, 0.6, 0.9 and 1.2 s: five of them).
+        const float BreathTime = 1.4f, BreathTick = 0.3f, BreathFade = 0.25f;
 
         bool CastEnemyLater(Unit u, Unit t, float dist, Vector2 dir)
         {
@@ -595,12 +597,21 @@ namespace SB
                 case "breath":
                 {
                     const float perUnit = 0.05f;      // the fire rolls out and burns whoever it reaches
-                    Vector2 a = u.pos, dir = u.aimDir;
-                    onAimedVfx?.Invoke(u.enemy.id, a, dir);
+                    Vector2 dir = u.aimDir;
+                    float dmg = u.Atk * 3.5f / 5f, burn = u.Atk * 0.25f;      // five hits, 350% in all
+                    void Scorch(Vector2 a)
+                    {
+                        foreach (var h in InCone(heroes, a, dir, 5.2f, 60f))
+                            After(perUnit * Mathf.Max(0f, Vector2.Distance(h.pos, a) - 1.5f), () => { if (h.dead) return; Damage(u, h, dmg, DmgKind.Skill); AddDot(u, h, "burn", burn, 4f, 1); });
+                    }
                     onSfx?.Invoke("explosion");
-                    float dmg = u.Atk * 1.7f, burn = u.Atk * 0.25f;
-                    foreach (var h in InCone(heroes, a, dir, 5.2f, 60f))
-                        After(perUnit * Mathf.Max(0f, Vector2.Distance(h.pos, a) - 1.5f), () => { if (h.dead) return; Damage(u, h, dmg, DmgKind.Skill); AddDot(u, h, "burn", burn, 4f, 1); });
+                    u.breathT = BreathTime - 0.2f; u.recoverT = BreathTime + BreathFade;      // he stands still while he breathes
+                    AddZone(new Zone
+                    {
+                        kind = ZoneKind.Aimed, vfx = u.enemy.id, pos = u.pos, follow = u, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, dur = BreathTime + BreathFade, tick = BreathTick,
+                        onTick = z => { if (z.t < BreathTime) Scorch(z.pos); },
+                    });
+                    Scorch(u.pos);
                     return true;
                 }
                 case "wail":

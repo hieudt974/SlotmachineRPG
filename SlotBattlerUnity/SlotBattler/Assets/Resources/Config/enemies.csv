@@ -3,46 +3,46 @@ camp,id,name,type,hp,atk,armor,atk_speed,range,move_speed,skill_cd,start_shield,
 1,mon_thorn_archer,Thorn Archer,Normal,281,18,17.6,50,4.2,1.75,0,0,0,0,0
 1,mon_thorn_sentry,Thorn Sentry,Normal,430,18.5,26,50,2,1.75,0,0,0.1,0,0
 1,mon_thorn_briar,Briarling,Normal,188,9.7,11.8,100,1.1,3.6,0,0,0,0,0
-1,mon_thorn_shroom,Elder Shroom,Elite,7000,37,440,50,1.4,1.9,7,0,0,0,0
-1,mon_thorn_boar,Redthorn Boar,Boss,11340,52,708.8,50,2.2,2.4,5,0,0,0,0
+1,mon_thorn_shroom,Elder Shroom,Elite,7000,54,440,50,1.4,1.9,7,0,0,0,0
+1,mon_thorn_boar,Redthorn Boar,Boss,11340,80,708.8,50,2.2,2.4,5,0,0,0,0
 2,mon_mire_eel,Eel Lancer,Normal,375,19,23.4,50,2,2,0,0,0.1,0,0
 2,mon_mire_dartfly,Dartfly,Normal,260,14,15,75,4,2.2,0,0,0,0,0
 2,mon_mire_shellback,Shellback,Normal,440,28,29.3,50,1.25,2.2,0,1,0,0,0
 2,mon_mire_tadling,Tadling,Normal,188,9.7,11.8,100,1.1,3.8,0,0,0,0,0
-2,mon_mire_hexer,Mire Hexer,Elite,6773,36,423.3,75,5.5,2,4.5,0,0,0,0
-2,mon_mire_gnash,Gnash the Maw,Boss,11340,56.5,708.8,50,2.6,2,6.5,0,0,0,0
+2,mon_mire_hexer,Mire Hexer,Elite,6773,60,423.3,75,5.5,2,4.5,0,0,0,0
+2,mon_mire_gnash,Gnash the Maw,Boss,11340,100,708.8,50,2.6,2,6.5,0,0,0,0
 3,mon_sand_cactling,Cactling,Normal,390,21,23.4,50,1.25,2,0,0,0,0.25,0
 3,mon_sand_mummy,Pot Mummy,Normal,300,19.5,17.6,50,4,1.6,0,0,0,0,0
 3,mon_sand_jackal,Jackal Spear,Normal,375,18.5,23.4,50,2,2.4,0,0,0.1,0,0
 3,mon_sand_scarab,Scarab,Normal,200,9.7,14,100,1.1,3.8,0,0,0,0,0
 3,mon_sand_golem,Ruin Golem,Elite,6773,43.8,423.3,50,1.5,1.9,7,0,0,0,0
-3,mon_sand_scorpion,Dune Scorpion,Elite,6095,35.1,380.9,75,1.7,2.2,8.5,0,0,0,0
-3,mon_sand_tyrant,Sun Tyrant,Boss,11340,50,708.8,50,4.5,1.9,7,0,0,0,0
+3,mon_sand_scorpion,Dune Scorpion,Elite,9000,70,380.9,75,1.7,2.2,8.5,0,0,0,0
+3,mon_sand_tyrant,Sun Tyrant,Boss,11340,100,708.8,50,4.5,1.9,7,0,0,0,0
 4,mon_rock_miner,Kobold Miner,Normal,390,20,24,55,1.25,2,0,0,0,0,0
 4,mon_rock_blaster,Kobold Blaster,Normal,280,20,16,38,4.6,1.7,0,0,0,0,0
 4,mon_rock_boulderback,Boulderback,Normal,470,24,30,45,1.25,1.5,0,0,0,0,0
 4,mon_rock_bat,Ember Bat,Normal,175,9.7,11,100,1.1,3.6,0,0,0,0,0
 4,mon_rock_foreman,Drill Foreman,Elite,6700,40,423,55,1.8,2.1,6,0,0,0,0
-4,mon_rock_geode,Geode Golem,Elite,5600,42,440,50,1.5,1.7,7,0,0,0,0
-4,mon_rock_cinderjaw,Cinderjaw,Boss,11340,54,708.8,50,2.4,2,6,0,0,0,0
+4,mon_rock_geode,Geode Golem,Elite,5600,80,440,50,1.5,1.7,7,0,0,0,0
+4,mon_rock_cinderjaw,Cinderjaw,Boss,11340,108,708.8,50,2.4,2,6,0,0,0,0
 5,mon_howl_wolf,Dire Wolf,Normal,340,17,18,70,1.25,3,0,0,0,0,0
 5,mon_howl_owl,Owl Witch,Normal,270,17,15,55,4.4,2,0,0,0,0,0
 5,mon_howl_stump,Hollow Stump,Normal,440,21,28,45,1.4,1.6,0,0,0,0,0
 5,mon_howl_wisp,Wisp,Normal,170,9.7,8,100,1.1,3.2,0,0,0,0,0.4
 5,mon_howl_sprout,Sprout,Normal,130,8,8,90,1.1,3,0,0,0,0,0
-5,mon_howl_banshee,Banshee,Elite,6300,32,380,60,4.8,2,6.5,0,0,0,0
-5,mon_howl_werewolf,Werewolf,Elite,6200,36,380,80,1.6,2.6,7.5,0,0,0,0
-5,mon_howl_moonfang,Moonfang,Boss,11340,50,640,70,2,2.5,7,0,0,0,0
+5,mon_howl_banshee,Banshee,Elite,8000,32,380,60,4.8,2,6.5,0,0,0,0
+5,mon_howl_werewolf,Werewolf,Elite,8000,90,380,80,1.6,2.6,7.5,0,0,0,0
+5,mon_howl_moonfang,Moonfang,Boss,13000,110,640,70,2,2.5,7,0,0,0,0
 6,mon_band_cutthroat,Cutthroat,Normal,360,21,20,65,1.25,2.4,0,0,0,0,0
 6,mon_band_crossbow,Crossbow Fox,Normal,270,23,16,45,5.2,1.9,0,0,0,0,0
 6,mon_band_barrel,Barrel Brute,Normal,420,23,28,45,1.4,1.7,0,1.2,0,0,0
 6,mon_band_looter,Looter,Normal,230,8,12,90,1.1,2.3,0,0,0,0,0
 6,mon_band_powder,Powder Baron,Elite,6500,38,400,45,5,1.8,6,0,0,0,0
-6,mon_band_duelist,Blade Dancer,Elite,6000,34,380,90,1.8,2.6,6.5,0,0,0,0.25
-6,mon_band_raven,Raven Queen,Boss,11000,46,640,70,4.6,2.2,6.5,0,0,0,0
+6,mon_band_duelist,Blade Dancer,Elite,6000,98,380,90,1.8,2.6,6.5,0,0,0,0.25
+6,mon_band_raven,Raven Queen,Boss,11000,121,640,70,4.6,2.2,6.5,0,0,0,0
 7,mon_fort_guard,Gate Guard,Normal,430,21,30,50,1.9,1.9,0,0,0,0,0
 7,mon_fort_thrower,Rock Thrower,Normal,340,25,18,34,5.6,1.6,0,0,0,0,0
 7,mon_fort_hammer,Hammer Ogre,Normal,520,30,30,42,1.5,1.6,0,0,0.25,0,0
 7,mon_fort_sapper,Sapper,Normal,170,16,8,100,1.1,3.4,0,0,0,0,0
-7,mon_fort_shaman,Rune Shaman,Elite,6600,32,400,55,5,1.8,6,0,0,0,0
-7,mon_fort_king,King Gorrum,Boss,12600,60,740,45,2.6,1.8,6.5,0,0,0,0
+7,mon_fort_shaman,Rune Shaman,Elite,6600,80,400,55,5,1.8,6,0,0,0,0
+7,mon_fort_king,King Gorrum,Boss,12600,122,740,45,2.6,1.8,6.5,0,0,0,0

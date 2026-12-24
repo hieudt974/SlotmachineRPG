@@ -137,6 +137,21 @@ public static class RulesTest
         run.Reroll(false); Check("essence: the first reroll costs 1", run.essence == 4 && run.RerollCost == 2);
         run.Reroll(false); Check("essence: the second one costs 2", run.essence == 2 && run.RerollCost == 3 && !run.CanReroll);
         run.RollCards(false); Check("essence: a new offer starts at 1 again", run.RerollCost == 1);
+        for (int n = 0; n < 5; n++)
+        {
+            var rw = new RunState(Db.Camp(3), new List<string>(Db.StarterDeck), 7) { gold = 9999, paidSpinsThisWave = n, spinDiscount = 25 };
+            int before = rw.gold; rw.PaySpin();
+            Check("cards: Rewind Clock takes 25 gold off one spin", before - rw.gold == 75 + 50 * n && rw.SpinCost == Db.SpinCostAt(n + 1));
+        }
+        var fr = new RunState(Db.Camp(3), new List<string>(Db.StarterDeck), 7) { gold = 9999 };
+        fr.cards.Add(new CardInst { def = Db.Card("slot_crooked_fang") });
+        fr.BeginWave(); bool fang = !fr.fangReady;
+        fr.slot.Spin(); fang &= fr.fangReady;
+        fr.slot.Spin(); fang &= fr.fangReady;      // not used yet: still there after the next spin
+        fr.slot.Fang(0); fang &= !fr.fangReady;
+        fr.slot.Spin(); fang &= !fr.fangReady;
+        fr.wave++; fr.BeginWave(); fr.slot.Spin(); fang &= fr.fangReady;
+        Check("cards: Crooked Fang swaps once per wave", fang);
         int[] price = { 2, 3, 5, 8 };
         foreach (var c in Db.Cards)
         {
@@ -208,6 +223,67 @@ public static class RulesTest
         Check("power shot: three poses, standing still, one aim line", poses == 7 && still && aim == 1);
         Check("power shot: the arrow leaves after 0.5s", Math.Abs(left - start - 0.5f) < 0.04f);
         Check("power shot: goes through the whole line once, nobody beside it", hits == 3 && Array.TrueForAll(line, e => e.hp < 1e6f) && beside.hp == 1e6f);
+    }
+
+    /// A shot that explodes hurts around the spot where the shot is, not around the feet of its target; Power Shot's lane lies on the arrow.
+    static void ShotAreas()
+    {
+        foreach (var (hero, skill, r) in new[] { ("H_MAGE", "", 1.1f), ("H_MAGE", "fireball", 1.7f), ("H_MAGE", "arcane_focus", 1.4f), ("H_LUCK", "dice_roll", 1.7f), ("H_HOOK", "anchor_smash", 1.5f), ("H_BOW", "power_shot", 0f), ("mon_rock_blaster", "", 1.2f), ("mon_fort_thrower", "", 1.1f) })
+        {
+            bool foe = hero.StartsWith("mon_");
+            var sim = new BattleSim(NewRun(foe ? "H_KNIGHT" : hero, 1), true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 3); h.basicCount = skill == "anchor_smash" ? 2 : 3;
+            if (foe) h.moveSpd = 0;
+            foreach (var pair in h.hero.skills) foreach (var k in pair) if (k.id == skill) { if (k.Active) { h.actives.Add(new SkillInst { def = k, timer = 99 }); h.atkTimer = 99; } else h.perks.Add(k.id); }
+            var e = sim.SpawnTest(Db.Enemy(foe ? hero : "mon_thorn_goblin"), new UnityEngine.Vector2(2.4f, 4)); e.spawnT = 0; if (!foe) { e.atkTimer = 99; e.moveSpd = 0; } e.maxHp = e.hp = h.maxHp = h.hp = 1e7f;
+            bool seen = false, ok = true; Projectile arrow = null;
+            sim.onProjectile = p => { if (p.sprite == "arrow_power") arrow = p; };
+            sim.onDamageArea = (shape, c, d, radius, x) =>
+            {
+                if (skill == "power_shot") { if (shape == BattleSim.AreaShape.Line) { seen = true; lane = (c, d); } return; }
+                if (Math.Abs(radius - r) > 0.01f) return;
+                var t = foe ? h : e; seen = true; ok &= UnityEngine.Vector2.Distance(c, t.pos + new UnityEngine.Vector2(0, 0.6f)) < 0.05f;
+            };
+            for (int i = 0; i < 300 && !seen; i++) sim.Step(0.01f);
+            if (skill == "power_shot")
+            {
+                sim.Step(0.05f); var v = arrow.pos - lane.Item1;
+                ok = Math.Abs(v.x * lane.Item2.y - v.y * lane.Item2.x) < 0.01f;
+            }
+            Check("shots: the area lies on the shot (" + hero + " " + skill + ")", seen && ok);
+        }
+    }
+    static (UnityEngine.Vector2, UnityEngine.Vector2) lane;
+
+    /// Cinderjaw keeps breathing: five hits, 350% ATK in all, and he stands still for it.
+    static void Breath()
+    {
+        var sim = new BattleSim(NewRun("H_KNIGHT", 1), true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 3); h.moveSpd = 0; h.atkTimer = 1e6f; h.maxHp = h.hp = 1e8f; h.baseAmr = 0;
+        var u = sim.SpawnTest(Db.Enemy("mon_rock_cinderjaw"), new UnityEngine.Vector2(0, 6)); u.spawnT = 0; u.maxHp = u.hp = 1e8f; u.skillTimer = 99; u.atkTimer = 1e6f;
+        int hits = 0; float sum = 0, first = -1, last = 0; bool still = true; Zone fire = null; float end = 0; var at = u.pos;
+        sim.onZone = z => { if (z.kind == ZoneKind.Aimed) fire = z; };
+        sim.onDamage = (t, d, k) => { if (t != h || k != DmgKind.Skill) return; hits++; sum += d; if (first < 0) first = sim.time; last = sim.time; still &= u.pos == at; };
+        for (int i = 0; i < 400; i++) { sim.Step(0.01f); if (fire != null && !fire.done) end = sim.time; }
+        Check("breath: five hits over 1.2s", hits == 5 && Math.Abs(last - first - 1.2f) < 0.05f);
+        Check("breath: 350% ATK in all", Math.Abs(sum / u.Atk / h.DmgTakenMult - 3.5f) < 0.02f);
+        Check("breath: he stands still and the fire outlasts the last hit", still && end > last);
+        sim = new BattleSim(NewRun("H_KNIGHT", 1), true); h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 3); h.moveSpd = 0; h.atkTimer = 1e6f; h.maxHp = h.hp = 1e8f;
+        u = sim.SpawnTest(Db.Enemy("mon_rock_cinderjaw"), at); u.spawnT = 0; u.skillTimer = 99; hits = 0;
+        sim.onDamage = (t, d, k) => { if (t == h && k == DmgKind.Skill && ++hits == 2) sim.Damage(null, u, 1e9f, DmgKind.True); };
+        for (int i = 0; i < 400; i++) sim.Step(0.01f);
+        Check("breath: the fire dies with him", hits == 2);
+    }
+
+    /// Every case of the slot test (SlotLab) still triggers its cards, and every card has a case.
+    static void SlotCases()
+    {
+        var seen = new HashSet<string>();
+        foreach (var c in LabCase.All)
+        {
+            foreach (var id in c.cards) if (c.cards.Length < 10) seen.Add(id);
+            var run = c.NewRun(Db.StarterDeck); string fired = c.Simulate(run);
+            Check("slot test: " + c.title + (fired == c.fires ? "" : " fired '" + fired + "'") + (c.heroes < 0 || run.units.Count == c.heroes ? "" : " heroes " + run.units.Count), fired == c.fires && (c.heroes < 0 || run.units.Count == c.heroes));
+        }
+        foreach (var c in Db.Cards) Check("slot test: every card has a case", seen.Contains(c.id));
     }
 
     static void ShieldBash()
@@ -359,9 +435,10 @@ public static class RulesTest
         }
         Traits();
         ShieldBash();
-        PowerShot();
+        PowerShot(); ShotAreas(); Breath();
         Areas();
         Waves();
+        SlotCases();
         Joining();
         Essence();
         foreach (var k in n) Console.WriteLine((bad.ContainsKey(k.Key) ? "FAIL " + bad[k.Key] + "/" : "ok   ") + k.Value + "  " + k.Key);

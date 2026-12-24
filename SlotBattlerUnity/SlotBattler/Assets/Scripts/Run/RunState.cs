@@ -47,7 +47,7 @@ namespace SB
         public bool rescuedThisWave;
         // card state
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
-        public bool x2Armed, lampUsed, fangReady;
+        public bool x2Armed, lampUsed, ledgerUsed, fangReady, fangUsed;
         public int legendaryMiss;
         public int totalSpins, totalMerges, totalKills;
         public bool tutorial;
@@ -81,7 +81,7 @@ namespace SB
         /// Last hope: with no hero on the field and not enough gold, the spin is free (and always hits).
         public bool LastHope => units.Count == 0 && freeSpins == 0 && gold < PaidSpinCost;
         int PaidSpinCost => Mathf.Max(0, Db.SpinCostAt(paidSpinsThisWave) - spinDiscount);
-        /// Price of the next spin: 100, 200, 300 ... inside a wave. Free spins cost nothing.
+        /// Price of the next spin: 100, 150, 200 ... inside a wave. Free spins cost nothing.
         public int SpinCost => freeSpins > 0 || LastHope ? 0 : PaidSpinCost;
         /// The slot machine is closed only while the field holds more heroes than the limit: 6/6 still spins, 7/6 does not.
         public bool OverLimit => units.Count > unitLimit;
@@ -113,7 +113,7 @@ namespace SB
             bombCharges = BombUnlocked ? Db.BombPerWave + (Has("slot_powder_keg") ? 1 : 0) : 0;
             crestRefunds = 0;
             bannedHero = -1; pickGold = 0;
-            rescuedThisWave = false; x2Armed = false; lampUsed = false; fangReady = false;
+            rescuedThisWave = false; x2Armed = false; lampUsed = false; ledgerUsed = false; fangReady = fangUsed = false;
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 

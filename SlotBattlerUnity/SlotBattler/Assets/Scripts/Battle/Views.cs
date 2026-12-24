@@ -17,9 +17,12 @@ namespace SB
         public VfxDef def; public SpriteRenderer sr; public float t; public bool loop; public float life = -1f;
         public Transform follow; public Vector3 offset;
         public float speed = 1f;
+        /// Repeats the frames holdFrom..holdTo for this long before it plays on to the end.
+        public float holdTime; public int holdFrom, holdTo;
         void Update()
         {
             t += Time.deltaTime * speed;
+            if (holdTime > 0) { holdTime -= Time.deltaTime * speed; if (t * def.fps >= holdTo + 1) t -= (holdTo + 1 - holdFrom) / def.fps; }
             if (follow) transform.position = follow.position + offset;
             int f = Mathf.FloorToInt(t * def.fps);
             if (f >= def.frames.Length)
@@ -680,6 +683,12 @@ namespace SB
                     go.transform.rotation = Quaternion.Euler(0, 0, z.angle);
                 }
                 else if (z.kind == ZoneKind.Spark) go = SparkGo(z);
+                else if (z.kind == ZoneKind.Aimed)
+                {   // the fire at its full size flickers until just before the end, then the embers of the last two frames
+                    float r = z.angle * Mathf.Deg2Rad;
+                    var a = Fx.PlayAimed(z.vfx, z.pos, new Vector2(Mathf.Cos(r), Mathf.Sin(r)));
+                    if (a) { a.speed = sim.SpeedMult; a.sr.color = new Color(1, 1, 1, 0.85f); a.holdFrom = 2; a.holdTo = 3; a.holdTime = z.dur - 0.35f; go = a.gameObject; }
+                }
                 else if (!string.IsNullOrEmpty(z.vfx))
                 {
                     var def = Art.Vfx(z.vfx); bool area = def != null && def.radius > 0;

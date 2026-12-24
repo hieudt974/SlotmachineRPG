@@ -61,6 +61,14 @@ namespace SB
         }
     }
 
+    /// Fades everything below it in and out.
+    public class MetaGlow : MonoBehaviour
+    {
+        CanvasGroup g;
+        void Awake() { g = gameObject.AddComponent<CanvasGroup>(); g.blocksRaycasts = false; Update(); }
+        void Update() { g.alpha = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 4f); }
+    }
+
     // =====================================================================================
     //  Shared building blocks
     // =====================================================================================
@@ -291,6 +299,7 @@ namespace SB
             MetaUi.FitTitle(p);
             p.onClose = onClose;
             var body = p.body;
+            var cells = new List<RectTransform>();
 
             for (int i = 0; i < n; i++)
             {
@@ -301,6 +310,7 @@ namespace SB
                 var r = rewards[i];
                 var cell = MetaUi.RewardCell(body, r, 170f);
                 cell.TC(x, y, 170, 170);
+                cells.Add(cell);
                 UI.Label(body, Meta.RewardName(r), 2, Pal.Cream, TextAnchor.UpperCenter, false, true).TC(x, y + 178f, cellW - 8f, 60);
                 if (granted)
                 {
@@ -317,7 +327,24 @@ namespace SB
             if (noteH > 0f)
                 UI.Label(body, note, 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).BottomBar(146, 60, 10, 10);
             UI.Btn(body, granted ? "btn_green" : "btn_blue", granted ? "GREAT!" : "CLOSE", p.Close).BC(0, 10, 360, 120);
-            if (granted) Sfx.Play("reward");
+            if (!granted) return;
+            Sfx.Play("reward");
+            FlyOnClose(p, rewards, cells);
+        }
+
+        /// When the popup closes, the rewards it showed fly to the bars.
+        public static void FlyOnClose(Popup p, IList<Reward> rewards, IList<RectTransform> shown)
+        {
+            var fly = RewardFly.Prepare(rewards, p.root);
+            if (!fly) return;
+            var then = p.onClose;
+            p.onClose = () =>
+            {
+                var from = new List<Vector3>();
+                foreach (var c in shown) from.Add(RewardFly.CenterOf(c));
+                if (fly) fly.Launch(from);
+                then?.Invoke();
+            };
         }
     }
 
@@ -378,6 +405,7 @@ namespace SB
                 items.Add(cap.RT());
                 foreach (var r in gift) items.Add(MetaUi.Chip(body, Meta.RewardIcon(r), "x" + UI.Num(r.amount), Color.white, 4, 64f));
                 MetaUi.Row(items, 20f, 0.5f, 0f, 0f, 190f);
+                RewardPopup.FlyOnClose(p, gift, items.GetRange(1, gift.Count));
             }
             UI.Btn(body, "btn_green", "GREAT!", p.Close).BC(0, 10, 360, 120);
             Sfx.Play("reward");
@@ -486,7 +514,8 @@ namespace SB
                 }
                 else
                 {
-                    UI.Icon(ct, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 2f);
+                    if (r.type == "soul") MetaArt.SoulIcon(ct, Db.Hero(r.heroId), 126f).Pin(0.5f, 0.5f, 0f, 2f);
+                    else UI.Icon(ct, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 2f);
                     UI.Label(ct, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).BC(0, 20, cw - 20f, 44);
                 }
                 if (isClaimed)
@@ -588,7 +617,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1200, field: FieldSkin.InCamp);
+            var p = new Popup("SETTINGS", 960, 1330, field: FieldSkin.InCamp);
             Build(p);
         }
 
@@ -671,6 +700,7 @@ namespace SB
                 Game.I.ShowHome();
                 UI.Toast("All features unlocked");
             });
+            add("btn_yellow", "Card effects test", () => Game.I.StartSlotLab());
             ClearDataButton(body).TL(0f, y + ((n + 1) / 2) * (bh + gap), 2 * bw + 20f, bh);
         }
 

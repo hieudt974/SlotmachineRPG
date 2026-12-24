@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace SB
 {
     /// Dedicated review stage inside BattleTest. Never changes the sandbox roster.
+    /// The three training dummies can be dragged anywhere; every action keeps its own layout until RESET.
     public sealed class AnimationPreview : MonoBehaviour
     {
         sealed class Entry
@@ -36,10 +38,17 @@ namespace SB
         string status;
         Vector2 center;
         Entry Current => entries[index];
+        /// The training dummies on the stage, the main target first, and where the player left them (per action; null = where they start).
+        readonly List<Unit> dummies = new List<Unit>();
+        readonly Dictionary<string, Vector2?[]> layouts = new Dictionary<string, Vector2?[]>();
+        int held = -1;
+        Vector2 grab, heldPos;
 
         public void Open(System.Action close)
         {
             back = close;
+            var input = UI.Solid(transform, new Color(0, 0, 0, 0), true, "input").Fill();
+            input.gameObject.AddComponent<DummyDrag>().stage = this;
             gizmos = UI.Rect(transform, "Damage areas").Fill().gameObject.AddComponent<DamageGizmos>();
             gizmos.raycastTarget = false;
             foreach (Transform t in Game.I.world) original.Add(t);
@@ -95,7 +104,7 @@ namespace SB
         void Select(int i)
         {
             index = (i + entries.Count) % entries.Count;
-            paused = false;
+            paused = false; held = -1;
             Replay();
             DrawMenu();
         }
@@ -109,7 +118,8 @@ namespace SB
             UI.Btn(top.transform, "btn_grey", "BACK", Close, 3).TL(24, 20, 180, 70);
             UI.Label(top.transform, Current.label, 3, Pal.Gold, TextAnchor.MiddleCenter, true, true).TL(214, 12, 840, 90);
             clock = UI.Label(top.transform, "", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
-            clock.TL(20, 100, tab < 2 ? 810 : 1040, 60);
+            clock.TL(20, 100, tab < 2 ? 640 : 1040, 60);
+            if (tab < 2) UI.Btn(top.transform, "btn_grey", "RESET", ResetLayout, 3).TL(670, 94, 160, 68);
             if (tab < 2)
                 UI.Btn(top.transform, showAreas ? "btn_green" : "btn_grey", "GIZMOS", () =>
                 {
@@ -154,6 +164,7 @@ namespace SB
         void ClearStage()
         {
             gizmos.Bind(null);
+            dummies.Clear();
             view?.Dispose();
             view = null;
             sim = null;
@@ -282,10 +293,13 @@ namespace SB
             if (e.skill?.id == "wild_card") sim.heroes[1].atkTimer = 99;
             float side = tab == 0 ? 1 : -1;
             var pool = tab == 0 ? sim.enemies : sim.heroes; int k = 0;
+            layouts.TryGetValue(e.label, out var layout);
             foreach (var d in pool)
             {
                 d.dummy = true; d.hp = d.maxHp = 10000000;
-                if (d != target) { d.pos = target.pos + new Vector2(Others[k].x * side, Others[k].y); k++; }
+                if (d != target) { d.pos = center + offset + new Vector2(Others[k].x * side, Others[k].y); k++; }
+                if (layout != null && layout[dummies.Count].HasValue) d.pos = layout[dummies.Count].Value;
+                dummies.Add(d);
                 d.view.baseScale = 1; d.view.SetPos(d.pos);
             }
             if (e.skill?.id == "execute") target.hp *= .05f;
@@ -304,7 +318,56 @@ namespace SB
         }
 
         /// Where the other targets stand, seen from the main one (mirrored for a monster, which looks to the left).
-        static readonly Vector2[] Others = { new Vector2(.3f, 1.4f), new Vector2(-1.3f, 2f), new Vector2(1.9f, -1.5f), new Vector2(-1.6f, -1.8f) };
+        static readonly Vector2[] Others = { new Vector2(.3f, 1.4f), new Vector2(1.2f, -1.3f) };
+
+        // ------------------------------------------------------------------ dragging the dummies
+        const float GrabReach = 1.1f;
+
+        internal void Grab(Vector2 screen)
+        {
+            held = -1;
+            Vector2 w = Game.I.ScreenToWorld(screen); float best = GrabReach;
+            for (int i = 0; i < dummies.Count; i++)
+            {
+                if (dummies[i].dead) continue;
+                float d = Vector2.Distance(w, dummies[i].pos + new Vector2(0, .7f));
+                if (d < best) { best = d; held = i; }
+            }
+            if (held < 0) return;
+            heldPos = dummies[held].pos; grab = heldPos - w;
+        }
+
+        internal void Drag(Vector2 screen)
+        {
+            if (held < 0) return;
+            // anywhere on the free part of the screen, as long as the skills accept it as a target
+            float px = Game.I.TilesPerUnit, bottom = Game.I.CameraBottom;
+            Vector2 p = (Vector2)Game.I.ScreenToWorld(screen) + grab;
+            p.x = Mathf.Clamp(p.x, .3f - Db.FieldHalfW, Db.FieldHalfW - .3f);
+            p.y = Mathf.Clamp(p.y, bottom + 600 * px + .2f, Mathf.Min(Db.FieldTop - 1.1f, bottom + Game.I.ViewH - 180 * px - 1.6f));
+            heldPos = p;
+            if (!layouts.TryGetValue(Current.label, out var layout)) layouts[Current.label] = layout = new Vector2?[Others.Length + 1];
+            layout[held] = p;
+            HoldDummy();
+            gizmos.SetVerticesDirty();
+        }
+
+        internal void Drop() => held = -1;
+
+        /// The dummy in hand stays there, whatever a skill does to it.
+        void HoldDummy()
+        {
+            if (held < 0 || held >= dummies.Count || dummies[held].dead) return;
+            var d = dummies[held];
+            d.pos = heldPos; d.kbT = 0; d.airT = d.airMax = 0;
+            d.view?.SetPos(heldPos);
+        }
+
+        void ResetLayout()
+        {
+            layouts.Remove(Current.label);
+            Select(index);
+        }
 
         void ShowDummies()
         {
@@ -343,8 +406,41 @@ namespace SB
                     if (status == "CAST CONDITION UNMET") { AutoPlay.Errors++; bot.Log("FAIL " + name + ": cast condition unmet"); }
                 }
             }
+            if (System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_DRAG") == "1") yield return DragCheck(bot);
             Time.captureDeltaTime = 0;
             done("preview tour done");
+        }
+
+        /// SB_AUTOPLAY_DRAG=1: moves the three dummies with pointer events, lets the action start over and checks that they stay where they were put.
+        System.Collections.IEnumerator DragCheck(AutoPlay bot)
+        {
+            SelectTab(0); Select(entries.FindIndex(x => x.skill?.id == "fireball"));
+            yield return null;
+            var goal = new[] { center + new Vector2(-3f, 2f), center + new Vector2(-4f, .5f), center + new Vector2(3.5f, -1f) };
+            if (dummies.Count != goal.Length) { AutoPlay.Errors++; bot.Log("FAIL drag: " + dummies.Count + " dummies"); yield break; }
+            Vector2 Screen(Vector2 w) => Game.I.cam.WorldToScreenPoint(w);
+            for (int i = 0; i < goal.Length; i++)
+            {
+                Vector2 hand = new Vector2(0, .7f), from = Screen(dummies[i].pos + hand);
+                var e = new PointerEventData(EventSystem.current) { position = from };
+                var hits = new List<RaycastResult>(); EventSystem.current.RaycastAll(e, hits);
+                var top = hits.Count > 0 ? hits[0].gameObject : null;
+                if (!top || !top.GetComponent<DummyDrag>()) { AutoPlay.Errors++; bot.Log("FAIL drag: the pointer meets " + (top ? top.name : "nothing")); yield break; }
+                ExecuteEvents.Execute(top, e, ExecuteEvents.pointerDownHandler);
+                e.position = Screen(goal[i] + hand); ExecuteEvents.Execute(top, e, ExecuteEvents.dragHandler);
+                yield return null;
+                ExecuteEvents.Execute(top, e, ExecuteEvents.pointerUpHandler);
+            }
+            Replay();
+            foreach (float when in new[] { .5f, 1.2f, 1.35f }) { while (elapsed < when) yield return null; yield return null; bot.Shot("drag_" + when.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)); }
+            for (int i = 0; i < goal.Length; i++)
+            {
+                float off = Vector2.Distance(dummies[i].pos, goal[i]);
+                if (off > .05f) AutoPlay.Errors++;
+                bot.Log((off > .05f ? "FAIL" : "ok") + " drag: dummy " + i + " is " + off.ToString("0.00") + " from where it was put");
+            }
+            ResetLayout(); yield return null;
+            bot.Log((layouts.Count == 0 && Vector2.Distance(dummies[0].pos, goal[0]) > 1f ? "ok" : "FAIL") + " drag: reset");
         }
 
         void Update()
@@ -398,10 +494,20 @@ namespace SB
                 }
                 int steps = Mathf.Max(1, Mathf.CeilToInt(dt / .033f));
                 for (int i = 0; i < steps; i++) sim.Step(dt / steps);
+                HoldDummy();
                 view.Tick(dt);
                 ShowDummies();
             }
             clock.text = status + (pendingAttacks > 0 ? " +" + pendingAttacks : "") + "    " + elapsed.ToString("0.00") + "s";
         }
+    }
+
+    /// Full-screen catcher behind the buttons of the stage: drags the training dummies.
+    public sealed class DummyDrag : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    {
+        public AnimationPreview stage;
+        public void OnPointerDown(PointerEventData e) => stage.Grab(e.position);
+        public void OnDrag(PointerEventData e) => stage.Drag(e.position);
+        public void OnPointerUp(PointerEventData e) => stage.Drop();
     }
 }

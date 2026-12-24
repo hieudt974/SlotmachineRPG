@@ -139,6 +139,58 @@ namespace SB
             return root;
         }
 
+        /// The Souls of one hero: the soul flame with that hero's head in it. Every hero needs their own.
+        public static RectTransform SoulIcon(Transform parent, HeroDef d, float size = 84f)
+        {
+            var box = UI.Rect(parent, "soul_" + Key(d));
+            box.sizeDelta = new Vector2(size, size);
+            float k = size / 84f;
+            UI.Img(box, Art.Icon("soul")).C(0, 0, size, size);
+            UI.Img(box, Art.Symbol(d)).C(0, -12f * k, 54f * k, 54f * k);
+            return box;
+        }
+
+        /// SoulIcon + text on one line, sized for MetaUi.Row.
+        public static RectTransform SoulChip(Transform parent, HeroDef d, string text, Color col)
+        {
+            var root = UI.Rect(parent, "chip");
+            SoulIcon(root, d).LC(0, 0, 84, 84);
+            var l = UI.Label(root, text, 3, col, TextAnchor.MiddleLeft, true, true);
+            l.wrap = false;
+            float w = l.PreferredWidth() + 6f;
+            l.LC(84f, 0, w, 48f);
+            root.sizeDelta = new Vector2(84f + w, 84f);
+            return root;
+        }
+
+        // white shapes with an ink outline for coloured plates; # white, o ink
+        static readonly string[] ArrowGlyph = {
+            "....ooo....", "...oo#oo...", "..oo###oo..", ".oo#####oo.", "oo#######oo", "o#########o",
+            "oooo###oooo", "...o###o...", "...o###o...", "...o###o...", "...ooooo..." };
+        static readonly string[] StarGlyph = {
+            "......o......", ".....o#o.....", "....o###o....", "oooo#####oooo", "o###########o", ".o#########o.",
+            "..o#######o..", "..o#######o..", ".o####o####o.", ".o##oo.oo##o.", ".ooo.....ooo." };
+
+        /// White up arrow, or a white star, at 3 canvas units per pixel.
+        public static Image Glyph(Transform parent, bool star)
+        {
+            string key = star ? "glyph|star" : "glyph|arrow";
+            var rows = star ? StarGlyph : ArrowGlyph;
+            int w = rows[0].Length, h = rows.Length;
+            if (!crops.TryGetValue(key, out var sp) || !sp)
+            {
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = key, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        t.SetPixel(x, h - 1 - y, rows[y][x] == '#' ? Color.white : rows[y][x] == 'o' ? Pal.Ink : Color.clear);
+                t.Apply();
+                crops[key] = sp = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), Art.UI_PPU, 0, SpriteMeshType.FullRect);
+            }
+            var im = UI.Img(parent, sp, false, key);
+            im.RT().sizeDelta = new Vector2(w * 3f, h * 3f);
+            return im;
+        }
+
         /// Star tier icon for a star count: 1-5 silver, 6-10 gold, 11+ platinum.
         public static string StarIcon(int star) => star <= 5 ? "star_silver" : star <= 10 ? "star_gold" : "star_plat";
         public static int StarsInTier(int star) => star <= 0 ? 0 : star - Mathf.Min(2, (star - 1) / 5) * 5;

@@ -8,11 +8,12 @@ using UnityEngine.UI;
 namespace SB
 {
     /// Walks through the hero and summon screens by tapping the real buttons, checks the rules behind every tap and takes
-    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =summon for the summon only).
+    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =summon for the summon only,
+    /// =heroes for everything but the summon).
     public static class MetaTour
     {
         static string Mode => Environment.GetEnvironmentVariable("SB_AUTOPLAY_META");
-        public static bool On => Mode == "1" || Mode == "summon";
+        public static bool On => Mode == "1" || Mode == "summon" || Mode == "heroes";
         static AutoPlay bot;
         static int failed, passed;
 
@@ -96,17 +97,21 @@ namespace SB
             yield return Wait(0.8f);
             if (Mode == "summon") { yield return Summons(home); End(finish); yield break; }
 
+            yield return Rewards(home);
+
             // ---------------- hero list ----------------
             Tap("Heroes tab", home.TabButton(HomeScreen.TabHeroes));
             yield return Wait(0.12f); bot.Shot("heroes_enter");
             yield return Wait(1f); bot.Shot("heroes"); Cost("hero list");
             yield return Wait(2f); bot.Shot("heroes_next_panel");
-            Check("ten hero cards", Cards().Count == Db.Heroes.Count, Cards().Count + " cards");
+            int rested = Db.Heroes.Count - Save.D.deck.Count;
+            Check("a card for every hero outside the team", Cards().Count == rested, Cards().Count + " cards");
+            Check("no team hero in the list", Card("Rowan") == null && Card("Nyx") == null && Card("Bo") != null);
             Tap("Support tab", Find(null, "btn_grey", 2)); yield return Wait(0.15f);
-            int sup = 0; foreach (var h in Db.Heroes) if (h.role == Role.Support) sup++;
+            int sup = 0; foreach (var h in Db.Heroes) if (h.role == Role.Support && !Meta.InTeam(h.id)) sup++;
             Check("Support filter", Cards().Count == sup, Cards().Count + " of " + sup); bot.Shot("heroes_support");
             Tap("All tab", Find("All")); yield return Wait(0.15f);
-            Check("filter off again", Cards().Count == Db.Heroes.Count);
+            Check("filter off again", Cards().Count == rested);
             Tap("locked card", Card("Jinx")); yield return Wait(0.2f);
             Check("a locked hero does not open", Popup.open.Count == 0);
             var reels = Hots(null, "teamReel");
@@ -119,7 +124,7 @@ namespace SB
             Check("detail closed", Popup.open.Count == 0);
 
             // ---------------- hero detail ----------------
-            Tap("Nyx card", Card("Nyx")); yield return Wait(0.6f); bot.Shot("detail"); Cost("hero detail");
+            Tap("Nyx reel", reels[2]); yield return Wait(0.6f); bot.Shot("detail"); Cost("hero detail");
             var nyx = Save.GetHero("H_BLADE"); int lv = nyx.level, star = nyx.star; long gold = Save.D.gold; int books = Save.D.tokenUp;
             Tap("RANK UP", Find("RANK UP")); yield return Wait(0.3f); bot.Shot("detail_rank_up");
             Check("rank up", nyx.level == lv + 1 && Save.D.gold == gold - Db.LevelGold(lv) && Save.D.tokenUp == books - Db.LevelToken(lv), "rank " + nyx.level + ", gold " + Save.D.gold);
@@ -131,7 +136,7 @@ namespace SB
             yield return Wait(2f);
             var forms = Hots(Top); Check("four forms", forms.Count == 4, forms.Count + ""); if (forms.Count == 4) Tap("form 4", forms[3]);
             yield return Wait(1f); bot.Shot("detail_form4");
-            Tap("another skill", All(Top, "btn_grey").Find(x => ((RectTransform)x.transform).sizeDelta == new Vector2(126, 138))); yield return Wait(0.2f);
+            Tap("another skill", All(Top, "btn_grey").Find(x => ((RectTransform)x.transform).sizeDelta == new Vector2(138, 129))); yield return Wait(0.2f);
             Tap("next hero", Find(">")); yield return Wait(0.4f); bot.Shot("detail_next");
             foreach (var h in Db.Heroes)
             {   // every hero has to fit
@@ -145,17 +150,21 @@ namespace SB
             Check("change team opens with that hero", TeamPage.IsOpen && TeamPage.InId == "H_HOOK" && Popup.open.Count == 0); bot.Shot("team"); Cost("change team");
             Tap("reel 5", Hots()[4]); yield return Wait(0.15f); Check("reel picks who rests", TeamPage.OutSlot == 4);
             Tap("Mira card", Card("Mira")); yield return Wait(0.15f); Check("card picks who comes in", TeamPage.InId == "H_HEAL"); bot.Shot("team_picked");
-            Tap("Fern card", Card("Fern")); yield return Wait(0.15f); Check("team card picks who rests", TeamPage.OutSlot == 3);
+            Check("no team hero in the change team list", Cards().Count == Db.Heroes.Count - Save.D.deck.Count && Card("Fern") == null);
+            Tap("reel 4", Hots()[3]); yield return Wait(0.15f); Check("another reel picks who rests", TeamPage.OutSlot == 3);
             Tap("SWAP", Find("SWAP")); yield return Wait(0.25f); bot.Shot("team_swap_spin");
             Check("swap", Save.D.deck[3] == "H_HEAL" && !Meta.InTeam("H_BOW") && Save.D.deck.Count == 5, string.Join(",", Save.D.deck));
             yield return Wait(0.6f); bot.Shot("team_swap_burst"); yield return Wait(1.1f); bot.Shot("team_swap_after");
+            Check("the list follows the swap", Card("Fern") != null && Card("Mira") == null);
+            Tap("Tanker tab", Find(null, "btn_grey", 0)); yield return Wait(0.2f); bot.Shot("team_no_tanker"); Check("no tanker outside the team", Cards().Count == 0);
+            Tap("All tab", Find("All")); yield return Wait(0.15f);
             Check("the one who left can come back", TeamPage.InId == "H_BOW");
             Tap("Heroes tab again", home.TabButton(HomeScreen.TabHeroes)); yield return Wait(0.3f);
             Check("back on the list", !TeamPage.IsOpen && Hots(null, "teamReel").Count == 5);
             Tap("CHANGE TEAM", Find("CHANGE TEAM")); yield return Wait(0.2f); Check("change team button", TeamPage.IsOpen);
             Tap("close change team", Find(null, "btn_red")); yield return Wait(0.2f); Check("closed", !TeamPage.IsOpen);
 
-            yield return Summons(home);
+            if (Mode != "heroes") yield return Summons(home);
 
             // ---------------- the first visit is guided ----------------
             Save.D.gold = 5000; Save.D.tokenUp = 20; Save.D.keySummon = 1; Save.D.flags.Remove("tut_levelup"); Save.D.flags.Remove("tut_summon");
@@ -168,6 +177,44 @@ namespace SB
             }
             Check("guided rank up and summon done", Save.HasFlag("tut_levelup") && Save.HasFlag("tut_summon"));
             End(finish);
+        }
+
+        /// Star chests go camp by camp, and what was claimed flies to the bars.
+        static IEnumerator Rewards(HomeScreen home)
+        {
+            string Title() => Top != null && Top.title ? Top.title.text : "none";
+            Check("page on camp 5, chests of camp 1", home.viewCamp == 5 && Meta.RewardCamp() == 1, "page " + home.viewCamp + ", chests " + Meta.RewardCamp());
+            for (int star = 1; star <= 3; star++)
+            {
+                if (star == 1) { Tap("Rewards", Find("Rewards")); yield return Wait(0.4f); bot.Shot("rewards_camp1"); }
+                Check("chests of camp 1 before chest " + star, Title() == "CAMP 1 REWARDS", Title());
+                string gold = home.GoldShown, diamond = home.DiamondShown;
+                Tap("CLAIM! " + star, Find("CLAIM!")); yield return Wait(0.8f); if (star == 1) bot.Shot("rewards_popup");
+                Check("counters wait for the icons", Meta.ChestClaimed(1, star) && home.GoldShown == gold && home.DiamondShown == diamond);
+                Tap("GREAT!", Find("GREAT!"));
+                foreach (float w in new[] { 0.2f, 0.25f, 0.25f, 0.2f }) { yield return Wait(w); bot.Shot("fly_chest" + star); }
+                yield return Wait(1.2f);
+                Check("counters caught up", home.flights.Count == 0 && home.GoldShown == UI.Num(Save.D.gold) && home.DiamondShown == UI.Num(Save.D.diamond), home.GoldShown + " " + home.DiamondShown);
+            }
+            Check("all three claimed: camp 2 is next", Title() == "CAMP 2 REWARDS" && Meta.RewardCamp() == 2, Title()); bot.Shot("rewards_camp2");
+            Tap("CLAIM! camp 2", Find("CLAIM!")); yield return Wait(0.3f);
+            Popup.CloseAll(); yield return Wait(0.3f);      // the popup vanishes without its button
+            Check("no counter stays behind", home.flights.Count == 0 && home.GoldShown == UI.Num(Save.D.gold));
+            for (int c = 2; c <= 4; c++) for (int s = 1; s <= 3; s++) Meta.ClaimChest(c, s);
+            yield return Wait(0.2f);
+            Tap("Rewards", Find("Rewards")); yield return Wait(0.4f);
+            Check("the camp being played comes last", Title() == "CAMP 5 REWARDS" && !Find("CLAIM!"), Title()); bot.Shot("rewards_camp5");
+            Popup.CloseAll();
+            Tap("Quests tab", home.TabButton(HomeScreen.TabQuests)); home.SetQuestTab(1); yield return Wait(0.3f);
+            string was = home.DiamondShown;
+            Tap("CLAIM quest", Find("CLAIM")); yield return Wait(0.1f); Check("quest: counter waits", home.DiamondShown == was && UI.Num(Save.D.diamond) != was);
+            yield return Wait(0.35f); bot.Shot("fly_quest"); yield return Wait(1.4f);
+            Check("quest: counter caught up", home.DiamondShown == UI.Num(Save.D.diamond));
+            // back to the purse the checks below were written for
+            var fresh = new SaveData(); Profile(fresh);
+            Save.D.gold = fresh.gold; Save.D.diamond = fresh.diamond; Save.D.keySummon = fresh.keySummon; Save.D.tokenUp = fresh.tokenUp; Save.D.tokenBreak = fresh.tokenBreak;
+            Save.D.medalTanker = fresh.medalTanker; Save.D.medalAttacker = fresh.medalAttacker; Save.D.medalSupport = fresh.medalSupport;
+            home.Refresh();
         }
 
         static void End(Action<string> finish)

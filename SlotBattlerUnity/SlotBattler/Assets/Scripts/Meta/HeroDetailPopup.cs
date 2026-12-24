@@ -198,7 +198,7 @@ namespace SB
             {
                 int ns = Db.EvolveSoul(hs.star + 1), nm = Db.EvolveMedal(hs.star + 1), have = Meta.Medals(def.role);
                 cost = new List<RectTransform>();
-                if (ns > 0) cost.Add(MetaArt.Chip(evBtn.transform, "soul", hs.souls + "/" + ns, hs.souls >= ns ? Color.white : Pal.Pink));
+                if (ns > 0) cost.Add(MetaArt.SoulChip(evBtn.transform, def, hs.souls + "/" + ns, hs.souls >= ns ? Color.white : Pal.Pink));
                 if (nm > 0) cost.Add(MetaArt.Chip(evBtn.transform, MetaUi.MedalIcon(def.role), have + "/" + nm, have >= nm ? Color.white : Pal.Pink));
                 MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, 52f);
             }

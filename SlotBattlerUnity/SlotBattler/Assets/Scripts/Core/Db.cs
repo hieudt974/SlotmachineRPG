@@ -92,7 +92,7 @@ namespace SB
                 case "heavy_bolt": return "Aims a heavy bolt at the hero furthest away.";
                 case "heal_slam": return "Slams the ground and heals.";
                 case "blink": case "boss_blink": return "Jumps onto your weakest hero.";
-                case "boss_breath": return "Breathes fire in a cone. It keeps burning.";
+                case "boss_breath": return "Breathes fire in a cone: five hits, and it keeps burning.";
                 case "wail": return "Wails: heroes around move and attack 40% slower.";
                 case "barrage": return "Throws three bombs at random heroes.";
                 case "shaman": return "Heals and shields the other monsters.";
@@ -149,8 +149,8 @@ namespace SB
         public static int SellPrice(int unitLevel) => 40 + 30 * unitLevel;
 
         // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
-        /// The n-th paid spin of a wave costs 100 * n Gold; the price is back to 100 on the next wave.
-        public const int SpinCostBase = 100, SpinCostStep = 100;
+        /// The paid spins of a wave cost 100, 150, 200, 250 ... Gold; the price is back to 100 on the next wave.
+        public const int SpinCostBase = 100, SpinCostStep = 50;
         public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
@@ -251,7 +251,9 @@ namespace SB
         // ---------------- Campaign ----------------
         public static readonly List<CampDef> Camps = new List<CampDef>();
         public static CampDef Camp(int index) => Camps[Mathf.Clamp(index, 1, Camps.Count) - 1];
-        public static float WaveCoef(int wave, float pow) => Mathf.Pow(1f + Balance.WaveStep * (wave - 1), pow);
+        /// Level of the monsters in a wave: every wave is a step above the one before.
+        public static float EnemyLevel(int wave) => Balance.WaveLevel[Mathf.Clamp(wave, 1, Balance.WaveLevel.Length) - 1];
+        public static float LevelCoef(float level, float pow) => Mathf.Pow(1f + Balance.WaveStep * (level - 1), pow);
 
         /// Camp reward (meta gold) of a wave: Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.
         public static int WaveGold(CampDef c, int wave)
@@ -281,17 +283,17 @@ namespace SB
         // Slots: A = melee, B = ranged, C = tough, D = swarm; X = the elite or the boss of the wave.
         static readonly string[] Waves8 =
         {
-            "AAA|AAB", "AAB|DDD|AAB", "AABB|DDD|CAA", "AAA|XDD|AAB", "AABB|CAA|DDDA|AAB",
+            "AA|AAB", "AAB|DDD|AAB", "AABB|DDD|CAA", "AAA|XDD|AAB", "AABB|CAA|DDDA|AAB",
             "AACB|DDDD|AABB|CAA", "AACBB|DDDDA|CCAB|AABB", "AABB|DDDA|XAB|CAAB|DDDD",
         };
         static readonly string[] Waves10 =
         {
-            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AAB|DDDA", "AAA|XDD|AAB",
+            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AABB|DDDAA", "AAA|XDD|AAB",
             "AABB|CAA|DDDDA", "DDDDD|AABB|CAAB", "AACB|DDDDA|AABB|CAA", "DDDDDA|AACB|CAABB|DDDDA", "AABB|DDDDA|XAB|CAAB|DDDD",
         };
         static readonly string[] Waves15 =
         {
-            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AAB|DDDA", "AAA|XDD|AAB",
+            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AABB|DDDAA", "AAA|XDD|AAB",
             "AABB|CAA|DDDDA", "DDDDD|AABB|CAAB", "AACB|DDDDA|AABB|CAA", "DDDDDA|AACB|CAABB|DDDDA", "AABB|DDDDA|XAB|CAAB",
             "AACBB|DDDDDA|CCAB|AABB", "DDDDDDA|AACBB|CCABB|AAAB", "AAABB|CCABB|DDDDDDA|AACBB|AAA", "DDDDDDA|CCAABB|AAABB|DDDDDDA|CCABB", "AABB|DDDDDA|XAB|CCAB|DDDDDA|AABB",
         };
@@ -571,7 +573,7 @@ namespace SB
 
             // Roguelike cards: every card acts on the slot machine or the run economy, none buffs heroes directly.
             C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free");
-            C("slot_double_ledger", "Double Ledger", Rarity.Common, "Once per spin: the cells of a winning line are cleared and new symbols drop in");
+            C("slot_double_ledger", "Double Ledger", Rarity.Common, "First winning spin of a wave: winning lines are cleared and new symbols drop in, until no line wins");
             C("slot_ban_stamp", "Ban Stamp", Rarity.Common, "Each wave, ban 1 hero from the reels");
             C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 200 extra gold: every line of that spin summons twice");
             C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence");
@@ -589,7 +591,7 @@ namespace SB
             C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
             C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
             C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more");
-            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a spin: tap a cell to swap it with the center");
             C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
             C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more");
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave");

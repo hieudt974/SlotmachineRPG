@@ -38,7 +38,7 @@ namespace SB
         public float SafeTop => topInset;
         public float SafeBottom => bottomInset;
 
-        RectTransform self, pageRoot;
+        RectTransform self, pageRoot, topBar, tabBar, energyIcon, goldIcon, diamondIcon;
         readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
         PixelLabel energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
@@ -80,6 +80,7 @@ namespace SB
         void Update()
         {
             if (!pageRoot) return;
+            LiftBars();
             int frame = (int)(Time.unscaledTime * 7f) % 6;
             if (tab == TabCampaign && frame != idleFrame)
             {
@@ -125,15 +126,16 @@ namespace SB
             // ---- top bar (contents sit at the bottom of the bar so a notch never covers them) ----
             var top = UI.Panel(self, "panel_dark", true, "topbar");
             top.TopBar(0, TopH + topInset);
+            topBar = top.RT();
             var tt = top.transform;
             var eChip = UI.Panel(tt, "panel_inset", false, "energy").BL(16, 22, 330, 106);
-            UI.Icon(eChip.transform, "energy", 80).LC(8, 0, 80, 80);
+            energyIcon = Centred(UI.Icon(eChip.transform, "energy", 80), 48f, 80f);
             energyLabel = UI.Label(eChip.transform, "", 3, Color.white, TextAnchor.MiddleLeft, true, true);
             energyLabel.LC(94, 20, 230, 44);
             energyTimer = UI.Label(eChip.transform, "", 2, Pal.Light, TextAnchor.MiddleLeft, false, true);
             energyTimer.LC(94, -24, 230, 32);
-            goldLabel = Currency(tt, "gold", 356f);
-            diamondLabel = Currency(tt, "diamond", 646f);
+            goldLabel = Currency(tt, "gold", 356f, out goldIcon);
+            diamondLabel = Currency(tt, "diamond", 646f, out diamondIcon);
             var gear = UI.Btn(tt, "btn_grey", null, SettingsPopup.Show);
             gear.BR(16, 22, 106, 106);
             UI.Icon(gear.transform, "gear", 64).C(0, 4, 64, 64);
@@ -143,6 +145,7 @@ namespace SB
             // ---- bottom tab bar ----
             var bot = UI.Panel(self, "panel_dark", true, "tabbar");
             bot.BottomBar(0, BottomH + bottomInset);
+            tabBar = bot.RT();
             fieldFrame.Track(bot, FieldSkin.Panel("panel_dark"));
             string[] feats = { "summon", "heroes", null, "quests" };
             string[] icons = { "bag", "helmet", "swords", "scroll" };
@@ -157,10 +160,18 @@ namespace SB
             }
         }
 
-        static PixelLabel Currency(Transform bar, string icon, float x)
+        /// Icon on the left of a chip, pivot in its middle so it can pulse in place.
+        static RectTransform Centred(Image icon, float x, float size)
+        {
+            var rt = icon.LC(x, 0, size, size).RT();
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            return rt;
+        }
+
+        static PixelLabel Currency(Transform bar, string icon, float x, out RectTransform iconRt)
         {
             var chip = UI.Panel(bar, "panel_inset", false, icon).BL(x, 22, 280, 106);
-            UI.Icon(chip.transform, icon, 64).LC(12, 0, 64, 64);
+            iconRt = Centred(UI.Icon(chip.transform, icon, 64), 44f, 64f);
             var l = UI.Label(chip.transform, "", 3, Color.white, TextAnchor.MiddleLeft, true, true);
             l.LC(88, 0, 184, 60);
             return l;
@@ -169,10 +180,62 @@ namespace SB
         void UpdateTopBar()
         {
             var d = Save.D;
-            if (energyLabel) energyLabel.text = d.energy + "/" + Db.EnergyMax;
+            if (energyLabel) energyLabel.text = Math.Max(0, d.energy - heldEnergy) + "/" + Db.EnergyMax;
             if (energyTimer) energyTimer.text = d.energy >= Db.EnergyMax ? "Full" : "+1 in " + MetaUi.Clock(Meta.EnergyCountdown());
-            if (goldLabel) goldLabel.text = UI.Num(d.gold);
-            if (diamondLabel) diamondLabel.text = UI.Num(d.diamond);
+            if (goldLabel) goldLabel.text = UI.Num(Math.Max(0, d.gold - heldGold));
+            if (diamondLabel) diamondLabel.text = UI.Num(Math.Max(0, d.diamond - heldDiamond));
+        }
+
+        // ---- claimed rewards on their way to the bars (RewardFly) ----
+        public const int LiftOrder = 20001;               // just above the main canvas (Game.SetupCanvas)
+        internal readonly List<RewardFly> flights = new List<RewardFly>();
+        long heldGold, heldDiamond, heldEnergy;           // granted, but not shown in the top bar yet
+
+        internal string GoldShown => goldLabel.text;
+        internal string DiamondShown => diamondLabel.text;
+
+        internal void Hold(string type, int amount)
+        {
+            switch (type)
+            {
+                case "gold": heldGold += amount; break;
+                case "diamond": heldDiamond += amount; break;
+                case "energy": heldEnergy += amount; break;
+                default: return;
+            }
+            UpdateTopBar();
+        }
+
+        /// The widget a reward flies to. inTopBar: an icon of the top bar, otherwise a tab.
+        internal RectTransform RewardTarget(string type, out bool inTopBar)
+        {
+            inTopBar = true;
+            switch (type)
+            {
+                case "gold": return goldIcon;
+                case "diamond": return diamondIcon;
+                case "energy": return energyIcon;
+            }
+            inTopBar = false;
+            return tabs[type == "key_summon" ? TabSummon : TabHeroes].rt;
+        }
+
+        /// A bar that rewards fly to is drawn above an open popup, which would dim it.
+        void LiftBars()
+        {
+            bool top = false, bottom = false;
+            if (Popup.open.Count > 0)
+                foreach (var f in flights) if (f.Launched) { top |= f.HitsTop; bottom |= f.HitsTabs; }
+            Lift(topBar, top); Lift(tabBar, bottom);
+        }
+
+        static void Lift(RectTransform bar, bool on)
+        {
+            var cv = bar.GetComponent<Canvas>();
+            if (on == (bool)cv) return;
+            if (!on) { DestroyImmediate(cv); return; }
+            cv = bar.gameObject.AddComponent<Canvas>();
+            cv.overrideSorting = true; cv.sortingOrder = LiftOrder;
         }
 
         bool TabLocked(int i) => tabs[i].feature != null && !Meta.Unlocked(tabs[i].feature);
@@ -493,26 +556,24 @@ namespace SB
             SideButton(box, "skull_boss", 78, "Enemies", () => CampInfoPopup.Show(def)).TR(16, 150, 142, 148);
             // Keep the formation centered on the same patch of ground as the landscape scales.
             Party(home, box, Mathf.Round((height - designH) * 1103f / designH));
-            var rewards = SideButton(box, "chest_closed", 80, "Rewards", () => Rewards(camp));
+            var rewards = SideButton(box, "chest_closed", 80, "Rewards", Rewards);
             rewards.BC(-144, 176, 256, 134);
-            if (AnyChest(camp, camp)) MetaUi.Dot(rewards.transform);
+            if (Meta.AnyChestClaimable()) MetaUi.Dot(rewards.transform);
             var patrol = SideButton(box, "patrol", 76, "Patrol", PatrolPopup.Show);
             patrol.BC(144, 176, 256, 134);
             home.patrolDot = MetaUi.Dot(patrol.transform);
             home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
-            // ---- browse arrows (earlier camps keep their chests claimable) ----
+            // ---- browse arrows ----
             if (camp > 1)
             {
                 var l = ArrowBtn(box, true, () => home.SetViewCamp(camp - 1));
                 l.TL(16, 330, 96, 120);
-                if (AnyChest(1, camp - 1)) MetaUi.Dot(l.transform);
             }
             if (camp < cur)
             {
                 var r = ArrowBtn(box, false, () => home.SetViewCamp(camp + 1));
                 r.TR(16, 330, 96, 120);
-                if (AnyChest(camp + 1, cur)) MetaUi.Dot(r.transform);
             }
 
             // ---- fight ----
@@ -576,17 +637,27 @@ namespace SB
             }
         }
 
-        static void Rewards(int camp)
+        /// The star chests, one camp at a time (Meta.RewardCamp), whichever camp the page shows.
+        static void Rewards()
         {
-            var popup = new Popup("CAMP " + camp + " REWARDS", 1020, 510, field: true);
+            var popup = new Popup("CAMP REWARDS", 1020, 570, field: true);
+            BuildRewards(popup, Meta.RewardCamp());
+        }
+
+        static void BuildRewards(Popup popup, int camp)
+        {
             var ct = popup.body;
+            MetaUi.Clear(ct);
+            popup.title.text = "CAMP " + camp + " REWARDS";
+            if (camp < Meta.CurrentCamp)
+                UI.Label(ct, "Claim all 3 chests to move on to Camp " + (camp + 1), 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).BottomBar(14, 56, 6, 6);
             // star chests
             int stars = Meta.Stars(camp);
             for (int s = 1; s <= 3; s++)
             {
                 int star = s;
                 bool claimed = Meta.ChestClaimed(camp, star), can = Meta.CanClaimChest(camp, star);
-                var b = UI.Btn(ct, "panel_inset", null, () => { popup.Close(); ChestTap(camp, star); });
+                var b = UI.Btn(ct, "panel_inset", null, () => ChestTap(popup, camp, star));
                 b.TC((s - 2) * 300f, 34, 280, 310);
                 var bt = b.transform;
                 var row = new List<RectTransform>();
@@ -616,21 +687,20 @@ namespace SB
 
         }
 
-        static bool AnyChest(int from, int to)
-        {
-            for (int c = from; c <= to; c++)
-                for (int s = 1; s <= 3; s++)
-                    if (Meta.CanClaimChest(c, s)) return true;
-            return false;
-        }
-
-        static void ChestTap(int camp, int star)
+        static void ChestTap(Popup popup, int camp, int star)
         {
             string title = star + "-STAR CHEST";
             var rw = Meta.ChestRewards(camp, star);
             if (Meta.CanClaimChest(camp, star))
             {
-                if (Meta.ClaimChest(camp, star)) RewardPopup.Show(title, rw);
+                if (Meta.ClaimChest(camp, star)) RewardPopup.Show(title, rw, () =>
+                {
+                    if (!popup.root) return;
+                    int next = Meta.RewardCamp();
+                    BuildRewards(popup, next);
+                    if (next == camp) return;
+                    Tw.PopIn(popup.panel); Sfx.Play("card_show", 0.6f);
+                });
                 return;
             }
             RewardPopup.Preview(title, rw, Meta.ChestClaimed(camp, star) ? "Claimed" : "Clear Wave " + Meta.StarWave(camp, star) + " to open");

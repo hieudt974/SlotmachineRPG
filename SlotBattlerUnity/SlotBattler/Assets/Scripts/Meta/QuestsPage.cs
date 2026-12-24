@@ -144,9 +144,10 @@ namespace SB
                 UI.Label(t, "+" + q.points + " pts", 2, Pal.Brown, TextAnchor.MiddleLeft, true).TL(488, 114, 170, 44);
 
             var r = q.reward;
+            RectTransform icon = null;
             if (r != null)
             {
-                UI.Icon(t, Meta.RewardIcon(r), 80).TR(250, 20, 80, 80);
+                icon = UI.Icon(t, Meta.RewardIcon(r), 80).TR(250, 20, 80, 80).RT();
                 UI.Label(t, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).TR(220, 108, 140, 44);
             }
 
@@ -156,15 +157,21 @@ namespace SB
                 UI.Icon(t, "check", 80).TR(84, 48, 80, 80);
                 UI.Icon(t, "scroll", 48).TR(14, 12, 48, 48);
             }
-            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(q, daily), 3).TR(24, 33, 200, 110);
+            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(q, daily, icon), 3).TR(24, 33, 200, 110);
             else UI.Label(t, "In progress", 2, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
         }
 
-        static void Claim(QuestDef q, bool daily)
+        static void Claim(QuestDef q, bool daily, RectTransform icon)
         {
             var r = q.reward;
+            var from = icon ? RewardFly.CenterOf(icon) : Vector3.zero;      // claiming rebuilds the list
             if (!Meta.ClaimQuest(q, daily)) return;
             Sfx.Play("reward");
+            if (icon)
+            {
+                var fly = RewardFly.Prepare(new[] { r }, null);
+                if (fly) fly.Launch(new[] { from });
+            }
             if (r != null) UI.Toast("+" + UI.Num(r.amount) + " " + Meta.RewardName(r));
         }
     }

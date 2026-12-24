@@ -336,6 +336,7 @@ namespace SB
         /// 0..3 stars from the best wave reached: 1/3, 2/3, full clear.
         public static int Stars(int camp)
         {
+            if (camp <= Save.D.campCleared) return 3;
             var c = Db.Camp(camp); int b = BestWave(camp);
             if (b >= c.waves) return 3;
             if (b >= Mathf.CeilToInt(c.waves * 2f / 3f)) return 2;
@@ -368,6 +369,15 @@ namespace SB
             Save.D.campChestMask[camp - 1] |= 1 << (star - 1);
             Grant(ChestRewards(camp, star));
             return true;
+        }
+        /// The camp whose chests are on offer: the first one with a chest left, never past the current camp. The next
+        /// camp only gets its turn once all three chests are claimed.
+        public static int RewardCamp()
+        {
+            int cur = CurrentCamp;
+            for (int c = 1; c < cur; c++)
+                for (int s = 1; s <= 3; s++) if (!ChestClaimed(c, s)) return c;
+            return cur;
         }
         public static bool AnyChestClaimable()
         {

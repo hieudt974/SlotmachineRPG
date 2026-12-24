@@ -24,10 +24,25 @@ namespace SB
                 return inst;
             }
         }
+        void Update() { Tw.Now += Tw.Dt; }
     }
 
     public static class Tw
     {
+        /// Speed of everything timed here and on the slot machine: 1 in the game, less (or 0 = frozen) in the slot test (SlotLab).
+        public static float Rate = 1f;
+        /// Unscaled frame time and clock at that speed.
+        public static float Dt => Time.unscaledDeltaTime * Rate;
+        public static float Now;
+        /// To yield in a coroutine: waits in the same time as the tweens.
+        public static CustomYieldInstruction Wait(float sec) => new WaitTime(sec);
+        class WaitTime : CustomYieldInstruction
+        {
+            float left;
+            public WaitTime(float sec) { left = sec; }
+            public override bool keepWaiting { get { left -= Dt; return left > 0f; } }
+        }
+
         public static float OutCubic(float t) { t = 1 - t; return 1 - t * t * t; }
         public static float InCubic(float t) => t * t * t;
         public static float InOut(float t) => t < 0.5f ? 2 * t * t : 1 - (2 - 2 * t) * (2 - 2 * t) / 2f;
@@ -49,7 +64,7 @@ namespace SB
                 if (!owner) yield break;
                 step(ease != null ? ease(t / dur) : t / dur);
                 yield return null;
-                t += unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
+                t += unscaled ? Dt : Time.deltaTime;
             }
             if (!owner) yield break;
             step(1f);
@@ -59,7 +74,7 @@ namespace SB
         public static Coroutine Delay(float sec, Action a, bool unscaled = true) => Run(DelayCo(sec, a, unscaled));
         static IEnumerator DelayCo(float sec, Action a, bool unscaled)
         {
-            if (unscaled) yield return new WaitForSecondsRealtime(sec); else yield return new WaitForSeconds(sec);
+            if (unscaled) yield return Wait(sec); else yield return new WaitForSeconds(sec);
             a?.Invoke();
         }
 

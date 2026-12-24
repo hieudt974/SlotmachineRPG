@@ -30,10 +30,15 @@ namespace SB.EditorTools
         }
 
         [MenuItem("SlotBattler/Open battle test scene")]
-        static void OpenBattleTest()
+        static void OpenBattleTest() => PlayScene(BattleSandbox.SceneName);
+
+        [MenuItem("SlotBattler/Open slot card test scene")]
+        static void OpenSlotTest() => PlayScene(SlotLab.SceneName);
+
+        static void PlayScene(string name)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            EditorSceneManager.OpenScene("Assets/Scenes/" + BattleSandbox.SceneName + ".unity");
+            EditorSceneManager.OpenScene("Assets/Scenes/" + name + ".unity");
             EditorApplication.EnterPlaymode();
         }
 
@@ -53,7 +58,7 @@ namespace SB.EditorTools
         {
             // SB_AUTOPLAY_SCENE=BattleTest runs the battle test scene instead of the game
             string scene = System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_SCENE");
-            EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "SampleScene" : scene) + ".unity");
+            EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "Game" : scene) + ".unity");
             EditorApplication.EnterPlaymode();
         }
 

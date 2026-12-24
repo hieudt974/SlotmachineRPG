@@ -20,8 +20,16 @@ namespace SB
         public bool[] changed;
         public List<LineHit> hits;
         public int nudgeCol;
+        public int swapCell;                // Crooked Fang: the cell that changed places with the center
         public bool[] gone;                 // cells that were cleared before the drop (Cascade, Bomb)
         public int[] fall;                  // how many rows each symbol of the new board falls
+    }
+
+    /// Fixed results for the slot test (SlotLab): the next boards, then the next single symbols (Witch's Torch, drops).
+    public class SlotScript
+    {
+        public readonly Queue<int[]> boards = new Queue<int[]>();
+        public readonly Queue<int> symbols = new Queue<int>();
     }
 
     /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
@@ -29,7 +37,7 @@ namespace SB
     /// A missed spin can be rescued by the hidden pity rules, then by the player's cards.
     /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom comes back on top.
     /// Once per wave a Bomb blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
-    /// A line pays once; it pays again only after one of its cells changed. Cell index = row * 3 + reel.
+    /// After every change of the board each line that was not there before pays; a line that stayed as it was does not. Cell index = row * 3 + reel.
     public class SlotMachine
     {
         public const int Joker = 5;
@@ -46,13 +54,14 @@ namespace SB
 
         public int[] board = new int[9];
         public bool[] marked = new bool[9];          // cells of lines already paid (drawn dimmed)
-        /// Every symbol set each line has paid with on this board: a line never pays twice with the same symbols.
-        readonly HashSet<int>[] paid = new HashSet<int>[8];
+        /// The symbols each line stood with (and was paid for) before the board changes next, -1 = no line there.
+        readonly int[] paid = new int[8];
         public bool hasBoard;
         public int missStreak;                       // paid spins missed in a row (carries across waves)
         public int spinsThisRun, hitsThisRun;
         public bool golden;                          // the spin on screen is a golden one (Golden Lever)
         public SlotForce forceNext = SlotForce.None; // tutorial scripting
+        public SlotScript script;                    // slot test only: set = these results come up and nothing is rescued by pity
         // dev stats (balance bot): spins that hit on their own, by pity, by a card
         public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
         /// A nudge that would make a new line on the current board (UI hint).
@@ -66,7 +75,7 @@ namespace SB
         {
             this.run = run;
             for (int i = 0; i < 9; i++) board[i] = i % 5;
-            for (int l = 0; l < 8; l++) paid[l] = new HashSet<int>();
+            ForgetLines();
         }
 
         // ------------------------------------------------------------------ rolling
@@ -93,10 +102,11 @@ namespace SB
             return 0;
         }
 
-        int RollSymbol(float[] w) => Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
+        int RollSymbol(float[] w) => script != null && script.symbols.Count > 0 ? script.symbols.Dequeue() : Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
 
         int[] RollBoard()
         {
+            if (script != null && script.boards.Count > 0) return (int[])script.boards.Dequeue().Clone();
             var w = HeroChances();
             var b = new int[9];
             for (int i = 0; i < 9; i++) b[i] = RollSymbol(w);
@@ -122,8 +132,10 @@ namespace SB
 
         public static bool AnyLine(int[] b) { for (int l = 0; l < 8; l++) if (LineHero(b, l) >= 0) return true; return false; }
 
-        /// A line on b that pays: it is a line and it was not paid with these exact symbols already.
-        bool Pays(int[] b, int l) => LineHero(b, l) >= 0 && !paid[l].Contains(Sig(b, l));
+        void ForgetLines() { for (int l = 0; l < 8; l++) paid[l] = -1; }
+
+        /// A line on b that pays: it is a line and it did not stand there with these exact symbols before the change.
+        bool Pays(int[] b, int l) => LineHero(b, l) >= 0 && paid[l] != Sig(b, l);
 
         int NewLines(int[] b) { int n = 0; for (int l = 0; l < 8; l++) if (Pays(b, l)) n++; return n; }
 
@@ -144,7 +156,7 @@ namespace SB
         {
             for (int i = 0; i < 9; i++) marked[i] = false;
             for (int l = 0; l < 8; l++)
-                if (LineHero(board, l) >= 0 && paid[l].Contains(Sig(board, l))) foreach (int c in Lines[l]) marked[c] = true;
+                if (paid[l] >= 0) foreach (int c in Lines[l]) marked[c] = true;
         }
 
         /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero
@@ -155,6 +167,7 @@ namespace SB
             var hits = new List<LineHit>();
             for (int l = 0; l < 8; l++)
             {
+                if (LineHero(board, l) < 0) { paid[l] = -1; continue; }     // broken: it pays again when it comes back
                 if (!Pays(board, l)) continue;
                 int hero = LineHero(board, l);
                 var L = Lines[l];
@@ -173,7 +186,7 @@ namespace SB
                 if (x2) count *= 2;
                 run.lastHitHero = hero;
                 hits.Add(new LineHit { line = l, hero = hero, level = golden ? 3 : 1, count = count });
-                paid[l].Add(Sig(board, l));
+                paid[l] = Sig(board, l);
             }
             RefreshMarks();
             return hits;
@@ -293,14 +306,14 @@ namespace SB
                 for (int attempt = 0; attempt < 60 && !ok; attempt++) ok = BuildNudgeBoard(b);
                 if (!ok) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
             }
-            else if (!natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
+            else if (script == null && !natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
             {
                 BuildHit(b); pity = true;
                 run.rescuedThisWave = true;
             }
 
             board = b;
-            for (int l = 0; l < 8; l++) paid[l].Clear();
+            ForgetLines();
             hasBoard = true;
             bool firstHitOfWave = run.hitsThisWave == 0;
             var hits = Collect();
@@ -329,8 +342,8 @@ namespace SB
                     foreach (int s in board) cnt[s]++;
                     for (int h = 0; h < 5; h++) if (cnt[h] >= 4) { run.GainEssence(1); break; }
                 }
-                run.fangReady = run.Has("slot_crooked_fang");
             }
+            run.fangReady = run.Has("slot_crooked_fang") && !run.fangUsed;
             x2 = false;
             FindHint();
             return steps;
@@ -343,7 +356,7 @@ namespace SB
             void Reroll(string card)
             {
                 board = RollBoard();
-                for (int l = 0; l < 8; l++) paid[l].Clear();
+                ForgetLines();
                 steps.Add(Snap(StepKind.Respin, card, All(true), Collect()));
             }
             if (n == 1 && run.Has("slot_twisted_bell")) Reroll("slot_twisted_bell");
@@ -378,8 +391,8 @@ namespace SB
             }
         }
 
-        /// Cards that react to a hit: Witch's Torch spins the other cells again, Double Ledger drops new symbols into the
-        /// paid cells.
+        /// Cards that react to a hit: Witch's Torch spins the other cells again. Double Ledger (first winning spin of the
+        /// wave) clears every paid line and drops new symbols, and does it again as long as the drop makes a line.
         void HitCards(List<SlotStep> steps, bool firstHitOfWave)
         {
             var w = HeroChances();
@@ -393,9 +406,15 @@ namespace SB
                 }
                 if (any) steps.Add(Snap(StepKind.Respin, "slot_witch_torch", ch, Collect()));
             }
-            if (run.Has("slot_double_ledger"))
+            if (run.Has("slot_double_ledger") && !run.ledgerUsed)
             {
-                steps.Add(Drop((bool[])marked.Clone(), StepKind.Cascade, "slot_double_ledger"));
+                run.ledgerUsed = true;
+                do
+                {
+                    var gone = (bool[])marked.Clone();
+                    steps.Add(Drop(gone, StepKind.Cascade, "slot_double_ledger"));
+                }
+                while (steps[steps.Count - 1].hits.Count > 0);
             }
         }
 
@@ -404,6 +423,8 @@ namespace SB
         {
             var w = HeroChances();
             var ch = new bool[9]; var fall = new int[9];
+            // a line that loses a cell is gone: the same symbols dropping in again are a new line
+            for (int l = 0; l < 8; l++) foreach (int c in Lines[l]) if (gone[c]) paid[l] = -1;
             for (int c = 0; c < 3; c++)
             {
                 int dst = 2, missing = 0;
@@ -456,13 +477,14 @@ namespace SB
             return st;
         }
 
-        /// Crooked Fang: after a miss, swap one cell with the center.
+        /// Crooked Fang: once per wave, after any spin, swap one cell with the center.
         public SlotStep Fang(int cell)
         {
-            run.fangReady = false;
+            run.fangReady = false; run.fangUsed = true;
             var ch = new bool[9]; ch[cell] = ch[Center] = true;
             int t = board[cell]; board[cell] = board[Center]; board[Center] = t;
             var st = Snap(StepKind.Patch, "slot_crooked_fang", ch, Collect());
+            st.swapCell = cell;
             if (st.hits.Count > 0) run.hitsThisWave++;
             FindHint();
             return st;

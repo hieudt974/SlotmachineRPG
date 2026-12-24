@@ -32,7 +32,9 @@ What the player sees of an area is what it hits. An effect in `areas.py` has a `
 
 To look at a skill: BattleTest scene, ANIM / VFX (the orange shape is the damage, the green one healing and buffs). For pictures of a list of actions, run the mirror project with `SB_AUTOPLAY_SCENE=BattleTest` and `SB_AUTOPLAY_PREVIEW="Fireball@.8;1.1,Cinderjaw / Attack@.75"` (label, seconds; the action starts at 0.55).
 
-`SB_AUTOPLAY_GIZMOS=0` leaves the shapes out.
+`SB_AUTOPLAY_GIZMOS=0` leaves the shapes out. The three training dummies can be dragged anywhere, RESET puts them back; `SB_AUTOPLAY_DRAG=1` checks that.
+
+A shot that explodes has its area around the shot (`p.pos`), not around the feet of its target.
 
 Poses of a hero skill: a painter in `CLIPS` (`skills.py`), the field in `UnitItem` (Art.cs), the times in a `Unit.Pose` (Unit.cs) handed to `Swing` in `TryCastSkill`. The blow lands when the last pose starts.
 

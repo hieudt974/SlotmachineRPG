@@ -36,12 +36,11 @@ namespace SB
 
         static bool Swapping => PxCanvas.Now - swapAt < AllTime;
 
-        /// A tap on a card: a team hero is the one to leave, any other the one to come in.
+        /// A tap on a card: that hero comes in. Who leaves is chosen on the reels above.
         public static void Pick(HomeScreen home, string id)
         {
             if (Swapping) return;
-            int slot = Save.D.deck.IndexOf(id);
-            if (slot >= 0) OutSlot = slot; else InId = id;
+            InId = id;
             home.Refresh();
         }
 
