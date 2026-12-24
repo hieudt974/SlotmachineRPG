@@ -386,7 +386,7 @@ namespace SB
                 {
                     var d = ready[i]; var s = Save.GetHero(d.id);
                     var row = UI.Panel(pan.transform, "panel_inset", false, "row").Px(8, 28 + i * 38, 328, 36);
-                    UI.Img(row.transform, Art.Face(d.sprite)).Px(4, 2, 32, 32);
+                    UI.Img(row.transform, Art.Face(d.Sprite(1 + s.star / 4))).Px(4, 2, 32, 32);
                     UI.Label(row.transform, d.name, 3, Color.white, TextAnchor.MiddleLeft, true, true).Px(42, 7, 66, 22);
                     MetaArt.Small(row.transform, MetaArt.StarIcon(s.star), s.star > 0 ? (Color?)null : Pal.Steel).Px(110, 11, 14, 14);
                     UI.Label(row.transform, MetaArt.StarsInTier(s.star).ToString(), 3, Color.white, TextAnchor.MiddleLeft, true, true).Px(127, 7, 16, 22);

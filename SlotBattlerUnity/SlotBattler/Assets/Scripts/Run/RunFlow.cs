@@ -177,10 +177,12 @@ namespace SB
             float y = 360;
             ResultLine(panel.transform, "swords", "Waves cleared", run.wavesCleared + "/" + run.camp.waves, ref y);
             ResultLine(panel.transform, "skull", "Enemies defeated", run.totalKills.ToString(), ref y);
-            ResultLine(panel.transform, "gold", "Camp reward", "+" + UI.Num(run.goldEarned), ref y);
+            int books = Meta.RunBooks(run.wavesCleared);
+            ResultLine(panel.transform, "gold", "Gold" + (books > 0 ? " and Books" : ""), "+" + UI.Num(run.goldEarned) + (books > 0 ? "  +" + books : ""), ref y);
             string tip = won
                 ? (firstClear ? "New Camp unlocked! Check the camp for rewards." : "You conquered this Camp again.")
-                : "Tip: heroes evolve at levels 5, 10 and 15!";
+                : Meta.AnyHeroUpgradable() ? "Your heroes can rank up. Upgrade them!"
+                : Meta.AnyChestClaimable() ? "Open the camp chest to grow stronger!" : "Tip: heroes evolve at levels 5, 10 and 15!";
             UI.Label(panel.transform, tip, 3, Pal.Brown, TextAnchor.MiddleCenter).TC(0, y + 10, 800, 110);
             var ok = UI.Btn(panel.transform, "btn_green", "BACK TO CAMP", () => Game.I.ShowHome(), 5);
             ok.BC(0, 50, 520, 150);
@@ -229,7 +231,7 @@ namespace SB
         const int TutDone = 99;
         const int TutMerge = 50, TutBomb = 51;
         int tutStep = TutDone;
-        bool tutMergeDone, tutMergePending, tutDragTip, tutBombDone;
+        bool tutMergeDone, tutMergePending, tutDragTip;
         int tutResume;
 
         void TutorialOnReady()
@@ -253,11 +255,16 @@ namespace SB
         {
             if (!run.tutorial) return;
             if (tutStep == TutSpin1 || tutStep == TutSpin2) run.slot.forceNext = SlotForce.Hit;
-            else if (tutStep == TutW2Spin) run.slot.forceNext = SlotForce.NudgeBoard;
+            else if (tutStep == TutW2Spin)
+            {
+                run.slot.forceNext = SlotForce.NudgeBoard;
+                run.nudgeCharges = Mathf.Max(1, run.nudgeCharges);   // the next step makes the player use one
+            }
         }
 
         void TutorialAfterSpin(int hits)
         {
+            if (TutorialCheckBomb()) return;
             if (!run.tutorial || phase != RunPhase.Ready) return;
             switch (tutStep)
             {
@@ -274,7 +281,7 @@ namespace SB
                     if (run.slot.hintValid)
                     {
                         tutStep = TutW2Nudge;
-                        Tutorial.Point(arrowBtn[run.slot.hintIndex].RT(), "So close! NUDGE pushes a column down by one.\nEvery spin comes with 1 free NUDGE.");
+                        Tutorial.Point(arrowBtn[run.slot.hintIndex].RT(), "So close! NUDGE pushes a column down by one.\nYou get 1 free NUDGE each wave.");
                     }
                     else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
@@ -307,26 +314,29 @@ namespace SB
         {
             if (!run.tutorial) return;
             if (tutStep == TutW2Nudge) tutStep = TutW2Free;
-            if (!tutBombDone && run.bombCharges > 0)
-            {
-                tutBombDone = true; tutStep = TutBomb;
-                Tutorial.Point(bombTool.RT(), "You also get 1 free BOMB each wave.\nTap it to blow up all copies of one symbol!");
-                return;
-            }
             TutorialCheckMerge();
+        }
+
+        /// Shown once, after the first spin of the camp that opens the Bomb.
+        bool TutorialCheckBomb()
+        {
+            if (run.tutorial || phase != RunPhase.Ready || run.bombCharges <= 0 || Save.HasFlag("tut_bomb")) return false;
+            Save.SetFlag("tut_bomb");
+            tutStep = TutBomb;
+            Tutorial.Point(bombTool.RT(), "New: you get 1 free BOMB each wave.\nTap it to blow up all copies of one symbol!");
+            return true;
         }
 
         void TutorialOnBombMode()
         {
-            if (!run.tutorial || tutStep != TutBomb) return;
+            if (tutStep != TutBomb) return;
             if (bombMode) Tutorial.Hint("Now tap a symbol. All of its copies explode,\nthe others fall down and new ones drop in.", 700);
-            else { Tutorial.Clear(); tutStep = TutW2Free; }
+            else { Tutorial.Clear(); tutStep = TutDone; }
         }
 
         void TutorialAfterBomb()
         {
-            if (!run.tutorial) return;
-            if (tutStep == TutBomb) tutStep = TutW2Free;
+            if (tutStep == TutBomb) tutStep = TutDone;
             TutorialCheckMerge();
         }
 

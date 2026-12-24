@@ -48,3 +48,7 @@ SlotBattlerUnity/SlotBattler/Assets/Resources/PerformanceTestRun*.json*
 # Python
 __pycache__/
 *.pyc
+
+# Stat tables exported from the editor (SlotBattler > Stats)
+SlotBattlerUnity/SlotBattler/StatsPreview/
+ArtSource/stylea/out/

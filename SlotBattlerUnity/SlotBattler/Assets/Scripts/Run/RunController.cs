@@ -153,7 +153,11 @@ namespace SB
             {
                 var t = Db.TypeOfWave(run.camp, w);
                 Image im;
-                if (t == WaveType.Normal) { im = UI.Solid(pipRow, Pal.Slate, false, "pip"); im.C((w - (n + 1) / 2f) * step, 0, step - 10, step - 10); }
+                if (t == WaveType.Normal)
+                {
+                    im = UI.Img(pipRow, Art.UI("Field/wave_pin", 0), false, "pip");
+                    im.C((w - (n + 1) / 2f) * step, 0, step - 6, step - 6);
+                }
                 else { im = UI.Icon(pipRow, t == WaveType.Boss ? "skull_boss" : "skull_elite", step + 6); im.C((w - (n + 1) / 2f) * step, 0, step + 6, step + 6); }
                 pips.Add(im);
             }
@@ -254,9 +258,11 @@ namespace SB
             bombMode = false;
             RefreshHud(); RefreshCardStrip(); RefreshBoard(); RefreshSlotUI(true);
             string income = "+" + run.lastIncome + " gold";
-            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!  " + income : run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red);
-            TutorialOnReady();
-            if (run.Has("slot_ban_stamp")) Tw.Delay(1.2f, () => { if (!disposed && phase == RunPhase.Ready) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => { run.bannedHero = h; }); });
+            bool ban = run.Has("slot_ban_stamp");
+            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!  " + income : run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red, ban ? 430 : 260);      // above the Ban Stamp popup
+            // at once, before the player can spin
+            if (ban) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => run.bannedHero = h, TutorialOnReady);
+            else TutorialOnReady();
         }
 
         /// Pick one of the 5 deck heroes (Ban Stamp, Old Crown). onClose without a pick = no hero.
@@ -299,7 +305,9 @@ namespace SB
             TweenCamera(BattleBottom, 0.4f);
             Sfx.Play("battle_start"); Sfx.Music("music_battle");
             battleBar.gameObject.SetActive(true);
-            sim = new BattleSim(run);
+            // a taller screen shows more of the road: the enemies then enter further up, always right below the top bar
+            float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - 150f * Game.I.TilesPerUnit - Db.ViewTop);
+            sim = new BattleSim(run, false, entry);
             bview = new BattleView(sim);
             bview.onWallHit = d =>
             {
@@ -307,6 +315,7 @@ namespace SB
                 Fx.Text(new Vector2(0, Db.WallY + 2.6f), "-" + Mathf.RoundToInt(d), Pal.Red, 4);
                 RefreshHud();
             };
+            sim.onBossBlow = u => shakeT = Mathf.Max(shakeT, 0.14f);
             sim.onRush = () => Banner("HEROES DOWN!", "Enemies rush the wall", Pal.Red);
             sim.onOvertime = () => Banner("OVERTIME", "Damage x3", Pal.Orange);
             Tw.Delay(0.4f, () =>
@@ -342,7 +351,7 @@ namespace SB
                 int steps = Mathf.Max(1, Mathf.CeilToInt(sdt / 0.034f));
                 for (int i = 0; i < steps && !sim.finished; i++) sim.Step(sdt / steps);
                 bview.Tick(dt);
-                battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + Mathf.FloorToInt(sim.time) + "s" + (sim.overtime ? "  OVERTIME" : sim.SpeedMult > 1f ? "  speed up" : "");
+                battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + "Group " + sim.GroupsOut + "/" + sim.Groups + "   " + Mathf.FloorToInt(sim.time) + "s" + (sim.overtime ? "  OVERTIME" : sim.SpeedMult > 1f ? "  speed up" : "");
                 if (sim.finished) EndWave();
             }
             else
@@ -417,10 +426,10 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ banner
-        void Banner(string title, string sub, Color color)
+        void Banner(string title, string sub, Color color, float y = 260)
         {
             var root = UI.Rect(Game.I.topLayer, "banner");
-            root.C(0, 260, 1080, 220);
+            root.C(0, y, 1080, 220);
             root.gameObject.AddComponent<FieldSkin>();
             UI.Panel(root, "panel_dark", false, "bannerPlate").Fill(18, 0, 18, 0);
             UI.Icon(root, "flag_" + run.camp.theme, 84).LC(48, 0, 84, 102);

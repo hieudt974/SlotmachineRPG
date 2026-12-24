@@ -1,5 +1,6 @@
 // The hero in the player's hand: SB/Sprite plus an outline two art pixels wide. The ground shadow painted into the
-// unit sheets is left out, because the hero is off the ground. Unit frames keep 2 empty pixels around the drawing.
+// unit sheets is left out, because the hero is off the ground. A texel of a unit sheet is 2 art pixels wide, and the frames
+// keep one empty texel around the drawing.
 Shader "SB/SpriteOutline"
 {
     Properties
@@ -37,7 +38,7 @@ Shader "SB/SpriteOutline"
                 o.color = v.color * _Color;
                 return o;
             }
-            fixed Solid(float2 uv, float x, float y) { return step(0.75, tex2D(_MainTex, uv + float2(x, y) * _MainTex_TexelSize.xy).a); }
+            fixed Solid(float2 uv, float x, float y) { return step(0.75, tex2D(_MainTex, uv + float2(x, y) * _MainTex_TexelSize.xy / 2).a); }
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv);

@@ -19,6 +19,7 @@ namespace SB
         readonly Button[] arrowBtn = new Button[3];          // push column 1-3 down
         Button spinBtn, battleBtn, bombTool, x2Tool;
         PixelLabel spinLabel, spinCost, nudgeCount, bombCount, x2Label, unitLabel;
+        Image bombLock;
         Image spinGem, leverImg, unitPlaque;
         bool spinning, sellMode, bombMode;
 
@@ -40,7 +41,6 @@ namespace SB
             {
                 cellBg[i] = UI.Img(window, FieldSkin.Panel("slot_cell"), false, "bg" + i);
                 At(cellBg[i], Pitch * (i % 3 + 0.5f), Pitch * (i / 3 + 0.5f), 144, 144);
-
             }
             for (int i = 0; i < 9; i++)
             {
@@ -87,14 +87,17 @@ namespace SB
                 UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 72, 60);
                 arrowBtn[i] = b;
             }
-            var np = UI.Panel(slotPanel, "panel_dark", false, "nudgeInfo").TL(30, WY + 480, 216, 92);
+            var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 462, 216, 84);
             UI.Icon(np.transform, "nudge", 56).LC(16, 0, 56, 56);
             nudgeCount = UI.Label(np.transform, "", 2, Color.white, TextAnchor.MiddleLeft, true, true).Fill(80, 6, 4, 6);
 
             // left: bomb and X2
             bombTool = UI.Btn(slotPanel, "btn_red", null, ToggleBomb);
             bombTool.TL(30, 78, 216, 226);
-            UI.Icon(bombTool.transform, "bomb", 112).C(0, 32, 112, 112);
+            var bombIcon = UI.Icon(bombTool.transform, "bomb", 112).C(0, 32, 112, 112);
+            bombLock = UI.Icon(bombTool.transform, "lock", 72).C(44, 4, 72, 72);
+            bombLock.enabled = !run.BombUnlocked;
+            if (bombLock.enabled) bombIcon.color = new Color(0.45f, 0.45f, 0.52f, 1f);
             bombCount = UI.Label(bombTool.transform, "", 3, Color.white, TextAnchor.MiddleCenter, true, true).BC(0, 24, 220, 44);
             bombCount.wrap = false;
             x2Tool = UI.Btn(slotPanel, "btn_blue", "X2", ToggleX2, 5);
@@ -171,9 +174,10 @@ namespace SB
             foreach (var b in arrowBtn) b.interactable = can && run.nudgeCharges > 0;
             nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
             nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
-            bombTool.interactable = can && run.bombCharges > 0;
-            bombTool.image.sprite = FieldSkin.Panel(bombMode ? "btn_yellow" : "btn_red");
-            bombCount.text = bombMode ? "CANCEL" : "BOMB x" + run.bombCharges;
+            bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
+            bombTool.interactable = !bombOpen || can && run.bombCharges > 0;
+            bombTool.image.sprite = FieldSkin.Panel(!bombOpen ? "btn_grey" : bombMode ? "btn_yellow" : "btn_red");
+            bombCount.text = !bombOpen ? "CAMP " + Db.BombUnlockCamp : bombMode ? "CANCEL" : "BOMB x" + run.bombCharges;
             x2Tool.gameObject.SetActive(run.Has("slot_x2"));
             x2Tool.image.sprite = FieldSkin.Panel(run.x2Armed ? "btn_yellow" : "btn_blue");
             RefreshUnitCount();
@@ -200,7 +204,11 @@ namespace SB
         void OnSpinButton()
         {
             if (phase != RunPhase.Ready || spinning || sellMode) return;
-            bombMode = false;
+            if (bombMode)
+            {
+                bombMode = false;
+                RefreshSlotUI(true);
+            }
             if (run.OverLimit)
             {
                 UI.Toast("Too many heroes (" + run.units.Count + "/" + run.unitLimit + "): absorb or sell a hero to spin again");
@@ -565,7 +573,7 @@ namespace SB
         void OnNudge(int col)
         {
             if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard) return;
-            if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: every spin brings a new one"); Sfx.Play("error"); return; }
+            if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: you get a new one each wave"); Sfx.Play("error"); return; }
             StartCoroutine(NudgeCo(col));
         }
 
@@ -589,6 +597,7 @@ namespace SB
         // ------------------------------------------------------------------ bomb
         void ToggleBomb()
         {
+            if (!run.BombUnlocked) { UI.Toast("The Bomb unlocks at Camp " + Db.BombUnlockCamp); Sfx.Play("error"); return; }
             if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard || run.bombCharges <= 0) return;
             bombMode = !bombMode;
             if (!bombMode) Sfx.Play("ui_back");

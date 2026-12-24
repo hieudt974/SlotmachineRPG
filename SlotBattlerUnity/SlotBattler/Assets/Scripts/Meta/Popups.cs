@@ -333,6 +333,7 @@ namespace SB
                 case "heroes": return "helmet";
                 case "speed2": return "speed2";
                 case "summon": return "bag";
+                case "bomb": return "bomb";
                 case "quests": return "scroll";
                 case "login": return "calendar";
                 case "patrol": return "patrol";
@@ -347,6 +348,7 @@ namespace SB
                 case "heroes": return "Spend Gold and Upgrade Books to raise the rank of your heroes. They get stronger in every battle!";
                 case "speed2": return "Turn on x2 in battle to make fights run twice as fast.";
                 case "summon": return "Use Summon Keys to get Souls. Souls raise the stars and the rank cap of your heroes.";
+                case "bomb": return "Once per wave, blow up every copy of one symbol on the slot machine. New ones drop in.";
                 case "quests": return "Complete daily quests and achievements to earn lots of rewards.";
                 case "login": return "Log in every day for gifts. Day 7 gives 5 Souls!";
                 case "patrol": return "Your team gathers Gold and Upgrade Books on its own, even while you are away.";

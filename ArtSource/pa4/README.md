@@ -31,6 +31,8 @@ Reapply PA4 after regenerating older Redthorn or PixelFX assets. Those generator
 
 ## Slot symbols
 
+**Replaced by `ArtSource/stylea` (units, effects, projectiles, slot symbols); the scripts below would overwrite that set.**
+
 The reels show a simplified head per hero, `Resources/Art/Slot/hero_<name>.png` (48 × 48, one for all four forms). `ArtSource/slot/build_slot.py` draws and installs them with their .meta files. Every new hero needs one: add `h_<name>(c)` to that script and run it. It stops if a hero in Db.cs has no drawing, and `verify_assets.py` fails if the file is missing.
 
 ```powershell

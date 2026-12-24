@@ -71,6 +71,9 @@ namespace SB
         // ---------------- cards ----------------
         public bool Has(string id) { foreach (var c in cards) if (c.def.id == id) return true; return false; }
 
+        /// The Bomb opens with camp 3 (or with the debug button that opens everything).
+        public bool BombUnlocked => camp.index >= Db.BombUnlockCamp || Save.D != null && Save.HasFlag("debug_unlock");
+
         // ---------------- wave economy ----------------
         public WaveType WaveKind => Db.TypeOfWave(camp, wave);
         public const int X2Cost = 200;
@@ -88,9 +91,6 @@ namespace SB
         public bool PaySpin()
         {
             spinsThisWave++; totalSpins++;
-            // every spin comes with its own free Nudge; unused ones are lost unless Spare Battery keeps them
-            int fresh = Db.NudgePerSpin + (Has("slot_rebound_axis") ? 1 : 0);
-            nudgeCharges = Has("slot_spare_battery") ? Mathf.Min(Db.NudgeMax, nudgeCharges + fresh) : fresh;
             if (x2Armed) gold -= X2Cost;
             if (freeSpins > 0) { freeSpins--; return false; }
             if (LastHope) return false;
@@ -107,8 +107,10 @@ namespace SB
             speedBonus = keepBonus = 0;
             paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
             freeSpins = 0; spinDiscount = 0;
-            if (!Has("slot_spare_battery")) nudgeCharges = 0;
-            bombCharges = Db.BombPerWave + (Has("slot_powder_keg") ? 1 : 0);
+            // every wave comes with one free Nudge; unused ones are lost unless Spare Battery keeps them
+            int fresh = Db.NudgePerWave + (Has("slot_rebound_axis") ? 1 : 0);
+            nudgeCharges = Has("slot_spare_battery") ? Mathf.Min(Db.NudgeMax, nudgeCharges + fresh) : fresh;
+            bombCharges = BombUnlocked ? Db.BombPerWave + (Has("slot_powder_keg") ? 1 : 0) : 0;
             crestRefunds = 0;
             bannedHero = -1; pickGold = 0;
             rescuedThisWave = false; x2Armed = false; lampUsed = false; fangReady = false;
@@ -288,7 +290,7 @@ namespace SB
                 if (rr == (int)Rarity.Legendary && camp.index <= 2) continue;
                 var pool = new List<CardDef>();
                 foreach (var c in Db.Cards)
-                    if ((int)c.rarity == rr && !taken.Contains(c) && !Has(c.id)) pool.Add(c);
+                    if ((int)c.rarity == rr && !taken.Contains(c) && !Has(c.id) && (BombUnlocked || !Db.NeedsBomb(c))) pool.Add(c);
                 if (pool.Count > 0) return pool[Rand(pool.Count)];
             }
             return null;

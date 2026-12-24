@@ -1,0 +1,62 @@
+{
+ "hero_knight_f1": [
+  9.0
+ ],
+ "hero_knight_f2": [
+  11.0
+ ],
+ "hero_knight_f3": [
+  13.0
+ ],
+ "hero_knight_f4": [
+  16.0
+ ],
+ "hero_axe_f1": [
+  6.0
+ ],
+ "hero_axe_f2": [
+  7.0
+ ],
+ "hero_axe_f3": [
+  10.0
+ ],
+ "hero_axe_f4": [
+  11.0
+ ],
+ "hero_blade_f1": [
+  7.0
+ ],
+ "hero_blade_f2": [
+  12.0
+ ],
+ "hero_blade_f3": [
+  14.0
+ ],
+ "hero_blade_f4": [
+  12.0
+ ],
+ "hero_bow_f1": [
+  7.0
+ ],
+ "hero_bow_f2": [
+  8.0
+ ],
+ "hero_bow_f3": [
+  10.0
+ ],
+ "hero_bow_f4": [
+  14.0
+ ],
+ "hero_mage_f1": [
+  6.0
+ ],
+ "hero_mage_f2": [
+  6.0
+ ],
+ "hero_mage_f3": [
+  14.0
+ ],
+ "hero_mage_f4": [
+  12.0
+ ]
+}

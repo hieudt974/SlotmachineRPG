@@ -1,0 +1,84 @@
+{
+  "fw": 56,
+  "fh": 48,
+  "cols": 6,
+  "rows": 1,
+  "pivotX": 0.5,
+  "pivotY": 0.125,
+  "fps": 7,
+  "loop": true,
+  "shadow": false,
+  "items": [
+    "hero_knight_f1",
+    "hero_knight_f2",
+    "hero_knight_f3",
+    "hero_knight_f4",
+    "hero_axe_f1",
+    "hero_axe_f2",
+    "hero_axe_f3",
+    "hero_axe_f4",
+    "hero_blade_f1",
+    "hero_blade_f2",
+    "hero_blade_f3",
+    "hero_blade_f4",
+    "hero_bow_f1",
+    "hero_bow_f2",
+    "hero_bow_f3",
+    "hero_bow_f4",
+    "hero_mage_f1",
+    "hero_mage_f2",
+    "hero_mage_f3",
+    "hero_mage_f4",
+    "hero_hook_f1",
+    "hero_hook_f2",
+    "hero_hook_f3",
+    "hero_hook_f4",
+    "hero_necro_f1",
+    "hero_necro_f2",
+    "hero_necro_f3",
+    "hero_necro_f4",
+    "hero_tink_f1",
+    "hero_tink_f2",
+    "hero_tink_f3",
+    "hero_tink_f4",
+    "hero_heal_f1",
+    "hero_heal_f2",
+    "hero_heal_f3",
+    "hero_heal_f4",
+    "hero_luck_f1",
+    "hero_luck_f2",
+    "hero_luck_f3",
+    "hero_luck_f4"
+  ],
+  "backgrounds": [
+    "pixel_bg/bg_meadow.png",
+    "pixel_bg/bg_mire.png",
+    "pixel_bg/bg_desert.png",
+    "pixel_bg/bg_redrock.png",
+    "pixel_bg/bg_darkwood.png",
+    "pixel_bg/bg_hideout.png",
+    "pixel_bg/bg_fortress.png"
+  ],
+  "positions540x960": [
+    [
+      270,
+      575
+    ],
+    [
+      130,
+      596
+    ],
+    [
+      410,
+      596
+    ],
+    [
+      202,
+      678
+    ],
+    [
+      338,
+      678
+    ]
+  ]
+}

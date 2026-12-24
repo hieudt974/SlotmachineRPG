@@ -32,7 +32,7 @@ namespace SB
         static readonly Color Plank = Art.Hex("5e3a35"), PlankHi = Art.Hex("8a5a45"), PlankLo = Art.Hex("3f2629"), Rug = Art.Hex("a93a42"), RugLo = Art.Hex("8c2f3d"), Awning = Art.Hex("b93f45");
         static float Seg(float t, float a, float b) => PxCanvas.Seg(t, a, b);
         static float Rnd(float i) => PxCanvas.Rnd(i);
-        const float Tau = Mathf.PI * 2f;
+        const float Tau = Mathf.PI * 2f, Reach = 118f;
 
         public static void Pedestal(PxCanvas p, float x, float y, Color c, float w)
         {
@@ -40,15 +40,23 @@ namespace SB
             p.Ell(x, y + 3, w, 16, Pal.Grey); p.Ell(x, y + 4, w - 7, 13, Pal.Steel); p.Ell(x, y + 4, w - 9, 12, c); p.Ell(x, y + 5, w - 16, 9, Pal.Navy, 0.55f);
         }
 
-        /// Showcase cut at 2x, feet at (x, y). It breathes: the upper body dips a pixel.
-        public static void Big(PxCanvas p, HeroDef d, int form, float x, float y, float t, Color? tint = null, bool still = false, float a = 1f)
+        /// On the pedestal, under the feet.
+        public static void FootShadow(PxCanvas p, float x, float y) => p.Ell(x, y - 1, 44, 6, Pal.Ink, 0.45f);
+
+        /// The idle frames with the feet at (x, y). A lamp, a cape or a staff may hang lower than the feet, so the lowest pixel does not count.
+        public static void Big(PxCanvas p, HeroDef d, int form, float x, float y, float t, Color? tint = null, bool still = false, float a = 1f, float reach = Reach, float height = 153f)
         {
-            var q = PxCanvas.Of("hi/" + MetaArt.Key(d) + "_" + form);
-            if (!q.Ok) return;
-            int cut = (int)(q.h * 0.72f), f = (int)(t * 5f) % 6, dip = !still && f >= 2 && f <= 4 ? 1 : 0;
-            float X = Mathf.Round(x - q.w), Y = Mathf.Round(y - q.h * 2);
-            p.Rows(q, X, Y + cut * 2, cut, q.h, 2f, tint, a);
-            p.Rows(q, X, Y + dip * 2, 0, cut, 2f, tint, a);
+            var unit = Art.Unit(d.Sprite(form));
+            int frame = still ? 0 : Mathf.FloorToInt(Mathf.Max(0f, t) * unit.idleFps) % unit.icon.Length;
+            var pic = PxCanvas.Of(unit.icon[frame]);
+            Rect bounds = unit.iconContent;
+            float fit = Mathf.Min(Mathf.Min(220f, reach * 2f) / bounds.width, height / bounds.height) / unit.iconPx;
+            // Style A icons have three source pixels per art pixel.
+            float scale = Mathf.Max(1, Mathf.FloorToInt(fit * 3f + 0.001f)) / 3f;
+            float side = unit.iconPx * scale;
+            // a long weapon stays clear of the arrows beside the stage
+            x = Mathf.Clamp(x, x - reach + (unit.iconFoot.x - bounds.xMin) * side, x + reach - (bounds.xMax - unit.iconFoot.x) * side);
+            p.Spr(pic, Mathf.Round(x - unit.iconFoot.x * side), Mathf.Round(y - unit.iconFoot.y * side), scale, a, tint);
         }
 
         // ---------------- the tent ----------------
@@ -218,7 +226,7 @@ namespace SB
                 if (u < 0f) Big(p, d, tier.form, X, Y + 6 - Mathf.Round((1f - Tw.OutCubic(Seg(r, BeamAt + 0.05f, LandAt))) * 90), r, pre[1], true);
                 else
                 {
-                    Big(p, d, tier.form, X, Y + 6, r);
+                    FootShadow(p, X, Y + 6); Big(p, d, tier.form, X, Y + 6, r);
                     float f = 1f - Seg(u, 0.06f, 0.3f);
                     if (f > 0f) Big(p, d, tier.form, X, Y + 6, r, Color.white, false, f);
                 }

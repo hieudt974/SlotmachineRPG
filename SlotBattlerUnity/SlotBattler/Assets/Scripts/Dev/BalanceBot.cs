@@ -18,7 +18,7 @@ namespace SB
         public class Result
         {
             public bool won; public int waves; public int wallHp; public float battleTime; public int heroDeaths; public int pieces, maxLevel, sumLevel;
-            public float[] waveTime; public int[] waveWall;
+            public float[] waveTime, waveHurt, waveDead, wavePower, creepHit, bigHit; public int overtimes; public float longest; public int[] waveWall;
             public int spins, hitSpins, heroes, nudgeHeroes, maxMiss, natural, pity, card, sold;
             public int essEarned, essLeft, rerolls, offers, bought;
         }
@@ -34,18 +34,38 @@ namespace SB
         {
             var camp = Db.Camp(campIndex);
             var run = new RunState(camp, deck ?? DefaultDeck ?? new List<string>(Db.StarterDeck), seed);
-            for (int i = 0; i < 5; i++) run.deckSave[i] = new HeroSave { id = run.deck[i].id, level = level, star = star };
-            var res = new Result { waveTime = new float[camp.waves], waveWall = new int[camp.waves] };
+            if (level > 0) for (int i = 0; i < 5; i++) run.deckSave[i] = new HeroSave { id = run.deck[i].id, level = level, star = star };
+            var res = new Result { waveTime = new float[camp.waves], waveWall = new int[camp.waves], waveHurt = new float[camp.waves], waveDead = new float[camp.waves], wavePower = new float[camp.waves], creepHit = new float[camp.waves], bigHit = new float[camp.waves] };
             run.BeginWave();
             while (true)
             {
                 Ready(run, skill);
                 var sim = new BattleSim(run);
                 int guard = 0;
-                while (!sim.finished && guard++ < 4000) sim.Step(0.05f);
+                while (!sim.finished && guard++ < 6000) sim.Step(0.05f);
                 res.battleTime += sim.time;
+                if (sim.overtime) res.overtimes++;
+                res.longest = Mathf.Max(res.longest, sim.time);
+                // share of an average hero's HP that one plain hit takes
+                float mean = 0, amr = 0; foreach (var h in sim.heroes) if (!h.summon) { mean += h.maxHp / sim.HeroCount; amr += h.Amr / sim.HeroCount; }
+                float ca = 0; int cn = 0;
+                foreach (var e in sim.enemies)
+                {
+                    float hit = e.baseAtk * (1f - Mathf.Min(Db.DrCap, amr * Db.DrPerArmor)) / Mathf.Max(1f, mean);
+                    if (e.IsBig) res.bigHit[run.wave - 1] = hit; else { ca += hit; cn++; }
+                }
+                res.creepHit[run.wave - 1] = ca / Mathf.Max(1, cn);
                 res.waveTime[run.wave - 1] = sim.time; res.waveWall[run.wave - 1] = run.wallHp;
-                foreach (var h in sim.heroes) if (h.dead && !h.summon) res.heroDeaths++;
+                float hp = 0, max = 0;
+                foreach (var h in sim.heroes)
+                {
+                    if (h.summon) continue;
+                    if (h.dead) res.heroDeaths++;
+                    hp += Mathf.Max(0f, h.hp); max += h.maxHp;
+                    res.wavePower[run.wave - 1] += Db.UnitMult(h.level);
+                }
+                res.waveHurt[run.wave - 1] = 1f - hp / Mathf.Max(1f, max);
+                res.waveDead[run.wave - 1] = 1f - sim.AliveHeroes / Mathf.Max(1f, sim.HeroCount);
                 int alive = sim.AliveHeroes;
                 sim.ApplyEndOfWave();
                 if (run.wallHp <= 0 || !sim.finished) break;
@@ -188,9 +208,79 @@ namespace SB
             return w;
         }
 
+        /// A new account that plays camp after camp: a lost run pays its rewards, the heroes are ranked up, and it tries again.
+        /// Real Meta rules; half an hour of Patrol between two runs and, once unlocked, the daily quests every 6 runs (a full energy bar).
+        public class Trip { public int[] tries = new int[8]; public float[] rankIn = new float[8], rankWon = new float[8]; public List<int>[] reached = new List<int>[8]; public bool stuck; }
+
+        public static Trip Journey(int seed, float skill, bool upgrade = true, int maxTries = 15)
+        {
+            Save.persist = false; Save.D = null; Save.Reset();
+            var t = new Trip(); int runs = 0;
+            for (int camp = 1; camp <= Db.MaxCampAvailable; camp++)
+            {
+                t.reached[camp] = new List<int>();
+                while (Save.D.campCleared < camp)
+                {
+                    if (t.tries[camp] >= maxTries) { t.stuck = true; return t; }
+                    if (upgrade) RankUp();
+                    float rank = 0; foreach (var id in Save.D.deck) rank += Save.GetHero(id).level / 5f;
+                    if (t.tries[camp]++ == 0) t.rankIn[camp] = rank;
+                    t.rankWon[camp] = rank;
+                    var c = Db.Camp(camp);
+                    var r = Play(camp, 0, 0, seed + runs * 7919 + camp * 31, Save.D.deck, skill);
+                    int gold = 0; for (int w = 1; w <= r.waves; w++) gold += Db.WaveGold(c, w);
+                    Meta.ReportRun(camp, r.waves, r.won, gold);
+                    t.reached[camp].Add(r.waves);
+                    for (int s = 1; s <= 3; s++) Meta.ClaimChest(camp, s);
+                    Save.D.patrolTs = Save.Now - 1800; Meta.ClaimPatrol();
+                    if (++runs % 6 == 0 && Meta.Unlocked("quests"))
+                    {
+                        foreach (var q in Meta.DailyQuests) Meta.Grant(q.reward, false);
+                        foreach (var ch in Meta.DailyChestRewards) foreach (var x in ch) Meta.Grant(x, false);
+                    }
+                }
+            }
+            return t;
+        }
+
+        static void RankUp()
+        {
+            if (!Meta.Unlocked("heroes")) return;
+            while (true)
+            {
+                HeroSave low = null;
+                foreach (var id in Save.D.deck) { var h = Save.GetHero(id); if (Meta.LevelUpBlock(h) == null && (low == null || h.level < low.level)) low = h; }
+                if (low == null) return;
+                Meta.LevelUp(low);
+            }
+        }
+
+        public static string JourneyReport(int n, float skill, bool upgrade = true)
+        {
+            var sb = new StringBuilder(); var l = new List<Trip>(); int stuck = 0;
+            for (int i = 0; i < n; i++) { var t = Journey(100 + i * 104729, skill, upgrade); l.Add(t); if (t.stuck) stuck++; }
+            sb.Append("journey skill " + skill + " focus " + Focus + (upgrade ? "" : " WITHOUT hero upgrades") + ": " + (n - stuck) + "/" + n + " finish camp 7\n");
+            for (int c = 1; c <= Db.MaxCampAvailable; c++)
+            {
+                float tries = 0, rin = 0, rw = 0; int k = 0, first = 0, worst = 0; var wv = new float[4]; var wn = new int[4]; int up = 0, pairs = 0;
+                foreach (var t in l)
+                {
+                    if (t.tries[c] == 0) continue;
+                    k++; tries += t.tries[c]; rin += t.rankIn[c]; rw += t.rankWon[c]; worst = Mathf.Max(worst, t.tries[c]);
+                    if (t.tries[c] == 1 && !t.stuck) first++;
+                    for (int i = 0; i < t.reached[c].Count; i++) { if (i < 4) { wv[i] += t.reached[c][i]; wn[i]++; } if (i > 0) { pairs++; if (t.reached[c][i] > t.reached[c][i - 1]) up++; } }
+                }
+                if (k == 0) break;
+                sb.AppendFormat("  camp {0}: tries {1:0.0} (max {2})  first try wins {3,3:0}%  rank in {4:0.0} -> won at {5:0.0}  waves by try", c, tries / k, worst, 100f * first / k, rin / k, rw / k);
+                for (int i = 0; i < 4; i++) if (wn[i] > 0) sb.AppendFormat(" {0:0.0}", wv[i] / wn[i]);
+                sb.AppendFormat(" /{0}  deeper than the last try {1:0}%\n", Db.Camp(c).waves, pairs > 0 ? 100f * up / pairs : 0f);
+            }
+            return sb.ToString();
+        }
+
         public static string Report(int runs = 40, int[] levels = null)
         {
-            levels = levels ?? new[] { 1, 2, 3, 4, 5, 6, 7 };
+            levels = levels ?? Db.RecRank;
             var sb = new StringBuilder();
             for (int camp = 1; camp <= Db.Camps.Count; camp++)
             {
@@ -205,14 +295,15 @@ namespace SB
             var c = Db.Camp(camp);
             float spins = 0, hitSpins = 0, heroes = 0, nh = 0, nat = 0, pity = 0, card = 0, sold = 0, ee = 0, el = 0, rr = 0, of = 0, bo = 0; int maxMiss = 0;
             int wins = 0; float waves = 0, wall = 0, deaths = 0, time = 0, pieces = 0, tier = 0, suml = 0;
-            var wt = new float[c.waves]; var ww = new float[c.waves]; var cnt = new int[c.waves];
+            var wt = new float[c.waves]; var ww = new float[c.waves]; var wh = new float[c.waves]; var wd = new float[c.waves]; var wp = new float[c.waves]; var ch = new float[c.waves]; var bh = new float[c.waves]; int ot = 0; float longest = 0; var cnt = new int[c.waves];
             for (int i = 0; i < runs; i++)
             {
                 var r = Play(camp, lv, star, 1000 + i * 7919 + camp * 31, null, skill);
                 if (r.won) wins++;
                 spins += r.spins; hitSpins += r.hitSpins; heroes += r.heroes; nh += r.nudgeHeroes; maxMiss = Mathf.Max(maxMiss, r.maxMiss); nat += r.natural; pity += r.pity; card += r.card; sold += r.sold; ee += r.essEarned; el += r.essLeft; rr += r.rerolls; of += r.offers; bo += r.bought;
                 waves += r.waves; wall += r.wallHp; deaths += r.heroDeaths; time += r.battleTime; pieces += r.pieces; tier += r.maxLevel; suml += r.sumLevel;
-                for (int w = 0; w < c.waves; w++) if (r.waveTime[w] > 0) { wt[w] += r.waveTime[w]; ww[w] += r.waveWall[w]; cnt[w]++; }
+                ot += r.overtimes; longest = Mathf.Max(longest, r.longest);
+                for (int w = 0; w < c.waves; w++) if (r.waveTime[w] > 0) { ch[w] += r.creepHit[w]; bh[w] += r.bigHit[w]; wt[w] += r.waveTime[w]; ww[w] += r.waveWall[w]; wh[w] += r.waveHurt[w]; wd[w] += r.waveDead[w]; wp[w] += r.wavePower[w]; cnt[w]++; }
             }
             var sb = new StringBuilder();
             sb.AppendFormat("camp {0} lv{1} s{2} skill {3:0.0}: win {4,3}%  waves {5:0.0}/{6}  wall {7:0}  deaths {8:0.0}  pieces {9:0.0} maxLevel {10:0.0} sumLevel {11:0.0}\n",
@@ -223,8 +314,14 @@ namespace SB
             sb.AppendFormat("    hits: natural {0:0}%  pity {1:0}%  card {2:0}% of spins   sold/run {3:0.0}\n",
                 100f * nat / Mathf.Max(1f, spins), 100f * pity / Mathf.Max(1f, spins), 100f * card / Mathf.Max(1f, spins), sold / runs);
             sb.AppendFormat("    essence/run: earned {0:0.0}  left {1:0.0}   rerolls {2:0.0}, bought {4:0.0} in {3:0.0} offers\n", ee / runs, el / runs, rr / runs, of / runs, bo / runs);
-            sb.Append("    t/wall per wave:");
-            for (int w = 0; w < c.waves; w++) if (cnt[w] > 0) sb.AppendFormat(" {0:0}s/{1:0}", wt[w] / cnt[w], ww[w] / cnt[w]);
+            void Row(string name, float[] v, float k)
+            {
+                sb.Append("    " + name.PadRight(22));
+                for (int w = 0; w < c.waves; w++) if (cnt[w] > 0) sb.AppendFormat("{0,6:0}", v[w] / cnt[w] * k);
+                sb.Append("\n");
+            }
+            Row("seconds per wave", wt, 1f); Row("wall after it", ww, 1f); Row("hero HP lost %", wh, 100f); Row("heroes fallen %", wd, 100f); Row("creep hit % of HP", ch, 100f); Row("elite/boss hit %", bh, 100f); Row("team power", wp, 1f);
+            sb.AppendFormat("    longest battle {0:0}s, battles in overtime {1:0.0}%\n", longest, 100f * ot / wv);
             sb.Append("\n");
             return sb.ToString();
         }

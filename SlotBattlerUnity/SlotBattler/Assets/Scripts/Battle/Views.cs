@@ -34,26 +34,64 @@ namespace SB
 
     public static class Fx
     {
-        static readonly Dictionary<string, float> baseScale = new Dictionary<string, float>
-        {
-            { "hit_spark", 0.55f }, { "hit_slash", 0.6f }, { "crit_hit", 0.7f }, { "axe_whirl", 0.6f }, { "explosion_small", 0.6f }, { "explosion_big", 0.6f },
-            { "smoke_poof", 0.9f }, { "merge_burst", 0.75f }, { "summon_beam", 0.6f }, { "heal", 0.7f }, { "heal_ring", 0.8f }, { "shield_up", 0.7f },
-            { "sun_zone", 1f }, { "lightning_strike", 0.7f }, { "ice_burst", 0.65f }, { "ice_lance", 0.6f }, { "magic_circle", 1.2f }, { "water_wave", 0.65f },
-            { "ground_slam", 0.8f }, { "stun_stars", 0.7f }, { "buff_up", 0.8f }, { "coin_burst", 0.7f }, { "confetti", 1.2f }, { "star_fall", 0.8f },
-            { "boulder", 1.2f }, { "devour_chomp", 0.7f }, { "dash_trail", 0.7f }, { "level_up", 0.8f }, { "beam_arcane", 1f },
-        };
+        /// Effects worn by one unit have its size; all others cover an area. The sheets (ArtSource/stylea/effects.py, the same list as ON_UNIT)
+        /// are drawn so that at these scales one of their pixels is exactly one pixel of a unit.
+        const float UnitFxScale = 0.4f, AreaFxScale = 0.6f;
+        static readonly HashSet<string> onUnit = new HashSet<string> { "hit_spark", "hit_slash", "crit_hit", "smoke_poof", "merge_burst", "summon_beam", "heal", "shield_up",
+            "stun_stars", "burn_status", "slow_status", "buff_up", "coin_burst", "devour_chomp", "dash_trail", "level_up", "claw_swipe",
+            "mon_thorn_hit", "mon_mire_hit", "mon_sand_hit", "mon_rock_hit", "mon_howl_hit", "mon_band_hit", "mon_fort_hit",
+            "power_hit", "poison_status", "bleed_status", "curse_status", "freeze_status" };
         /// First frame shown when an effect marks a blow that lands right now: sheets that build up first skip to where they hit.
         static readonly Dictionary<string, int> hitFrame = new Dictionary<string, int>
         {
-            { "claw_swipe", 1 }, { "axe_whirl", 2 }, { "star_fall", 7 }, { "mon_thorn_shroom", 7 }, { "mon_sand_golem", 4 }, { "mon_sand_tyrant", 5 }, { "mon_rock_geode", 4 },
-            { "mon_rock_cinderjaw", 3 }, { "mon_howl_werewolf", 3 }, { "mon_band_duelist", 3 }, { "mon_fort_king", 4 }, { "mon_fort_thrower", 3 },
+            { "claw_swipe", 1 }, { "axe_whirl", 2 }, { "star_fall", 7 }, { "mon_thorn_shroom", 7 }, { "mon_sand_golem", 4 }, { "mon_rock_geode", 4 },
+            { "mon_howl_werewolf", 3 }, { "mon_band_duelist", 3 }, { "mon_fort_thrower", 3 },
         };
         public static int HitFrame(string key) => hitFrame.TryGetValue(key, out var f) ? f : 0;
         /// Effects that lie on the ground: drawn under the units, so a circle or a shock wave never hides who stands in it.
         static readonly HashSet<string> flat = new HashSet<string> { "magic_circle", "heal_ring", "ground_slam", "frost_ground", "sun_zone", "warning_circle",
-            "mon_thorn_shroom", "mon_sand_golem", "mon_sand_tyrant", "mon_rock_geode", "mon_fort_king" };
+            "mon_thorn_shroom", "mon_sand_golem", "mon_sand_tyrant", "mon_rock_geode", "tide_ring", "whirlpool", "banner_ring", "quake_dust", "quake_ice", "anchor_spin",
+            "mon_fort_thrower", "mon_howl_banshee" };
+        /// Field effects of the bosses (ArtSource/stylea/bosses.py): stored at one texel per drawn pixel.
+        static readonly string[] bossFx = { "mon_sand_tyrant", "mon_fort_king", "mon_howl_moonfang", "mon_band_raven", "mon_rock_cinderjaw", "mon_mire_gnash" };
+        static bool IsBossFx(string key) { foreach (var b in bossFx) if (key.StartsWith(b)) return true; return false; }
         public static int OrderOf(string key) => flat.Contains(key) ? Z.GroundFx : Z.Fx;
-        public static float BaseScale(string key) => baseScale.TryGetValue(key, out var s) ? s : 0.7f;
+        public static float BaseScale(string key) => onUnit.Contains(key) ? UnitFxScale : IsBossFx(key) ? AreaFxScale * 2f : AreaFxScale;
+
+        /// An effect that shows a damage area: its middle on the middle of the area, its edge on the edge.
+        public static FxAnim PlayArea(string key, Vector2 middle, float radius)
+        {
+            var def = Art.Vfx(key);
+            return def == null ? null : Play(key, middle, AreaScale(def, radius), order: OrderOf(key));
+        }
+        public static float AreaScale(VfxDef def, float radius) => def.radius > 0 ? radius / def.radius : 1f;
+
+        /// The same for a cone: the sheet opens to the right and is turned.
+        public static FxAnim PlayCone(string key, Vector2 origin, Vector2 dir, float reach)
+        {
+            var a = PlayArea(key, origin, reach);
+            if (a) a.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+            return a;
+        }
+
+        /// An effect drawn in seven directions, every 30 degrees from straight down (the key itself) to straight up (key_180); the left side is mirrored.
+        /// Turning a sprite would break up its pixels.
+        public static FxAnim PlayAimed(string key, Vector2 pos, Vector2 dir)
+        {
+            if (key == "shield_bash" || key == "power_aim" || key == "power_muzzle")
+            {
+                // One right-facing sheet, turned (skills.py). The wave of the bash: 58 texels from pivot to rim.
+                float scale = key == "shield_bash" ? BattleSim.BashRadius * Art.VFX_PPU / (58f * AreaFxScale) : 1f;
+                var wave = Play(key, pos, scale, order: key == "power_muzzle" ? Z.Fx : Z.GroundFx);
+                if (wave) wave.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+                return wave;
+            }
+            int deg = Mathf.RoundToInt(Vector2.Angle(Vector2.down, dir) / 30f) * 30;
+            // what points away from the player starts behind the boss
+            var a = Play(deg == 0 ? key : key + "_" + deg, pos, order: deg < 60 ? Z.Fx : Z.Unit(pos.y + 0.5f));
+            if (a) a.sr.flipX = dir.x < 0;
+            return a;
+        }
 
         public static FxAnim Play(string key, Vector2 pos, float scale = 1f, bool loop = false, float life = -1f, int order = Z.Fx, int from = 0)
         {
@@ -125,7 +163,43 @@ namespace SB
         SpriteRenderer ghost;        // faint copy left where the dragged hero came from
         Color outline;
         static readonly int OutlineId = Shader.PropertyToID("_Outline");
-        FxAnim stunFx;
+        /// How a unit shows the conditions it is under: a loop on the body and a tint. The first one that applies gives the tint.
+        class Mark { public string fx; public System.Func<Unit, bool> on; public Color tint; public float a; public bool head; }
+        static bool Dotted(Unit u, string tag) { for (int i = 0; i < u.dots.Count; i++) if (u.dots[i].tag == tag) return true; return false; }
+        static readonly Mark[] marks =
+        {
+            new Mark { fx = "freeze_status", on = u => u.Frozen, tint = Art.Hex("55ccf2"), a = 0.4f },
+            new Mark { fx = "poison_status", on = u => Dotted(u, "venom"), tint = Art.Hex("3fae2a"), a = 0.42f },
+            new Mark { fx = "burn_status", on = u => Dotted(u, "burn"), tint = Art.Hex("f07a22"), a = 0.3f },
+            new Mark { fx = "bleed_status", on = u => Dotted(u, "bleed"), tint = Art.Hex("cb2a35"), a = 0.28f },
+            new Mark { fx = "slow_status", on = u => u.slowT > 0, tint = Pal.Cyan, a = 0.3f },
+            new Mark { fx = "stun_stars", on = u => u.stunMark && u.stunT > 0 && !u.Frozen, head = true },
+            new Mark { fx = "curse_status", on = u => u.curseT > 0, tint = Art.Hex("b862ea"), a = 0.25f, head = true },
+        };
+        const int MaxBodyMarks = 2;      // more would hide the unit
+        readonly FxAnim[] markFx = new FxAnim[marks.Length];
+
+        /// Starts and ends the loops of the conditions. Returns the one that tints the body.
+        Mark TickMarks(Unit u)
+        {
+            Mark tint = null; int body = 0; float size = Mathf.Clamp(headTop / 1.75f, 0.8f, 2.6f);
+            for (int i = 0; i < marks.Length; i++)
+            {
+                var m = marks[i]; bool on = u != null && !u.dead && u.spawnT <= 0 && m.on(u);
+                if (on && tint == null && m.a > 0) tint = m;
+                if (on && !m.head && ++body > MaxBodyMarks) on = false;
+                if (!on) { if (markFx[i]) Object.Destroy(markFx[i].gameObject); markFx[i] = null; continue; }
+                if (!markFx[i])
+                {
+                    var at = new Vector3(0, m.head ? height : 0f, 0);
+                    markFx[i] = Fx.Play(m.fx, (Vector2)(tr.position + at), m.head ? 1f : size, true);
+                    if (!markFx[i]) continue;
+                    markFx[i].follow = tr; markFx[i].offset = at;
+                }
+                markFx[i].sr.sortingOrder = m.head ? Z.Fx : body == 1 ? this.body.sortingOrder + 1 : this.body.sortingOrder + 2;      // on this unit, but behind whoever stands in front of it
+            }
+            return tint;
+        }
         int level = 1, form = 1;
         int xp;
         const float XpW = 0.7f;
@@ -159,6 +233,7 @@ namespace SB
             shadow.color = new Color(1, 1, 1, ShadowA);
             ring = Child("ring", Art.TeamRing, Z.Ring);
             float rw = (art.big ? 1.9f : 1.25f) * Mathf.Max(1f, scale) / Art.TeamRing.bounds.size.x;
+            if (art.skill != null) rw *= 1.45f;      // bosses
             ringScale = rw;
             ring.transform.localScale = new Vector3(rw, rw, 1f);
             ring.color = isHero ? Pal.Cyan : Pal.Red;
@@ -167,7 +242,7 @@ namespace SB
             body.transform.localScale = Vector3.one * baseScale;
             mpb = new MaterialPropertyBlock();
 
-            float w = art.big ? 1.9f : 1.1f;
+            float w = art.skill != null ? 2.6f : art.big ? 1.9f : 1.1f;
             barBg = Bar("barBg", Pal.Ink, w + 0.12f, 0.24f, Z.Bars);
             barHp = Bar("barHp", isHero ? Pal.Green : Pal.Red, w, 0.12f, Z.Bars + 1);
             barShield = Bar("barShield", Pal.Light, w, 0.12f, Z.Bars + 2);
@@ -198,7 +273,6 @@ namespace SB
 
         public void SetBarsVisible(bool on)
         {
-            if (xpBg) xpBg.enabled = xpFill.enabled = !on;     // the XP bar is only for the planning phase
             barBg.enabled = barHp.enabled = on;
             if (!on) ring.enabled = false;
             barShield.enabled = false;
@@ -211,7 +285,7 @@ namespace SB
             xp = newXp;
             int l = level = Db.LevelOf(xp);
             SetBar(xpFill, Db.LevelProgress(xp), XpW);
-            xpBg.enabled = xpFill.enabled = true;
+            ShowXp(plate.enabled);
             int f = Db.Form(l);
             if (f != form)
             {
@@ -342,8 +416,11 @@ namespace SB
         {
             if (!plate) return;
             plate.enabled = on; digits[0].enabled = on; digits[1].enabled = on && level >= 10;
-            xpBg.enabled = xpFill.enabled = on;
+            ShowXp(on);
         }
+
+        /// The XP bar belongs to the level badge. With no XP towards the next level it would be a bare black strip, so it stays hidden.
+        void ShowXp(bool on) => xpBg.enabled = xpFill.enabled = on && Db.LevelProgress(xp) > 0f;
 
         void SetFlash(float a, Color c)
         {
@@ -363,7 +440,7 @@ namespace SB
             {
                 deathT += dt;
                 SetBarsVisible(false); SetBadge(false);
-                if (stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
+                TickMarks(null);
                 float k = Mathf.Clamp01(deathT / 0.35f);
                 body.color = new Color(1, 1, 1, 1 - k);
                 body.transform.localScale = Vector3.one * baseScale * (1f - 0.3f * k);
@@ -372,15 +449,16 @@ namespace SB
                 return deathT < 0.4f;
             }
             SetPos(u.pos);
-            body.sprite = BattleFrame(u);
-            body.flipX = u.facing < 0;
-            float a = u.spawnT > 0 ? 0.4f : u.stealthT > 0 && !u.summon ? 0.35f : 1f;
+            if (!u.Frozen) body.sprite = BattleFrame(u);
+            var mark = TickMarks(u);
+            body.flipX = u.facing < 0 && !art.front;
+            float a = u.spawnT > 0 ? 0.4f : u.stealthT > 0 && !u.summon && !Releasing(u) ? 0.35f : 1f;
             body.color = new Color(1, 1, 1, a);
             float lift = u.airT <= 0 ? 0f : u.airMax > 0 ? 2.6f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u.airT / u.airMax)) : 0.6f;
-            body.transform.localPosition = new Vector3(0, lift, 0);
-            if (u.hitFlash > 0) SetFlash(u.IsBig ? 0.25f : 0.5f, Color.white);      // elites and bosses are hit all the time: a strong flash would leave them white
-            else if (u.slowT > 0) SetFlash(0.3f, Pal.Cyan);
-            else if (u.casting != null && !u.isHero) SetFlash(0.25f + 0.2f * Mathf.Sin(animT * 20f), Pal.Red);
+            body.transform.localPosition = new Vector3(0, lift, 0) + (Vector3)(u.Bashing ? u.aimDir * BashStep(u.SwingT) : Vector2.zero);
+            if (u.hitFlash > 0) SetFlash(art.skill != null ? 0.035f : u.IsBig ? 0.25f : 0.5f, Color.white);      // elites and bosses are hit all the time: a strong flash would leave them white
+            else if (mark != null && u.casting == null) SetFlash(art.skill != null ? mark.a * 0.4f : mark.a, mark.tint);
+            else if (u.casting != null && !u.isHero) SetFlash(art.skill != null ? 0.05f + 0.05f * Mathf.Sin(animT * 20f) : 0.25f + 0.2f * Mathf.Sin(animT * 20f), Pal.Red);      // a boss shows its wind-up, the tint only helps (colours are linear: 0.1 already shows as a third)
             else SetFlash(0, Color.white);
 
             if (!revealed && (u.hp < u.maxHp - 0.5f || u.hitFlash > 0)) revealed = true;
@@ -393,24 +471,37 @@ namespace SB
             if (sh > 0) SetBar(barShield, sh / Mathf.Max(1f, u.maxHp), barW);
             barSkill.enabled = show && isHero && u.HasSkill;
             if (barSkill.enabled) { SetBar(barSkill, u.skillActive > 0 ? 1f : u.SkillFill, barW); barSkill.color = u.SkillFill >= 1f || u.skillActive > 0 ? Pal.White : Pal.Yellow; }
-
-            if (u.stunT > 0.15f && !stunFx)
-            {
-                stunFx = Fx.Play("stun_stars", u.pos + new Vector2(0, height), 1f, true, 99f);
-                if (stunFx) { stunFx.follow = tr; stunFx.offset = new Vector3(0, height, 0); }
-            }
-            else if (u.stunT <= 0 && stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
             return true;
         }
 
         /// The unit sheets draw their own ground shadow.
         float ShadowA => art.ownShadow ? 0f : 0.55f;
 
+        /// Shield Bash: how far the body is from where the hero stands, along the blow. He pulls back and flies in; the unit itself does not move.
+        static float BashStep(float t)
+        {
+            float coil = Unit.Bash.until[0], hit = Unit.Bash.until[1];
+            if (t < coil) return -0.7f * Tw.OutCubic(Mathf.Clamp01(t / 0.12f));
+            if (t < hit) return Mathf.Lerp(-0.7f, 0f, (t - coil) / (hit - coil));
+            return 0f;
+        }
+
+        static readonly int[] castLoop = { 0, 1, 2, 1 };
+
+        bool Releasing(Unit u) => art.skill != null && u.releaseT >= 0 && art.SkillRelease(u.releaseT) != null;
+
         Sprite BattleFrame(Unit u)
         {
             var a = art.attack;
+            if (art.skill != null)
+            {
+                if (u.casting != null) return art.SkillWindup(1f - u.castT / Mathf.Max(0.01f, u.castMax));
+                if (Releasing(u)) return art.SkillRelease(u.releaseT);
+            }
             if (u.casting != null) return a[u.castT < 0.06f ? Mathf.Min(1, a.Length - 1) : 0];      // wind-up, raised at the last moment
             if (u.isHero && u.airMax > 0) return a[Mathf.Min(1, a.Length - 1)];            // weapon up during a leap
+            if (u.channelT > 0 && u.state == UState.Skill) return a[castLoop[(int)(animT * 9f) % castLoop.Length] % a.Length];      // keeps casting
+            if (u.PoseFrame >= 0 && art.pose != null) return art.pose[u.PoseFrame];
             if (u.animAttackT > 0) return a[Mathf.Min(a.Length - 1, (int)(u.SwingK * a.Length + 0.01f))];
             if (u.state == UState.Move) return art.walk[(int)(animT * art.walkFps) % art.walk.Length];
             return art.idle[(int)(animT * art.idleFps) % art.idle.Length];
@@ -425,12 +516,12 @@ namespace SB
             body.flipX = false;
             SetFlash(0, Color.white);
             SetBarsVisible(false); SetBadge(true);
-            if (stunFx) { Object.Destroy(stunFx.gameObject); stunFx = null; }
+            TickMarks(null);
         }
 
         public void Destroy()
         {
-            if (stunFx) Object.Destroy(stunFx.gameObject);
+            TickMarks(null);
             if (ghost) Object.Destroy(ghost.gameObject);
             if (go) Object.Destroy(go);
         }
@@ -457,6 +548,8 @@ namespace SB
         readonly List<RecentFx> recentFx = new List<RecentFx>();
         public System.Action<float> onWallHit;
 
+        internal bool suppressSpawnIntro;
+
         public BattleView(BattleSim sim)
         {
             this.sim = sim;
@@ -475,6 +568,7 @@ namespace SB
                 u.view = v;
                 v.SetPos(u.pos);
                 enemyViews.Add(v);
+                if (suppressSpawnIntro) return;
                 Fx.Play("smoke_poof", u.pos + new Vector2(0, 0.5f), u.IsBig ? 1.6f : 0.8f);
                 if (u.IsBig) { Sfx.Play("battle_start", 0.8f); Fx.Text(u.pos + new Vector2(0, 3f), u.enemy.type == EnemyType.Boss ? "BOSS!" : "ELITE!", Pal.Red, 5); }
             };
@@ -492,22 +586,30 @@ namespace SB
                 Fx.Text(u.pos + new Vector2(0, 1.5f), "+" + UI.Num(Mathf.RoundToInt(amt)), Pal.Green, 2, 70f);
             };
             sim.onText = (u, s, c) => Fx.Text(u.pos + new Vector2(0, (u.view != null ? u.view.height : 1.7f) + 0.6f), s, c, 2);
+            sim.onAreaVfx = (key, middle, radius) =>
+            {
+                if (Shown(key, middle, radius)) return;
+                var a = Fx.PlayArea(key, middle, radius);
+                if (a) { a.speed = sim.SpeedMult; a.sr.color = new Color(1, 1, 1, 0.85f); }
+            };
+            sim.onConeVfx = (key, origin, dir, reach) =>
+            {
+                var a = Fx.PlayCone(key, origin, dir, reach);
+                if (a) { a.speed = sim.SpeedMult; a.sr.color = new Color(1, 1, 1, 0.9f); }
+            };
             sim.onVfx = (key, pos, scale) =>
             {
-                // several hits on one spot in the same moment show one effect, not a stack of them
-                float now = Time.time;
-                for (int i = recentFx.Count - 1; i >= 0; i--)
-                {
-                    var q = recentFx[i];
-                    if (now - q.t > FxMerge || q.t > now) { recentFx.RemoveAt(i); continue; }
-                    if (q.key == key && q.scale >= scale && (q.pos - pos).sqrMagnitude < 0.36f) return;
-                }
-                recentFx.Add(new RecentFx { key = key, pos = pos, scale = scale, t = now });
-                var a = Fx.Play(key, pos, scale, order: Fx.OrderOf(key), from: Fx.HitFrame(key));
+                if (Shown(key, pos, scale)) return;
+                var a = Fx.Play(key, pos, scale, order: key == "mon_fort_king" ? Z.Unit(pos.y - 1.5f) : Fx.OrderOf(key), from: Fx.HitFrame(key));      // the rows of ice stand behind who is in front of them
                 if (a != null) a.speed = sim.SpeedMult;
                 if (a != null && Fx.OrderOf(key) == Z.Fx) a.sr.color = new Color(1, 1, 1, FxAlpha);
                 // looping status effects used as one-shots play a single cycle
                 if (a != null && a.def.loop) { a.loop = false; }
+            };
+            sim.onAimedVfx = (key, pos, dir) =>
+            {
+                var a = Fx.PlayAimed(key, pos, dir);
+                if (a) { a.speed = sim.SpeedMult; a.sr.color = new Color(1, 1, 1, 0.85f); }
             };
             sim.onSfx = PlaySfx;
             sim.onProjectile = p =>
@@ -520,10 +622,10 @@ namespace SB
                 var enemy = p.src?.enemy;
                 if (enemy != null)
                 {
-                    if (enemy.id == "mon_fort_king" && graphic == "boulder") graphic = "mon_fort_thrower";
+                    if (enemy.id == "mon_fort_king" && graphic == "boulder") graphic = "mon_fort_king";
                     else if (!enemy.melee && graphic == enemy.proj && Art.Has("Props/" + enemy.id)) graphic = enemy.id;
                 }
-                sr.Set(Art.World("Props/" + graphic)); sr.sortingOrder = Z.Proj;
+                sr.Set(graphic == "arrow_power" ? PowerArrow(0) : Art.World("Props/" + graphic)); sr.sortingOrder = Z.Proj;
                 go.transform.localScale = Vector3.one * p.scale;
                 go.transform.position = p.pos;
                 projs[p] = sr;
@@ -564,13 +666,15 @@ namespace SB
                     go = new GameObject("beam");
                     go.transform.SetParent(Game.I.world, false);
                     var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sortingOrder = Z.Fx - 5;
+                    // aimed up the field it starts behind the hero, aimed down in front of everyone
+                    float rise = Mathf.Sin(z.angle * Mathf.Deg2Rad);
+                    sr.sortingOrder = rise > -0.1f ? Z.Unit(z.pos.y) - 1 : Z.Fx - 5;
                     if (def != null)
                     {
                         sr.Set(def.frames[0]);
                         var a = go.AddComponent<FxAnim>(); a.def = def; a.sr = sr; a.loop = true;
                         float len = def.frames[0].rect.width / Art.VFX_PPU, thick = def.frames[0].rect.height / Art.VFX_PPU;
-                        go.transform.localScale = new Vector3(z.length / len, z.width * 2.4f / thick, 1);
+                        go.transform.localScale = new Vector3(z.length / (len * (1f - def.frames[0].pivot.x / def.frames[0].rect.width)), z.width / (thick * BeamFill), 1);
                     }
                     else { sr.Set(Art.World("Props/white", 0f, 0.5f)); sr.color = Pal.Cyan; go.transform.localScale = new Vector3(z.length * Art.PPU / 4f, z.width * Art.PPU / 4f, 1); }
                     go.transform.rotation = Quaternion.Euler(0, 0, z.angle);
@@ -578,7 +682,8 @@ namespace SB
                 else if (z.kind == ZoneKind.Spark) go = SparkGo(z);
                 else if (!string.IsNullOrEmpty(z.vfx))
                 {
-                    var a = Fx.Play(z.vfx, z.pos, z.vfx == "sun_zone" ? z.radius / 2.1f : 1f, true, 999f, z.vfx == "sun_zone" ? Z.Ground + 1 : Z.Fx - 10);
+                    var def = Art.Vfx(z.vfx); bool area = def != null && def.radius > 0;
+                    var a = Fx.Play(z.vfx, z.pos, area ? Fx.AreaScale(def, z.radius) : z.vfx == "sun_zone" ? z.radius / 2.1f : 1f, true, 999f, area ? Fx.OrderOf(z.vfx) : z.vfx == "sun_zone" ? Z.Ground + 1 : Z.Fx - 10);
                     if (a) { a.speed = sim.SpeedMult; go = a.gameObject; a.loop = z.vfx != "star_fall"; }
                 }
                 if (go) { go.transform.position = ZonePos(z); zoneViews[z] = go; }
@@ -590,9 +695,33 @@ namespace SB
             };
         }
 
+        /// Share of the height of the beam sheet that is beam, the rest is loose sparks (`beam` in ArtSource/stylea/effects.py).
+        const float BeamFill = 0.66f;
+
+        /// Several hits on one spot in the same moment show one effect, not a stack of them.
+        bool Shown(string key, Vector2 pos, float scale)
+        {
+            float now = Time.time;
+            for (int i = recentFx.Count - 1; i >= 0; i--)
+            {
+                var q = recentFx[i];
+                if (now - q.t > FxMerge || q.t > now) { recentFx.RemoveAt(i); continue; }
+                if (q.key == key && q.scale >= scale && (q.pos - pos).sqrMagnitude < 0.36f) return true;
+            }
+            recentFx.Add(new RecentFx { key = key, pos = pos, scale = scale, t = now });
+            return false;
+        }
+
+        /// Power Shot: the trail gets longer while the arrow flies, so it never sticks out behind the archer. The pivot is in the head.
+        static Sprite PowerArrow(float flown)
+        {
+            var name = flown > 4.1f ? "arrow_power_long" : flown > 2.4f ? "arrow_power_mid" : "arrow_power";
+            return Art.World("Props/" + name, 1f - 12f / Art.Tex("Props/" + name).width, 0.5f);
+        }
+
         static Vector3 ZonePos(Zone z)
         {
-            if (z.kind == ZoneKind.Beam) return new Vector3(z.pos.x, z.pos.y + 0.9f, 0);
+            if (z.kind == ZoneKind.Beam) { float b = z.angle * Mathf.Deg2Rad; return BattleSim.BeamFrom(z.pos, new Vector2(Mathf.Cos(b), Mathf.Sin(b))); }
             if (z.kind == ZoneKind.TelegraphCone && z.arcDeg <= 0)
             {
                 float r = z.angle * Mathf.Deg2Rad;
@@ -661,8 +790,9 @@ namespace SB
                 if (textBudget <= 0) continue;
                 textBudget--;
                 float h = u.view != null ? u.view.height : 1.6f;
-                Color c = u.isHero ? Pal.Pink : skill ? Pal.Yellow : Color.white;
-                Fx.Text(u.pos + new Vector2(0, h + 0.3f), UI.Num(Mathf.RoundToInt(dmg)), c, skill ? 3 : 2, 70f);
+                bool heavy = u.isHero && !u.summon && dmg > u.maxHp * 0.2f;      // an elite or a boss got through
+                Color c = heavy ? Pal.Red : u.isHero ? Pal.Pink : skill ? Pal.Yellow : Color.white;
+                Fx.Text(u.pos + new Vector2(0, h + 0.3f), UI.Num(Mathf.RoundToInt(dmg)), c, heavy ? 4 : skill ? 3 : 2, 70f);
             }
             foreach (var u in tmpU) hits.Remove(u);
         }
@@ -683,6 +813,7 @@ namespace SB
                 if (p.done && p.landed) { Object.Destroy(kv.Value.gameObject); tmpP.Add(p); continue; }
                 p.landed = p.done;      // seen on the target for one frame, together with the hit
                 kv.Value.transform.position = p.pos;
+                if (p.sprite == "arrow_power") kv.Value.sprite = PowerArrow((p.pos - p.from).magnitude);
                 bool spin = p.sprite == "bomb" || p.sprite == "pot" || p.sprite == "die" || p.sprite == "boulder" || p.sprite == "dynamite" || p.sprite.StartsWith("card");
                 kv.Value.transform.localScale = Vector3.one * p.scale;
                 kv.Value.transform.rotation = Quaternion.Euler(0, 0, spin ? Time.time * 500f : p.rot);
@@ -716,7 +847,7 @@ namespace SB
             {
                 if (h.summon) { h.dead = true; continue; }     // machines and bones go with the battle
                 if (h.dead) continue;
-                h.state = UState.Idle; h.animAttackT = 0; h.strike = null; h.casting = null; h.airT = h.airMax = 0; h.hitFlash = 0; h.stunT = 0; h.slowT = 0;
+                h.state = UState.Idle; h.animAttackT = 0; h.strike = null; h.casting = null; h.airT = h.airMax = 0; h.hitFlash = 0; h.stunT = h.freezeT = h.slowT = h.vulnT = h.curseT = h.channelT = 0; h.stunMark = false; h.dots.Clear();
             }
             ended = true;
         }

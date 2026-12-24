@@ -1,0 +1,26 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slot Battler · Hành vi chiến đấu</title>
+<style>
+*{box-sizing:border-box}body{background:#10171e;color:#e9eef2;font:15px/1.55 system-ui;margin:0 auto;padding:32px 4vw;max-width:1380px}h1{font-size:clamp(27px,4vw,44px);letter-spacing:-1px;margin:4px 0}h2{font-size:19px;margin:2px 0}small,p{color:#a9bdca}b,strong,header{color:#ffcf83}header{letter-spacing:3px;font-weight:700}nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;background:#10171ef7;padding:16px 0;z-index:1}input,select,button{font:inherit;background:#1f303e;border:1px solid #3a5264;border-radius:8px;color:inherit;padding:10px}input{flex:1;min-width:180px}button,summary{cursor:pointer}button.on,button:hover{background:#88e4cf;color:#0f2730}summary{list-style:none}details{background:#192531;border-radius:10px;margin:8px 0;padding:15px 20px}.unit>summary{display:grid;grid-template-columns:22% 20% 1fr 24px;align-items:center;gap:14px}.unit[open]>summary strong{transform:rotate(45deg)}.unit[open],details:hover{outline:1px solid #45677a}article,section{border-top:1px solid #344654;padding-top:14px;margin-top:14px}.code{padding:8px 12px;font-size:13px;background:#101b25;color:#8de3d1}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e3ed;max-height:420px;overflow:auto}section p{margin:4px 0}#count{color:#8de3d1}summary small{overflow-wrap:anywhere}li{margin:7px 0}@media(max-width:760px){.unit>summary{grid-template-columns:1fr 1fr}.unit>summary div:last-of-type{grid-column:1/-1}strong{display:none}nav{position:static}}
+</style>
+<header>SLOT BATTLER &nbsp; / &nbsp; COMBAT</header>
+<h1>Hành vi chiến đấu</h1>
+<p>Chọn một nhân vật để xem kỹ năng và mã C#. Mô tả tiếng Anh lấy từ Db.cs. Chỉ số gốc lấy từ CSV, chưa tính cấp, chiến dịch và hiệu ứng trong trận.</p>
+<details open><summary><b>Quy tắc chung · Chọn mục tiêu, di chuyển và ra đòn</b></summary>
+<ul><li>Ưu tiên mục tiêu hợp lệ gần nhất theo bình phương khoảng cách, có điều chỉnh khiêu khích. Khi mục tiêu còn hợp lệ, xét lại sau 0,5s nếu không ở trạng thái Attack.</li>
+<li>Khi sẵn sàng, thử chiêu đã hồi theo thứ tự trong danh sách. Nếu không tung được, Mira xét hồi máu, sau đó mới đến đánh thường. Hero bắt đầu với 50% thời gian hồi cơ bản đã tích lũy, quái với 40%.</li>
+<li>Vào tầm khi khoảng cách ≤ tầm đánh + bán kính mục tiêu. Khi ngoài tầm và mọi đòn còn hồi, thường đứng chờ. Cận chiến tìm vị trí bao vây, đánh xa tiến về mục tiêu. Hero chưa đuổi theo quái ở trên Y = 8,5 nếu nó chưa tấn công và còn ngoài tầm.</li>
+<li>F2, F3, F4 tương ứng cấp 5, 10, 15. Mỗi lần chọn A hoặc B. Trang ANIM / VFX chủ động gọi đòn trên hình nộm. Để kiểm tra AI tự chọn mục tiêu và thời điểm dùng chiêu, dùng FIGHT trong BattleTest.</li></ul>
+<!--rules--></details>
+<nav><input id="q" type="search" placeholder="Tên, ID, kỹ năng, hiệu ứng…" aria-label="Tìm nhân vật"><button class="on" data-filter="">Tất cả</button><button data-filter="Hero">Hero</button><button data-filter="Normal">Normal</button><button data-filter="Elite">Elite</button><button data-filter="Boss">Boss</button><select id="camp" aria-label="Chiến dịch"><option value="">Mọi chiến dịch</option></select><span id="count"></span></nav>
+<main><!--units--></main><p id="empty" hidden>Không có kết quả. Thử xóa từ khóa hoặc chọn mọi chiến dịch.</p>
+<script>
+const units=[...document.querySelectorAll('.unit')],q=document.querySelector('#q'),camp=document.querySelector('#camp'),buttons=[...document.querySelectorAll('button')];
+for(let i=1;i<=7;i++)camp.add(new Option('Camp '+i,i));
+function fold(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')}
+const search=units.map(u=>fold([...u.querySelectorAll('summary:not(.code summary),section p,section b,section small')].map(x=>x.textContent).join(' ')));
+let kind='';
+function filter(){let n=0;units.forEach((u,i)=>{u.hidden=!!((kind&&u.dataset.kind!==kind)||(camp.value&&u.dataset.camp!==camp.value)||!search[i].includes(fold(q.value.trim())));if(!u.hidden)n++});document.querySelector('#count').textContent=n+' / '+units.length;document.querySelector('#empty').hidden=n!==0}
+buttons.forEach(b=>b.onclick=()=>{kind=b.dataset.filter;buttons.forEach(x=>x.classList.toggle('on',x===b));if(kind==='Hero'||!kind)camp.value='';filter()});
+q.oninput=filter;camp.onchange=()=>{if(kind==='Hero'&&camp.value){kind='';buttons.forEach(b=>b.classList.toggle('on',!b.dataset.filter))}filter()};filter()
+</script></html>

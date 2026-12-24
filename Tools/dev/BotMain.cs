@@ -5,13 +5,16 @@ public static class BotMain
 {
     public static int Main(string[] a)
     {
+        StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";
         Save.persist = false; Sfx.mute = true;
-        int runs = 30; string tune = null; string levels = null; string camps = null; float skill = 1f; System.Collections.Generic.List<string> deck;
+        int runs = 30; string tune = null; bool journey = false, upgrade = true; string levels = null; string camps = null; float skill = 1f; System.Collections.Generic.List<string> deck;
         foreach (var s in a)
         {
             int eq = s.IndexOf('=');
             if (eq < 0) { runs = int.Parse(s); continue; }
             string k = s.Substring(0, eq), v = s.Substring(eq + 1);
+            if (k == "journey") { journey = v == "1"; continue; }
+            if (k == "upgrade") { upgrade = v == "1"; continue; }
             if (k == "levels") { levels = v; continue; }
             if (k == "camps") { camps = v; continue; }
             if (k == "skill") { skill = float.Parse(v, CultureInfo.InvariantCulture); continue; }
@@ -29,8 +32,9 @@ public static class BotMain
             if (f.FieldType == typeof(bool)) f.SetValue(null, v == "1" || v == "true");
             else f.SetValue(null, float.Parse(v, CultureInfo.InvariantCulture));
         }
-        int[] lv = { 1, 2, 3, 4, 5, 6, 7 };
+        int[] lv = Db.RecRank;
         if (levels != null) { var p = levels.Split(','); lv = new int[p.Length]; for (int i = 0; i < p.Length; i++) lv[i] = int.Parse(p[i]); }
+        if (journey) { Console.Write(BalanceBot.JourneyReport(runs, skill, upgrade)); return 0; }
         if (tune != null)
         {
             var tg = tune.Split(',');

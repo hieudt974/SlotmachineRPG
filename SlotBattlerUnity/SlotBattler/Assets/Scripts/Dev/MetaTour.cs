@@ -109,11 +109,12 @@ namespace SB
             Check("filter off again", Cards().Count == Db.Heroes.Count);
             Tap("locked card", Card("Jinx")); yield return Wait(0.2f);
             Check("a locked hero does not open", Popup.open.Count == 0);
-            // the lit panel opens its hero
-            Check("five panels", Hots().Count == 5, Hots().Count + "");
-            Tap("panel 5", Hots()[4]); yield return Wait(0.5f); Tap("panel 5 again", Hots()[4]);
+            var reels = Hots(null, "teamReel");
+            Check("five team reels", reels.Count == 5, reels.Count.ToString());
+            if (reels.Count != 5) { End(finish); yield break; }
+            Tap("reel 5", reels[4]);
             yield return Wait(0.5f);
-            Check("a lit panel opens the hero", Popup.open.Count == 1); bot.Shot("detail_from_panel");
+            Check("one tap opens the hero", Popup.open.Count == 1); bot.Shot("detail_from_panel");
             Tap("close detail", First(Top, "btn_red")); yield return Wait(0.1f);
             Check("detail closed", Popup.open.Count == 0);
 
@@ -150,7 +151,7 @@ namespace SB
             yield return Wait(0.6f); bot.Shot("team_swap_burst"); yield return Wait(1.1f); bot.Shot("team_swap_after");
             Check("the one who left can come back", TeamPage.InId == "H_BOW");
             Tap("Heroes tab again", home.TabButton(HomeScreen.TabHeroes)); yield return Wait(0.3f);
-            Check("back on the list", !TeamPage.IsOpen && Hots().Count == 5);
+            Check("back on the list", !TeamPage.IsOpen && Hots(null, "teamReel").Count == 5);
             Tap("CHANGE TEAM", Find("CHANGE TEAM")); yield return Wait(0.2f); Check("change team button", TeamPage.IsOpen);
             Tap("close change team", Find(null, "btn_red")); yield return Wait(0.2f); Check("closed", !TeamPage.IsOpen);
 
@@ -227,10 +228,10 @@ namespace SB
         }
 
         static int Souls() { int n = 0; foreach (var h in Save.D.heroes) n += h.souls; return n; }
-        static List<Button> Hots(Popup p = null)
+        static List<Button> Hots(Popup p = null, string buttonName = "hot")
         {
             var r = new List<Button>();
-            foreach (var b in (p != null ? p.root : Game.I.screenLayer).GetComponentsInChildren<Button>()) if (b.name == "hot") r.Add(b);
+            foreach (var b in (p != null ? p.root : Game.I.screenLayer).GetComponentsInChildren<Button>()) if (b.name == buttonName) r.Add(b);
             return r;
         }
         static List<Button> Cards()

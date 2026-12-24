@@ -74,9 +74,19 @@ namespace SB
 
         void OnMetaChanged() { if (this && pageRoot) Refresh(); }
 
+        internal readonly RawImage[] partyImages = new RawImage[5];
+        int idleFrame = -1;
+
         void Update()
         {
             if (!pageRoot) return;
+            int frame = (int)(Time.unscaledTime * 7f) % 6;
+            if (tab == TabCampaign && frame != idleFrame)
+            {
+                idleFrame = frame;
+                for (int i = 0; i < partyImages.Length; i++)
+                    if (partyImages[i]) partyImages[i].uvRect = new Rect(((frame + 5 * i) % 6) / 6f, 0, 1f / 6, 1);
+            }
             secTimer += Time.unscaledDeltaTime;
             if (secTimer >= 1f)
             {
@@ -238,6 +248,8 @@ namespace SB
             pageScroll = null; tutHeroCard = null; tutSummonBtn = null; patrolDot = null; loginDot = null;
 
             pageFresh = builtTab != tab;
+            Array.Clear(partyImages, 0, partyImages.Length);
+            idleFrame = -1;
             MetaUi.Clear(pageRoot);
             var sz = pageRoot.rect.size;
             var page = UI.Rect(pageRoot, "content").Fill();
@@ -441,120 +453,141 @@ namespace SB
     {
         public static void Build(HomeScreen home, RectTransform page, float w, float h)
         {
-            var box = MetaUi.FitBox(page, h, 1480f, 1640f);
+            if (w < 1 || h < 1) return;
             int cur = Meta.CurrentCamp;
-            int camp = Mathf.Clamp(home.viewCamp, 1, cur);
-            home.viewCamp = camp;
+            int camp = home.viewCamp = Mathf.Clamp(home.viewCamp, 1, cur);
             var def = Db.Camp(camp);
-            bool allDone = Meta.AllCampsCleared;
-            bool cleared = camp <= Save.D.campCleared;
-            bool playable = camp == cur;   // the current camp, or the last camp again once everything is cleared
-            int team = Meta.TeamCp();
+            bool allDone = Meta.AllCampsCleared, playable = camp == cur;
+            int best = Mathf.Min(Meta.BestWave(camp), def.waves);
+            // The 270 x 480 composition includes the space behind both persistent bars.
+            var bg = UI.Rect(page, "landscape").Fill().gameObject.AddComponent<RawImage>();
+            bg.raycastTarget = false;
+            bg.texture = Art.Tex("Home/" + def.theme);
+            // Cover the page with the original landscape crop, trimming equally on both sides.
+            const float designW = 1080f, designH = 1570f;
+            float aspect = (w / h) / (designW / designH);
+            float u = Mathf.Min(1f, aspect);
+            float v = Mathf.Min(1f, 1f / aspect) * 392.5f / 480f;
+            bg.uvRect = new Rect((1f - u) / 2f, 246.25f / 480f - v / 2f, u, v);
 
-            // ---- side buttons ----
-            var patrol = SideButton(box, "patrol", 72f, "Patrol", PatrolPopup.Show);   // 24 px art x3
-            patrol.TL(24, 14, 190, 160);
-            home.patrolDot = MetaUi.Dot(patrol.transform);
-            home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
+            float scale = Mathf.Min(w / designW, h / designH);
+            float height = h / scale;
+            var box = UI.Rect(page, "campaign").C(0, 0, w / scale, height);
+            box.localScale = new Vector3(scale, scale, 1);
+            var band = UI.Panel(box, "panel_wood", false, "camp").TC(0, 4, 330, 82);
+            UI.Label(band.transform, "CAMP " + camp, 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).Fill();
+            if (camp <= Save.D.campCleared) UI.Icon(band.transform, "check", 52).TR(14, 12, 52, 52);
+            UI.Label(box, def.name, 5, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 85, 800, 78);
+            var fill = UI.Bar(box, new Color32(30, 190, 182, 255), out var bar);
+            bar.TC(0, 172, 490, 62);
+            MetaUi.SetBar(fill, best / (float)Mathf.Max(1, def.waves));
+            UI.Label(box, "Wave " + best + "/" + def.waves, 3, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 172, 490, 62);
+
             if (Meta.Unlocked("login"))
             {
-                var login = SideButton(box, "calendar", 80f, "Check-in", () => DailyLoginPopup.Show());
-                login.TR(24, 14, 190, 160);
+                var login = SideButton(box, "calendar", 78, "Check-in", () => DailyLoginPopup.Show());
+                login.TL(16, 150, 142, 148);
                 home.loginDot = MetaUi.Dot(login.transform);
                 home.loginDot.SetActive(Meta.CanClaimLogin());
             }
+            SideButton(box, "skull_boss", 78, "Enemies", () => CampInfoPopup.Show(def)).TR(16, 150, 142, 148);
+            // Keep the formation centered on the same patch of ground as the landscape scales.
+            Party(home, box, Mathf.Round((height - designH) * 1103f / designH));
+            var rewards = SideButton(box, "chest_closed", 80, "Rewards", () => Rewards(camp));
+            rewards.BC(-144, 176, 256, 134);
+            if (AnyChest(camp, camp)) MetaUi.Dot(rewards.transform);
+            var patrol = SideButton(box, "patrol", 76, "Patrol", PatrolPopup.Show);
+            patrol.BC(144, 176, 256, 134);
+            home.patrolDot = MetaUi.Dot(patrol.transform);
+            home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
-            // ---- header between the side buttons ----
+            // ---- browse arrows (earlier camps keep their chests claimable) ----
+            if (camp > 1)
             {
-                UI.Label(box, allDone ? "You have finished the demo!" : "Team Power  <#ffd76e>" + team + "</>", 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(0, 14, 600, 44);
-                // the team at a glance: tap to change it
-                var tb = UI.Btn(box, "panel_dark", null, () => home.OnTab(HomeScreen.TabHeroes));
-                tb.TC(0, 62, 560, 116);
-                for (int i = 0; i < Save.D.deck.Count; i++) UI.Img(tb.transform, Art.Face(Db.Hero(Save.D.deck[i]).sprite)).C((i - 2) * 104f, 4, 96, 96);
+                var l = ArrowBtn(box, true, () => home.SetViewCamp(camp - 1));
+                l.TL(16, 330, 96, 120);
+                if (AnyChest(1, camp - 1)) MetaUi.Dot(l.transform);
+            }
+            if (camp < cur)
+            {
+                var r = ArrowBtn(box, false, () => home.SetViewCamp(camp + 1));
+                r.TR(16, 330, 96, 120);
+                if (AnyChest(camp + 1, cur)) MetaUi.Dot(r.transform);
             }
 
-            // ---- camp card ----
-            var card = UI.Panel(box, "panel_parchment", false, "camp").TC(0, 190, 1000, 1090);   // 990 + the taller enemy panel
-            var ct = card.transform;
-            var band = UI.Panel(ct, "panel_wood", false, "band").TC(0, -24, 440, 100);
-            UI.Icon(ct, "flag_" + def.theme, 80).TL(38, 12, 80, 96);
-            UI.Label(band.transform, "CAMP " + camp, 5, Pal.Cream, TextAnchor.MiddleCenter, true, true).Fill(10, 10, 10, 6);
-            if (cleared) UI.Icon(ct, "check", 64).TR(34, 26, 64, 64);
-
-            UI.Label(ct, def.name, 4, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 90, 780, 60);
-            UI.Label(ct, def.waves + " Waves" + (def.boss != null ? " - Boss fight" : ""), 3, Pal.Brown, TextAnchor.MiddleCenter).TC(0, 152, 780, 44);
-            string cpCol = team >= def.recCp ? "#2f7a4a" : "#8c2f3d";
-            UI.Label(ct, "Recommended power: <#6b4238>" + def.recCp + "</>   Yours: <" + cpCol + ">" + team + "</>",
-                3, Pal.Ink, TextAnchor.MiddleCenter).TC(0, 204, 920, 44);
-
-            // enemy preview
-            const float EnH = 340f, EnBase = 58f;
-            var en = UI.Btn(ct, "panel_inset", null, () => CampInfoPopup.Show(def)).TC(0, 262, 920, EnH);
-            UI.Label(en.transform, def.ruleName != null ? "<#ffd76e>" + def.ruleName + ":</> " + def.ruleDesc : "ENEMIES", 2, Pal.Light, TextAnchor.MiddleLeft, true, true).TL(28, 14, 800, 34);
-            UI.Icon(en.transform, "info", 56).TR(16, 14, 56, 56);
-            var ids = new List<string>();
-            var kinds = new List<int>();   // 0 normal, 1 elite, 2 boss
-            if (def.slots != null) foreach (var s in def.slots) { ids.Add(s); kinds.Add(0); }
-            if (def.elites != null) foreach (var s in def.elites) { ids.Add(s); kinds.Add(1); }
-            if (def.boss != null) { ids.Add(def.boss); kinds.Add(2); }
-            // Packed by the part of each icon that is drawn (icons are square, the characters are not), as large as
-            // one row allows: normals up to 192 canvas units, elites / bosses 1.25x that, bottom aligned
-            var sprites = new List<string>();
-            var arts = new List<UnitArt>();
-            float wsum = 0f, nMax = 192f;
-            const float EnGap = 18f, EnW = 880f;
-            for (int i = 0; i < ids.Count; i++)
+            // ---- fight ----
+            if (playable)
             {
-                string spr = Db.Enemies.TryGetValue(ids[i], out var ed) ? ed.sprite : ids[i];
-                var ua = Art.Unit(spr);
-                float mul = kinds[i] == 0 ? 1f : 1.25f;
-                sprites.Add(spr); arts.Add(ua);
-                wsum += mul * ua.iconContent.width;
-                // the drawn part (feet to head) must stay under the ENEMIES label
-                nMax = Mathf.Min(nMax, (EnH - EnBase - 50f) / (mul * (1f - ua.iconContent.y)));
+                var b = UI.Btn(box, "btn_yellow", null, () => home.Fight(camp));
+                b.BC(0, 8, 640, 158);
+                UI.Label(b.transform, allDone ? "REPLAY" : "BATTLE", 5, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 9, 620, 76);
+                var chip = MetaUi.Chip(b.transform, "energy", "-" + Db.EnergyPerRun,
+                    Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red, 3, 48f);
+                MetaUi.Row(new List<RectTransform> { chip }, 0f, 0.5f, 0f, 0f, 46f);
             }
-            float n = ids.Count > 0 ? Mathf.Min(nMax, (EnW - EnGap * (ids.Count - 1)) / wsum) : 0f;
-            var sizes = new List<float>();
-            float total = EnGap * Mathf.Max(0, ids.Count - 1);
-            for (int i = 0; i < ids.Count; i++)
+            else
             {
-                float sz = MetaUi.UnitSize(sprites[i], Mathf.Floor(n * (kinds[i] == 0 ? 1f : 1.25f)));
-                sizes.Add(sz); total += sz * arts[i].iconContent.width;
+
+                UI.Btn(box, "btn_blue", "Back to Camp " + cur, () => home.SetViewCamp(cur), 4).BC(0, 24, 520, 120);
             }
-            float ex = -total / 2f;
-            for (int i = 0; i < ids.Count; i++)
+        }
+
+        static readonly Vector2[] feet = {
+            new Vector2(0, 1000), new Vector2(-280, 1042), new Vector2(280, 1042),
+            new Vector2(-136, 1206), new Vector2(136, 1206)
+        };
+
+        static void Party(HomeScreen home, RectTransform box, float offsetY)
+        {
+            var deck = Save.D.deck;
+            int count = Mathf.Min(deck.Count, feet.Length);
+            int team = Meta.TeamCp(), target = Db.Camp(home.viewCamp).recCp;
+            var edit = UI.Btn(box, "panel_dark", null, () => home.OnTab(HomeScreen.TabHeroes));
+            edit.TL(16, 12, 304, 68);
+            UI.Icon(edit.transform, "swords", 48).LC(16, 0, 48, 48);
+            UI.Label(edit.transform, "Power " + team, 3, team >= target ? Pal.Cream : Pal.Yellow,
+                TextAnchor.MiddleCenter, true, true).Fill(60, 0, 8, 0);
+            var rec = UI.Panel(box, "panel_dark", false, "recommended").TR(16, 12, 304, 68);
+            UI.Label(rec.transform, "Rec. " + target, 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).Fill();
+            var hit = UI.Solid(box, Color.clear, true, "editTeam").TC(0, 790 + offsetY, 960, 450);
+            hit.gameObject.AddComponent<Button>().onClick.AddListener(() => home.OnTab(HomeScreen.TabHeroes));
+            // Star rank is persistent. Run evolution resets every battle.
+            var ids = new string[count];
+            int zoom = 9;
+            for (int i = 0; i < count; i++)
             {
-                var c = arts[i].iconContent;
-                float dw = sizes[i] * c.width;
-                float cx = ex + dw / 2f;                                   // middle of the drawn part
-                float x = Mathf.Round(cx - (c.center.x - 0.5f) * sizes[i]);
-                MetaUi.Portrait(en.transform, sprites[i], sizes[i]).Pin(0.5f, 0f, x, EnBase);
-                if (kinds[i] > 0)
-                    UI.Icon(en.transform, kinds[i] == 2 ? "skull_boss" : "skull_elite", 48).Pin(0.5f, 0f, Mathf.Round(cx), 8f);
-                else
-                {   // what this monster is good at
-                    var tr = Db.Enemy(ids[i]).Traits();
-                    if (tr.Count > 0) UI.Icon(en.transform, tr[0][0], 48).Pin(0.5f, 0f, Mathf.Round(cx), 8f);
-                }
-                ex += dw + EnGap;
+                int form = 1 + (Save.GetHero(deck[i])?.star ?? 0) / 4;
+                ids[i] = Db.Hero(deck[i]).Sprite(form);
+                if (form >= 4) zoom = 6;
+                else if (form >= 3) zoom = Mathf.Min(zoom, 8);
             }
+            for (int i = 0; i < count; i++)
+            {
+                var pos = feet[i];
+                var root = UI.Rect(box, ids[i]).TC(pos.x, pos.y + offsetY, 0, 0);
+                var shadow = UI.Rect(root, "shadow").TC(0, -10, 18 * zoom, 4 * zoom).gameObject.AddComponent<RawImage>();
+                shadow.texture = Art.Tex("Home/shadow");
+                shadow.raycastTarget = false;
+                var hero = UI.Rect(root, "idle").TC(0, -42 * zoom, 56 * zoom, 48 * zoom).gameObject.AddComponent<RawImage>();
+                hero.texture = Art.Tex("Home/" + ids[i]);
+                hero.raycastTarget = false;
+                hero.uvRect = new Rect(0, 0, 1f / 6, 1);
+                home.partyImages[i] = hero;
+            }
+        }
 
-            // best progress (everything below moves with the enemy panel height)
-            const float Dy = EnH - 240f;
-            int best = Mathf.Min(Meta.BestWave(camp), def.waves);
-            UI.Label(ct, "Best progress: Wave " + best + "/" + def.waves, 3, Pal.Ink, TextAnchor.MiddleCenter, true).TC(0, 516 + Dy, 900, 46);
-            var fill = UI.Bar(ct, Pal.Green, out var barRt);
-            barRt.TC(0, 566 + Dy, 860, 48);
-            MetaUi.SetBar(fill, def.waves > 0 ? best / (float)def.waves : 0f);
-
+        static void Rewards(int camp)
+        {
+            var popup = new Popup("CAMP " + camp + " REWARDS", 1020, 510, field: true);
+            var ct = popup.body;
             // star chests
             int stars = Meta.Stars(camp);
             for (int s = 1; s <= 3; s++)
             {
                 int star = s;
                 bool claimed = Meta.ChestClaimed(camp, star), can = Meta.CanClaimChest(camp, star);
-                var b = UI.Btn(ct, "panel_inset", null, () => ChestTap(camp, star));
-                b.TC((s - 2) * 300f, 634 + Dy, 280, 310);
+                var b = UI.Btn(ct, "panel_inset", null, () => { popup.Close(); ChestTap(camp, star); });
+                b.TC((s - 2) * 300f, 34, 280, 310);
                 var bt = b.transform;
                 var row = new List<RectTransform>();
                 for (int k = 0; k < star; k++)
@@ -581,35 +614,6 @@ namespace SB
                 }
             }
 
-            // ---- browse arrows (earlier camps keep their chests claimable) ----
-            if (camp > 1)
-            {
-                var l = ArrowBtn(box, true, () => home.SetViewCamp(camp - 1));
-                l.TL(8, 262, 96, 120);
-                if (AnyChest(1, camp - 1)) MetaUi.Dot(l.transform);
-            }
-            if (camp < cur)
-            {
-                var r = ArrowBtn(box, false, () => home.SetViewCamp(camp + 1));
-                r.TR(8, 262, 96, 120);
-                if (AnyChest(camp + 1, cur)) MetaUi.Dot(r.transform);
-            }
-
-            // ---- fight ----
-            if (playable)
-            {
-                var b = UI.Btn(box, "btn_green", null, () => home.Fight(camp));
-                b.BC(0, 50, 640, 180);
-                UI.Label(b.transform, allDone ? "REPLAY" : "BATTLE", 5, Color.white, TextAnchor.MiddleCenter, true, true).TC(0, 18, 620, 84);
-                var chip = MetaUi.Chip(b.transform, "energy", "-" + Db.EnergyPerRun,
-                    Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red, 3, 48f);
-                MetaUi.Row(new List<RectTransform> { chip }, 0f, 0.5f, 0f, 0f, 52f);
-            }
-            else
-            {
-                UI.Label(box, "Completed", 4, Pal.Green, TextAnchor.MiddleCenter, true, true).BC(0, 184, 800, 60);
-                UI.Btn(box, "btn_blue", "Back to Camp " + cur, () => home.SetViewCamp(cur), 4).BC(0, 50, 520, 120);
-            }
         }
 
         static bool AnyChest(int from, int to)
@@ -634,9 +638,9 @@ namespace SB
 
         static Button SideButton(Transform parent, string icon, float iconSize, string text, Action onClick)
         {
-            var b = UI.Btn(parent, "btn_blue", null, onClick);
+            var b = UI.Btn(parent, "panel_dark", null, onClick);
             UI.Icon(b.transform, icon, iconSize).TC(0, 14f + (80f - iconSize) / 2f, iconSize, iconSize);
-            UI.Label(b.transform, text, 2, Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(22, 36, 6, 6);
+            UI.Label(b.transform, text, 2, Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(8, 36, 6, 6);
             return b;
         }
 

@@ -8,6 +8,20 @@ namespace SB
     {
         int botShotWave = -1, botBattleShots;
         float botBattleT;
+        RectTransform botOverlay;
+        float botOverlayAt;
+
+        // Let the last card or star finish animating before capturing and clicking.
+        bool OverlayReady(float seconds)
+        {
+            if (!overlay) return false;
+            if (botOverlay != overlay)
+            {
+                botOverlay = overlay;
+                botOverlayAt = Time.realtimeSinceStartup;
+            }
+            return Time.realtimeSinceStartup - botOverlayAt >= seconds;
+        }
         bool botMoved;
         AutoPlay botAp;      // set while AutoPlay drives the run (screenshots of slot effects)
 
@@ -176,7 +190,7 @@ namespace SB
                 }
                 case RunPhase.Cards:
                 {
-                    if (!overlay) return;
+                    if (!OverlayReady(0.5f)) return;
                     if (run.wave == 1 || run.wave == 5) ap.ShotOnce("run" + run.camp.index + "_w" + run.wave + "_cards");
                     var btns = overlay.GetComponentsInChildren<Button>();
                     if (btns.Length > 0)
@@ -191,7 +205,7 @@ namespace SB
                 }
                 case RunPhase.Result:
                 {
-                    if (!overlay) return;
+                    if (!OverlayReady(1f)) return;
                     if (ap.ShotOnce("run" + run.camp.index + "_result_" + run.wavesCleared)) { ap.Log("camp " + run.camp.index + " result: waves " + run.wavesCleared + "/" + run.camp.waves + " wall " + run.wallHp + " gold " + run.goldEarned); return; }
                     var btns = overlay.GetComponentsInChildren<Button>();
                     if (btns.Length > 0) btns[btns.Length - 1].onClick.Invoke();

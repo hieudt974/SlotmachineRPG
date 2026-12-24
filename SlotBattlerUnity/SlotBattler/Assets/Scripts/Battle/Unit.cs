@@ -68,7 +68,15 @@ namespace SB
         // skill runtime
         public float skillActive;          // remaining time of a channelled skill (CD paused meanwhile)
         public float tickT; public Vector2 aimDir;
-        public float castT; public string casting; public int castStage; public Vector2 castPos; public Unit castTarget;
+        public float castT, castMax; public string casting; public int castStage; public Vector2 castPos; public Unit castTarget;
+
+        public float channelT;             // the hero is busy with a skill that takes a while (Meteor Storm): no other action until it is over
+        public float freezeT;              // stunned by ice: the body stops in the middle of its move
+        public bool Frozen => freezeT > 0 && stunT > 0;
+        public bool stunMark;              // the running stun shows its stars (a knockback or a blow that says it all does not)
+        public bool dummy;                 // review stage: stands still and takes hits
+        public float recoverT;             // a boss stays where it is while its skill plays out
+        public float releaseT = -1f;       // time since a skill went off, < 0 = none is playing (the view shows the rest of the clip)
 
         // summons (turrets, skeletons, ...)
         public bool summon; public Unit owner; public float life = -1f;      // seconds left, < 0 = until it falls
@@ -91,11 +99,42 @@ namespace SB
         public const float StrikeAt = 2f / 6f;
         public float animAttackT, animDur = 0.3f;      // time left and length of the swing
         public Action strike;                          // what the running swing does on its contact frame (see BattleSim.Strike)
-        public void Swing(float dur) { animAttackT = animDur = dur; }
+        /// A skill with poses of its own (ArtSource/stylea/skills.py). `until`: when each pose ends, in seconds; the blow lands when the last one starts.
+        public class Pose
+        {
+            public readonly float[] until; public readonly float dur;
+            public Pose(float dur, params float[] until) { this.dur = dur; this.until = until; }
+            public float Hit => until[until.Length - 2];
+        }
+        public static readonly Pose Bash = new Pose(0.6f, 0.22f, 0.32f, 0.6f);              // coil, launch, slam
+        public static readonly Pose PowerShot = new Pose(0.72f, 0.15f, 0.5f, 0.6f);         // draw, charge, release, then the end of the normal shot
+        public Pose pose;
+        float strikeAt = StrikeAt;
+        public void Swing(float dur, Pose p = null)
+        {
+            pose = p; if (p != null) dur = p.dur;
+            strikeAt = p != null ? p.Hit / p.dur : StrikeAt;
+            animAttackT = animDur = dur; releaseT = -1f;
+        }
+        public float SwingT => animDur - animAttackT;
+        /// Which pose shows now, -1 for none. The last one never starts before the blow has landed.
+        public int PoseFrame
+        {
+            get
+            {
+                if (pose == null || animAttackT <= 0) return -1;
+                int last = pose.until.Length - 1;
+                if (!WindingUp) return SwingT < pose.until[last] ? last : -1;
+                for (int i = 0; i < last; i++) if (SwingT < pose.until[i]) return i;
+                return last - 1;
+            }
+        }
+        public bool Bashing => pose == Bash && animAttackT > 0;
+        public int BashFrame => Bashing ? PoseFrame : -1;
         /// Straight to the contact frame: the wind-up was already shown (a cast, a leap).
-        public void SwingHit(float dur) { animDur = dur; animAttackT = dur * (1f - StrikeAt); }
+        public void SwingHit(float dur) { pose = null; strikeAt = StrikeAt; animDur = dur; animAttackT = dur * (1f - StrikeAt); }
         public float SwingK => 1f - Mathf.Clamp01(animAttackT / animDur);
-        public bool WindingUp => animAttackT > animDur * (1f - StrikeAt) + 0.0001f;
+        public bool WindingUp => animAttackT > animDur * (1f - strikeAt) + 0.0001f;
         /// Turrets fire on their first frame.
         public bool NoWindUp => summon && moveSpd <= 0;
 
@@ -103,6 +142,7 @@ namespace SB
         public bool Targetable => !dead && spawnT <= 0 && stealthT <= 0 && pos.y < Db.FieldTop + 0.2f;
         public bool HardCc => stunT > 0 || airT > 0;
         public bool HasDebuff => stunT > 0 || airT > 0 || slowT > 0 || vulnT > 0 || dots.Count > 0;
+        public bool IsBoss => !isHero && enemy.type == EnemyType.Boss;
         public bool IsBig => !isHero && enemy.type != EnemyType.Normal;
 
         float BuffSum(Func<Buff, float> f) { float s = 0; for (int i = 0; i < buffs.Count; i++) s += f(buffs[i]); return s; }
@@ -173,6 +213,7 @@ namespace SB
         public Vector2 pos, from, to;
         public Unit src, target;
         public float speed = 12f, t, arc;       // arc > 0: lobbed (bomb), t = 0..1 progress
+        public float bow;                       // flies a curve that swings out this far to the left of its line (volleys)
         public bool homing = true, vanishIfTargetDead = true;
         public string sprite = "arrow";
         public float scale = 1f;

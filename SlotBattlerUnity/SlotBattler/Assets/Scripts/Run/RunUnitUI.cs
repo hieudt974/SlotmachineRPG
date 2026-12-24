@@ -104,7 +104,7 @@ namespace SB
             UI.Label(body, "Lv " + p.level + "  " + def.forms[p.Form - 1], 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(364, 14, 570, 60);
             UI.Label(body, "<#7fd0f0>" + def.traitName + ":</> " + def.traitDesc, 2, Pal.Light, TextAnchor.UpperLeft, false, true).TL(364, 78, 570, 86);
             string[] sn = { "ATK", "HP", "Range" };
-            string[] vs = { UI.Num(Mathf.RoundToInt(def.atk * m)), UI.Num(Mathf.RoundToInt(def.hp * m)), def.melee ? "Melee" : def.range.ToString("0.#") };
+            string[] vs = { UI.Num(Mathf.RoundToInt(def.atk * m * run.camp.heroAtk)), UI.Num(Mathf.RoundToInt(def.hp * m * run.camp.heroHp)), def.melee ? "Melee" : def.range.ToString("0.#") };
             for (int i = 0; i < 3; i++)
             {
                 UI.Label(body, sn[i], 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(364, 172 + i * 58, 180, 50);

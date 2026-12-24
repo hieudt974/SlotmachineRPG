@@ -119,6 +119,12 @@ namespace SB
             if (now - startT > 900f) { Finish("timeout"); return; }
             if (now - startT < 3f) return;      // let the first fade finish
             if (MetaTour.On) { if (!touring) { touring = true; StartCoroutine(MetaTour.Run(this, Finish)); } return; }
+            string preview = Environment.GetEnvironmentVariable("SB_AUTOPLAY_PREVIEW");
+            if (!string.IsNullOrEmpty(preview) && BattleSandbox.I)
+            {
+                if (!touring) { touring = true; Time.timeScale = 1f; StartCoroutine(BattleSandbox.I.OpenPreview().Tour(this, preview, Finish)); }
+                return;
+            }
             if (now < nextAct) return;
             nextAct = now + 0.12f;
             try { Step(); }

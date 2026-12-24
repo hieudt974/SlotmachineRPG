@@ -59,6 +59,13 @@ def rail(x,y,w):
 def ui(n):put('UI',n,im)
 
 def panels():
+    # Tinted by the wave HUD. The dark rim keeps adjacent pins separate.
+    new(12,12)
+    cut(0,0,12,12,ink,4)
+    cut(1,1,10,10,'#89899c',3)
+    cut(1,1,10,8,'#ffffff',3)
+    r(3,8,6,1,'#d0d0da')
+    ui('wave_pin')
     for name,colors in dict(green='184046 21654f 30975f 94ea84',red='6e153c a1233e d9384d ff8e60',
         blue='212349 274580 3b70bd 80d5ff',yellow='773023 a84a25 e48c2a ffda63',grey='201929 382f4c 55506d 938ea9').items():
         foot,low,base,top=['#'+v for v in colors.split()]

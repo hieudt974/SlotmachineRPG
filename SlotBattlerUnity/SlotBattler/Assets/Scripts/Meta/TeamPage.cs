@@ -99,8 +99,8 @@ namespace SB
             p.Rect(0, 0, 360, 226, Pal.Ink);
             p.Translate(0, -Top);
             p.Nine("panel_wood", 2, 47, 356, 92);
-            p.Text("ON THE REELS", 14, 65, 14.5f, Pal.Yellow);
-            p.Text("Heroes are the slot symbols", 346, 65, 12f, Pal.Cream, 2);
+            p.Text("CHANGE TEAM", 14, 65, 14.5f, Pal.Yellow);
+            p.Text("Pick a hero to rest", 346, 65, 12f, Pal.Cream, 2);
             for (int i = 0; i < deck.Count; i++)
             {
                 float x = 14 + i * 67; bool on = i == OutSlot; var d = Db.Hero(deck[i]);
@@ -112,14 +112,14 @@ namespace SB
                     float off = (1f - Tw.OutCubic(sw / SpinTime)) * 560f;
                     for (int k = 0; k < 11; k++)
                     {
-                        float y = 78 - k * 56 + off;
+                        float y = 75 - k * 56 + off;
                         if (y < 10 || y > 140) continue;
                         var face = PxCanvas.Of(Art.Symbol(k == 0 ? d : k == 10 && leaving != null ? Db.Hero(leaving) : Db.Heroes[(k * 3 + i) % Db.Heroes.Count]));
-                        if (sw < 0.5f) p.Spr(face, x + 7, y - 12, 1f, 0.4f);
-                        p.Spr(face, x + 7, y);
+                        if (sw < 0.5f) p.Spr(face, x + 4, y - 12, 1f, 0.4f);
+                        p.Spr(face, x + 4, y);
                     }
                 }
-                else p.Spr(PxCanvas.Of(Art.Symbol(d)), x + 7, 78);
+                else p.Spr(PxCanvas.Of(Art.Symbol(d)), x + 4, 75);
                 p.Pop();
                 if (on && sw > SpinTime - 0.05f && sw < AllTime)
                 {
@@ -150,7 +150,7 @@ namespace SB
             p.Nine(HeroesPage.Frame(d), x - 52, 147, 104, 101);
             p.Rect(x - 44, 155, 88, 85, tint, 0.32f);
             p.Ell(x, 232, 32, 6, tint, 0.7f); p.Ell(x, 231, 16, 4, Shadow, 0.38f);
-            var u = Art.Unit(d.sprite);
+            var u = Art.Unit(d.Sprite(1 + Save.GetHero(d.id).star / 4));
             var pic = PxCanvas.Of(u.icon[Mathf.FloorToInt(t * u.idleFps) % u.icon.Length]);
             p.Spr(pic, x - pic.cw / 2f, 232 - pic.ch);
             p.Text(caption, x, 168, 13.5f, c, 1);

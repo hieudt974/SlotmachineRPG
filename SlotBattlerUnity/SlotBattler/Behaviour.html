@@ -1,0 +1,1108 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slot Battler · Hành vi chiến đấu</title>
+<style>
+*{box-sizing:border-box}body{background:#10171e;color:#e9eef2;font:15px/1.55 system-ui;margin:0 auto;padding:32px 4vw;max-width:1380px}h1{font-size:clamp(27px,4vw,44px);letter-spacing:-1px;margin:4px 0}h2{font-size:19px;margin:2px 0}small,p{color:#a9bdca}b,strong,header{color:#ffcf83}header{letter-spacing:3px;font-weight:700}nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;background:#10171ef7;padding:16px 0;z-index:1}input,select,button{font:inherit;background:#1f303e;border:1px solid #3a5264;border-radius:8px;color:inherit;padding:10px}input{flex:1;min-width:180px}button,summary{cursor:pointer}button.on,button:hover{background:#88e4cf;color:#0f2730}summary{list-style:none}details{background:#192531;border-radius:10px;margin:8px 0;padding:15px 20px}.unit>summary{display:grid;grid-template-columns:22% 20% 1fr 24px;align-items:center;gap:14px}.unit[open]>summary strong{transform:rotate(45deg)}.unit[open],details:hover{outline:1px solid #45677a}article,section{border-top:1px solid #344654;padding-top:14px;margin-top:14px}.code{padding:8px 12px;font-size:13px;background:#101b25;color:#8de3d1}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e3ed;max-height:420px;overflow:auto}section p{margin:4px 0}#count{color:#8de3d1}summary small{overflow-wrap:anywhere}li{margin:7px 0}@media(max-width:760px){.unit>summary{grid-template-columns:1fr 1fr}.unit>summary div:last-of-type{grid-column:1/-1}strong{display:none}nav{position:static}}
+</style>
+<header>SLOT BATTLER &nbsp; / &nbsp; COMBAT</header>
+<h1>Hành vi chiến đấu</h1>
+<p>Chọn một nhân vật để xem kỹ năng và mã C#. Mô tả tiếng Anh lấy từ Db.cs. Chỉ số gốc lấy từ CSV, chưa tính cấp, chiến dịch và hiệu ứng trong trận.</p>
+<details open><summary><b>Quy tắc chung · Chọn mục tiêu, di chuyển và ra đòn</b></summary>
+<ul><li>Ưu tiên mục tiêu hợp lệ gần nhất theo bình phương khoảng cách, có điều chỉnh khiêu khích. Khi mục tiêu còn hợp lệ, xét lại sau 0,5s nếu không ở trạng thái Attack.</li>
+<li>Khi sẵn sàng, thử chiêu đã hồi theo thứ tự trong danh sách. Nếu không tung được, Mira xét hồi máu, sau đó mới đến đánh thường. Hero bắt đầu với 50% thời gian hồi cơ bản đã tích lũy, quái với 40%.</li>
+<li>Vào tầm khi khoảng cách ≤ tầm đánh + bán kính mục tiêu. Khi ngoài tầm và mọi đòn còn hồi, thường đứng chờ. Cận chiến tìm vị trí bao vây, đánh xa tiến về mục tiêu. Hero chưa đuổi theo quái ở trên Y = 8,5 nếu nó chưa tấn công và còn ngoài tầm.</li>
+<li>F2, F3, F4 tương ứng cấp 5, 10, 15. Mỗi lần chọn A hoặc B. Trang ANIM / VFX chủ động gọi đòn trên hình nộm. Để kiểm tra AI tự chọn mục tiêu và thời điểm dùng chiêu, dùng FIGHT trong BattleTest.</li></ul>
+<details class=code><summary>BattleSim.cs · L260</summary><pre>void TickUnit(Unit u, float dt)
+{
+    if (u.dead) { u.deadT += dt; return; }
+    if (u.spawnT &gt; 0) { u.spawnT -= dt; return; }
+    // timers
+    if (u.stunT &gt; 0) u.stunT -= dt;
+    if (u.airT &gt; 0)
+    {
+        u.airT -= dt;
+        if (u.airMax &gt; 0) { u.pos = Vector2.Lerp(u.airTo, u.airFrom, Mathf.Clamp01(u.airT / u.airMax)); if (u.airT &lt;= 0) u.airMax = 0; }
+    }
+    if (u.slowT &gt; 0) u.slowT -= dt;
+    if (u.stealthT &gt; 0) { u.stealthT -= dt; if (u.stealthT &lt;= 0) u.RemoveBuff(&quot;stealth&quot;); }
+    if (u.vulnT &gt; 0) u.vulnT -= dt;
+    if (u.immuneT &gt; 0) u.immuneT -= dt;
+    if (u.groundT &gt; 0) u.groundT -= dt;
+    if (u.curseT &gt; 0) { u.curseT -= dt; if (u.curseT &lt;= 0) u.cursedBy = null; }
+    if (u.isHero &amp;&amp; !TickTrait(u, dt)) return;
+    if (u.hitFlash &gt; 0) u.hitFlash -= dt;
+    if (u.animAttackT &gt; 0) u.animAttackT -= dt;
+    if (u.releaseT &gt;= 0) u.releaseT += dt;
+    if (u.strike != null &amp;&amp; !u.WindingUp) { FireStrike(u); if (u.dead) return; }
+    for (int i = u.buffs.Count - 1; i &gt;= 0; i--)
+    {
+        var b = u.buffs[i];
+        if (b.time &lt; 0) continue;
+        b.time -= dt;
+        if (b.time &lt;= 0) u.buffs.RemoveAt(i);
+    }
+    for (int i = u.shields.Count - 1; i &gt;= 0; i--)
+    {
+        var s = u.shields[i];
+        if (s.time &gt;= 0) { s.time -= dt; if (s.time &lt;= 0) { u.shields.RemoveAt(i); continue; } }
+        if (s.amount &lt;= 0) u.shields.RemoveAt(i);
+    }
+    for (int i = u.dots.Count - 1; i &gt;= 0; i--)
+    {
+        var d = u.dots[i];
+        d.time -= dt; d.tickT -= dt;
+        if (d.tickT &lt;= 0)
+        {
+            d.tickT += d.tick;
+            if (d.dps &gt; 0) Damage(d.src, u, d.dps * d.tick, DmgKind.Dot);
+            else Heal(d.src, u, -d.dps * d.tick);
+            if (u.dead) return;
+        }
+        if (d.time &lt;= 0) u.dots.RemoveAt(i);
+    }
+    if (u.kbT &gt; 0)
+    {
+        u.kbT -= dt;
+        u.pos += u.kbVel * dt;
+        ClampToField(u);
+    }
+    // skill cooldown runs unless a channel is active
+    if (u.skillCdBase &gt; 0 &amp;&amp; u.skillActive &lt;= 0 &amp;&amp; u.casting == null) u.skillTimer = Mathf.Min(u.SkillCd, u.skillTimer + dt);
+    if (u.skillActive &lt;= 0 &amp;&amp; u.casting == null) for (int i = 0; i &lt; u.actives.Count; i++) { var a = u.actives[i]; a.timer = Mathf.Min(u.CdOf(a), a.timer + dt); }
+    if (u.HardCc) { u.state = UState.Idle; return; }
+
+    if (u.casting != null) { TickCast(u, dt); return; }
+    if (u.skillActive &gt; 0) { TickChannel(u, dt); return; }
+    if (u.recoverT &gt; 0) { u.recoverT -= dt; u.atkTimer -= dt; u.state = UState.Skill; return; }
+    if (u.strike != null) { u.state = UState.Attack; u.atkTimer -= dt; return; }      // feet planted until the blow lands
+    if (u == previewActor || u == previewTarget)
+    {
+        u.state = u.animAttackT &gt; 0 ? UState.Attack : UState.Idle;
+        return;
+    }
+    u.atkTimer -= dt;      // the cooldown also runs while there is nobody to fight
+    bool ready = u.animAttackT &lt;= u.animDur * 0.4f;      // the contact frames are seen before the next swing starts
+
+    // enemies with nobody left to fight rush the wall, runners never do anything else
+    if (!u.isHero &amp;&amp; (rush || u.enemy.runner))
+    {
+        u.state = UState.Move; u.target = null; u.facing = -1f;
+        u.pos.y -= (rush ? Mathf.Max(March(u), 3.5f) * 1.4f : March(u)) * dt;
+        u.pos.x = Mathf.MoveTowards(u.pos.x, Mathf.Clamp(u.pos.x, -EdgeX(u) + 0.2f, EdgeX(u) - 0.2f), dt * 3f);
+        if (u.pos.y &lt;= Db.WallY + 2.4f) HitWall(u);
+        return;
+    }
+
+    // target
+    u.retargetT -= dt;
+    if (u.target == null || !u.target.Targetable || (u.retargetT &lt;= 0 &amp;&amp; u.state != UState.Attack))
+    {
+        u.target = Nearest(u, u.isHero ? enemies : heroes);
+        u.retargetT = 0.5f;
+    }
+    if (u.target == null)
+    {
+        u.state = UState.Idle;
+        if (!u.isHero)
+        {   // walk down until the heroes are reachable
+            u.state = UState.Move; u.pos.y -= March(u) * dt;
+            if (u.pos.y &lt; Db.WallY + 2.4f) u.pos.y = Db.WallY + 2.4f;
+        }
+        return;
+    }
+    var t = u.target;
+    float dx = t.pos.x - u.pos.x;
+    if (Mathf.Abs(dx) &gt; 0.05f) u.facing = Mathf.Sign(dx);
+
+    if (ready &amp;&amp; !u.isHero &amp;&amp; u.skillCdBase &gt; 0 &amp;&amp; u.skillTimer &gt;= u.SkillCd &amp;&amp; TryCastSkill(u)) return;
+    for (int i = 0; i &lt; u.actives.Count &amp;&amp; ready; i++) if (u.actives[i].timer &gt;= u.CdOf(u.actives[i]) &amp;&amp; TryCastSkill(u, u.actives[i])) return;
+
+    if (ready &amp;&amp; u.isHero &amp;&amp; u.atkTimer &lt;= 0 &amp;&amp; u.hero.id == &quot;H_HEAL&quot; &amp;&amp; Mend(u)) { u.atkTimer = u.AttackInterval; u.Swing(SwingTime); return; }
+    float dist = Vector2.Distance(u.pos, t.pos);
+    bool inRange = dist &lt;= u.range + t.radius;
+    // enemies first walk into the field, only then they may stop and shoot
+    if (!u.isHero &amp;&amp; u.pos.y &gt; Db.FieldTop - 1.2f) { inRange = false; t = null; }
+    // heroes hold their ground until the enemy is well inside the field (or starts attacking),
+    // so the fight happens in the middle of the screen instead of at the spawn line
+    if (u.isHero &amp;&amp; !inRange &amp;&amp; t.pos.y &gt; Db.EngageY &amp;&amp; t.state != UState.Attack) { u.state = UState.Idle; return; }
+    if (inRange)
+    {   // in the fight: swing when the attack is ready, stand still until then (the view shows the idle frames)
+        u.state = UState.Attack;
+        if (u.atkTimer &lt;= 0 &amp;&amp; ready) { u.atkTimer = u.AttackInterval; BasicAttack(u, t); }
+    }
+    // out of reach with everything on cooldown: wait on the spot. Only enemies on their way into the field keep walking.
+    else if (t != null &amp;&amp; !(ready &amp;&amp; u.CanAct)) u.state = UState.Idle;
+    else
+    {
+        u.state = u.moveSpd &gt; 0 ? UState.Move : UState.Idle;
+        Vector2 dir = t == null ? Vector2.down : u.melee ? (FlankPos(u, t) - u.pos).normalized : (t.pos - u.pos) / Mathf.Max(0.001f, dist);
+        u.pos += dir * (u.isHero ? u.MoveSpeed : March(u)) * dt;
+        ClampToField(u);
+    }
+}
+
+/// How far from the middle a unit may stand: big bodies stay further in, so they are never cut off by the side of the screen.
+static float EdgeX(Unit u) =&gt; u.IsBoss ? Db.BossHalfW : u.IsBig ? Db.EliteHalfW : Db.FieldHalfW - 0.3f;
+
+void ClampToField(Unit u)
+{
+    u.pos.x = Mathf.Clamp(u.pos.x, -EdgeX(u), EdgeX(u));
+    float minY = Db.WallY + 2.4f;
+    if (u.pos.y &lt; minY) u.pos.y = minY;
+    if (u.isHero &amp;&amp; u.pos.y &gt; Db.FieldTop - 0.5f) u.pos.y = Db.FieldTop - 0.5f;
+}
+
+// Places around a target, in the order they fill up: its two sides first (so a fight reads side-on), then above and below.
+static readonly Vector2[] Flanks =
+{
+    new Vector2(1f, 0f), new Vector2(-1f, 0f), new Vector2(0.5f, 0.87f), new Vector2(-0.5f, 0.87f), new Vector2(0.5f, -0.87f), new Vector2(-0.5f, -0.87f),
+};
+
+/// Where a melee unit stands to hit t: next to it, inside its own reach, with room for both bodies.
+Vector2 FlankPos(Unit u, Unit t)
+{
+    float gap = Mathf.Min(u.body + t.body, u.range + t.radius - 0.1f);
+    if (u.flankOf != t || u.flank &lt; 0) { u.flank = PickFlank(u, t, gap); u.flankOf = t; }
+    return t.pos + Flanks[u.flank] * gap;
+}
+
+int PickFlank(Unit u, Unit t, float gap)
+{
+    int best = 0; float bd = float.MaxValue;
+    var team = u.isHero ? heroes : enemies;
+    for (int i = 0; i &lt; Flanks.Length; i++)
+    {
+        Vector2 p = t.pos + Flanks[i] * gap;
+        float d = Vector2.Distance(p, u.pos) + (i &lt; 2 ? 0f : 0.8f);
+        if (Mathf.Abs(p.x) &gt; EdgeX(u) || p.y &lt; Db.WallY + 2.4f) d += 6f;      // off the field
+        if (t.IsBoss &amp;&amp; Flanks[i].y &gt; 0) d += 3f;      // a boss is tall and would hide who stands above it
+        for (int k = 0; k &lt; team.Count; k++)
+        {
+            var o = team[k];
+            if (o != u &amp;&amp; !o.dead &amp;&amp; o.flankOf == t &amp;&amp; o.target == t &amp;&amp; o.flank == i) d += 4f;      // taken
+        }
+        if (d &lt; bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+/// Bodies are drawn upright, so neighbours need less room above each other than side by side.
+const float BodyFlat = 0.85f;
+
+void Separate(List&lt;Unit&gt; list)
+{
+    for (int i = 0; i &lt; list.Count; i++)
+        for (int j = i + 1; j &lt; list.Count; j++)
+        {
+            var a = list[i]; var b = list[j];
+            // a pack around one target stands closer, or it would push itself out of reach
+            bool pack = a.melee &amp;&amp; b.melee &amp;&amp; a.target != null &amp;&amp; a.target == b.target;
+            PushApart(a, b, pack ? 0.8f : 1f, 0.35f);
+        }
+}
+
+/// Heroes and monsters may close in for a fight, but not stand inside each other.
+void SeparateTeams()
+{
+    for (int i = 0; i &lt; heroes.Count; i++)
+        for (int j = 0; j &lt; enemies.Count; j++)
+        {
+            var e = enemies[j];
+            if (rush || e.enemy.runner || e.enemy.bomber) continue;
+            PushApart(heroes[i], e, 0.75f, 0.2f);
+        }
+}
+
+void PushApart(Unit a, Unit b, float room, float strength)
+{
+    if (a.dead || a.spawnT &gt; 0 || a.airMax &gt; 0 || b.dead || b.spawnT &gt; 0 || b.airMax &gt; 0) return;
+    float min = (a.body + b.body) * room;
+    Vector2 d = b.pos - a.pos; d.y /= BodyFlat;
+    float sq = d.sqrMagnitude;
+    if (sq &gt;= min * min) return;
+    float dist = Mathf.Sqrt(sq);
+    Vector2 n = dist &gt; 0.001f ? d / dist : new Vector2(((a.uid * 7 + b.uid) % 2 == 0) ? 1 : -1, 0.3f).normalized;
+    // right above each other hides the one behind: slide out to the side
+    if (Mathf.Abs(n.x) &lt; 0.5f) n.x = (Mathf.Abs(n.x) &gt; 0.05f ? Mathf.Sign(n.x) : (a.uid + b.uid) % 2 == 0 ? 1f : -1f) * 0.5f;
+    n.y *= BodyFlat;
+    float push = (min - dist) * 0.5f * strength;
+    float wa = a.moveSpd &lt;= 0 ? 0f : a.IsBig ? 0.2f : 1f, wb = b.moveSpd &lt;= 0 ? 0f : b.IsBig ? 0.2f : 1f;
+    a.pos -= n * push * wa; b.pos += n * push * wb;
+}</pre></details><details class=code><summary>BattleSim.cs · L478</summary><pre>Unit Nearest(Unit u, List&lt;Unit&gt; pool)
+{
+    Unit best = null; float bd = float.MaxValue;
+    for (int i = 0; i &lt; pool.Count; i++)
+    {
+        var o = pool[i];
+        if (!o.Targetable) continue;
+        float d = (o.pos - u.pos).sqrMagnitude;
+        if (o.taunt &lt; 1f &amp;&amp; d &lt; 16f) d *= o.taunt;
+        if (d &lt; bd) { bd = d; best = o; }
+    }
+    return best;
+}</pre></details><b>BasicAttack</b><details class=code><summary>BattleSim.cs · L533</summary><pre>void BasicAttack(Unit u, Unit t)
+{
+    u.Swing(u.IsBoss ? BossSwing : SwingTime); u.basicCount++;
+    onAttack?.Invoke(u);
+    Strike(u, () =&gt;
+    {
+        var at = InReach(u, t);
+        float next = u.atkTimer;
+        if (at != null) { BasicHit(u, at); u.atkTimer = Mathf.Max(u.atkTimer, next); }      // a kill does not shorten the pause after this swing
+        else u.atkTimer = Mathf.Min(u.atkTimer, 0.1f);      // nobody left to hit: the swing does not count
+    });
+}</pre></details><b>BasicHit</b><details class=code><summary>BattleSim.cs · L546</summary><pre>void BasicHit(Unit u, Unit t)
+{
+    float dmg = u.Atk;
+    if (u.isHero) { HeroAttack(u, t, dmg); return; }
+    if (u.enemy.bomber) { Explode(u); return; }
+    if (u.melee)
+    {
+        if (u.IsBoss) { BossBlow(u, t, dmg); return; }
+        Damage(u, t, dmg, DmgKind.Basic);
+        onVfx?.Invoke(u.enemy.hitFx, t.pos + new Vector2(0, 0.7f), 1f);
+        onSfx?.Invoke(&quot;hit_melee&quot;);
+        if (u.enemy.knockbackChance &gt; 0 &amp;&amp; Rand() &lt; u.enemy.knockbackChance) Knockback(t, (t.pos - u.pos).normalized, 1f, 0.25f);
+    }
+    else Shoot(u, t, u.enemy.proj, u.enemy.projArc &gt; 0 ? 9f : 13f, p =&gt;
+    {
+        if (u.enemy.splash &gt; 0)
+        {
+            Vector2 at = p.to - new Vector2(0, 0.6f);
+            // the thrower&#x27;s rocks rise from the ground, the others burst in the air
+            onVfx?.Invoke(u.enemy.id, u.enemy.id == &quot;mon_fort_thrower&quot; ? at : at + Chest, u.enemy.splash);
+            onSfx?.Invoke(&quot;hit_heavy&quot;);
+            foreach (var h in InRadius(heroes, at, u.enemy.splash)) Damage(u, h, dmg, DmgKind.Basic);
+            return;
+        }
+        if (p.target == null || p.target.dead) return;
+        if (u.IsBoss) { BossBlow(u, p.target, dmg); return; }
+        Damage(u, p.target, dmg, DmgKind.Basic);
+        onVfx?.Invoke(u.enemy.hitFx, p.target.pos + new Vector2(0, 0.7f), 1f);
+        onSfx?.Invoke(&quot;hit_arrow&quot;);
+    }, u.enemy.projArc);
+}</pre></details><b>HeroAttack</b><details class=code><summary>BattleSkills.cs · L114</summary><pre>void HeroAttack(Unit u, Unit t, float dmg)
+{
+    if (LaterHeroAttack(u, t, dmg)) return;
+    if (u.melee)
+    {
+        Vector2 dir = (t.pos - u.pos).sqrMagnitude &gt; 0.001f ? (t.pos - u.pos).normalized : new Vector2(u.facing, 0);
+        if (u.Has(&quot;cleave&quot;))
+        {
+            onVfx?.Invoke(&quot;hit_slash&quot;, u.pos + dir * 1.1f + Chest, 1.7f);
+            foreach (var e in InCone(enemies, u.pos, dir, u.range + 0.9f, 150f)) { Damage(u, e, dmg, DmgKind.Basic); OnHeroHit(u, e); }
+            if (!t.dead &amp;&amp; Vector2.Distance(t.pos, u.pos) &gt; u.range + 0.9f + t.radius) Damage(u, t, dmg, DmgKind.Basic);
+        }
+        else
+        {
+            Damage(u, t, dmg, DmgKind.Basic); OnHeroHit(u, t);
+            onVfx?.Invoke(&quot;hit_slash&quot;, t.pos + Chest, 1f);
+        }
+        onSfx?.Invoke(&quot;hit_melee&quot;);
+        if (u.Has(&quot;twin_axes&quot;)) After(0.14f, () =&gt;
+        {
+            if (u.dead || t.dead) return;
+            ExtraSwing(u, 0.22f, () =&gt;
+            {
+                if (t.dead) return;
+                Damage(u, t, dmg * 0.65f, DmgKind.Basic); OnHeroHit(u, t);
+                onVfx?.Invoke(&quot;hit_slash&quot;, t.pos + Chest + new Vector2(0.1f, -0.2f), 1f);
+            });
+        });
+        if (u.Has(&quot;fan_of_knives&quot;) &amp;&amp; u.basicCount % 3 == 0)
+        {
+            var l = Closest(u.pos, 5.5f);
+            for (int i = 0; i &lt; 5 &amp;&amp; l.Count &gt; 0; i++)
+                Shoot(u, l[i % l.Count], u.Has(&quot;venom&quot;) ? &quot;knife_venom&quot; : &quot;knife&quot;, 13f + i, p =&gt;
+                {
+                    if (p.target == null || p.target.dead) return;
+                    Damage(u, p.target, dmg * 0.6f, DmgKind.Skill); OnHeroHit(u, p.target);
+                    onVfx?.Invoke(&quot;hit_spark&quot;, p.target.pos + Chest, 0.8f);
+                });
+        }
+        return;
+    }
+    if (u.Has(&quot;chain_spark&quot;)) { Chain(u, t, dmg); return; }
+    bool frost = u.Has(&quot;frost_arrows&quot;);
+    string sprite = frost ? &quot;arrow_frost&quot; : u.hero.id == &quot;H_BOW&quot; &amp;&amp; u.form &gt;= 3 ? &quot;arrow_leaf&quot; : u.hero.proj;
+    Shoot(u, t, sprite, 14f, p =&gt; ArrowHit(u, p.target, dmg, frost, sprite, u.Has(&quot;ricochet&quot;) ? 2 : 0));
+    if (u.Has(&quot;arcane_focus&quot;) &amp;&amp; u.basicCount % 4 == 0) Burst(u, t, dmg);
+}</pre></details><b>LaterHeroAttack</b><details class=code><summary>BattleTraits.cs · L181</summary><pre>bool LaterHeroAttack(Unit u, Unit t, float dmg)
+{
+    switch (u.hero.id)
+    {
+        case &quot;H_HOOK&quot;:
+            Shoot(u, t, &quot;harpoon&quot;, 17f, p =&gt; HookHit(u, p.target, dmg));
+            return true;
+        case &quot;H_NECRO&quot;:
+            Shoot(u, t, &quot;skull_bolt&quot;, 11f, p =&gt;
+            {
+                var e = p.target;
+                if (e == null || e.dead) return;
+                if (u.Has(&quot;soul_curse&quot;)) { e.vulnT = 4f; e.vulnPct = Mathf.Max(e.vulnPct, 0.25f); e.cursedBy = u; e.curseT = 4f; }
+                Damage(u, e, dmg, DmgKind.Basic);
+                onVfx?.Invoke(&quot;hit_spark&quot;, e.pos + Chest, 1f); onSfx?.Invoke(&quot;hit_arrow&quot;);
+            });
+            return true;
+        case &quot;H_LUCK&quot;:
+            if (u.Has(&quot;full_house&quot;) &amp;&amp; u.basicCount % 4 == 0)
+            {
+                var l = Closest(u.pos, u.range + 2f);
+                for (int i = 0; i &lt; 3 &amp;&amp; i &lt; l.Count; i++) Shoot(u, l[i], &quot;card_royal&quot;, 15f + i, p =&gt; CardHit(u, p.target, dmg * 2f, true));
+            }
+            else { float k = Rand(0.5f, 2f); Shoot(u, t, &quot;card&quot;, 15f, p =&gt; CardHit(u, p.target, dmg * k, k &gt; 1.8f)); }
+            return true;
+        case &quot;S_FLAMER&quot;:
+        {
+            Vector2 dir = (t.pos - u.pos).sqrMagnitude &gt; 0.001f ? (t.pos - u.pos).normalized : new Vector2(u.facing, 0);
+            onVfx?.Invoke(&quot;explosion_small&quot;, u.pos + dir * 1.6f, 0.7f);
+            foreach (var e in InCone(enemies, u.pos, dir, u.range + 0.5f, 70f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, &quot;burn&quot;, dmg * 0.4f, 2f, 1); }
+            return true;
+        }
+    }
+    return false;
+}</pre></details><b>Damage</b><details class=code><summary>BattleSim.cs · L663</summary><pre>public void Damage(Unit src, Unit t, float amount, DmgKind kind)
+{
+    if (t == null || t.dead || finished || amount &lt;= 0) return;
+    float m = 1f;
+    if (src != null &amp;&amp; !t.isHero &amp;&amp; !VersusTraits(src, t, kind, ref m)) return;
+    if (kind == DmgKind.Dot &amp;&amp; camp.rule == &quot;heat&quot;) m *= 1.3f;
+    if (src != null)
+    {
+        m *= src.DmgDealtMult(kind);
+        if (src.critChance &gt; 0 &amp;&amp; (kind == DmgKind.Basic || kind == DmgKind.Skill) &amp;&amp; Rand() &lt; src.critChance)
+        {
+            m *= src.critMult;
+            onVfx?.Invoke(&quot;crit_hit&quot;, t.pos + new Vector2(0, 0.7f), 0.8f);
+        }
+    }
+    if (overtime) m *= Db.OvertimeDmgMult;
+    if (kind != DmgKind.True) m *= 1f - Mathf.Min(Db.DrCap, t.Amr * Db.DrPerArmor);
+    m *= t.DmgTakenMult;
+    float dmg = amount * m;
+
+    float left = dmg;
+    for (int i = 0; i &lt; t.shields.Count &amp;&amp; left &gt; 0; i++)
+    {
+        var s = t.shields[i];
+        float a = Mathf.Min(s.amount, left);
+        s.amount -= a; left -= a;
+    }
+    t.hp -= left;
+    t.hitFlash = 0.12f;
+    onDamage?.Invoke(t, dmg, kind);
+    if (src != null &amp;&amp; !src.dead &amp;&amp; kind != DmgKind.True)
+    {
+        if (src.lifesteal &gt; 0 &amp;&amp; kind == DmgKind.Basic) Heal(src, src, dmg * src.lifesteal);
+        if (!t.isHero &amp;&amp; t.enemy.thorns &gt; 0 &amp;&amp; kind == DmgKind.Basic &amp;&amp; src.melee) Damage(t, src, dmg * t.enemy.thorns, DmgKind.True);
+        if ((t.Has(&quot;iron_skin&quot;) || t.Has(&quot;spikes&quot;)) &amp;&amp; kind == DmgKind.Basic &amp;&amp; src.melee) Damage(t, src, dmg * 0.3f, DmgKind.True);
+        if (t.hp &gt; 0 &amp;&amp; !t.dead &amp;&amp; src.Has(&quot;execute&quot;) &amp;&amp; t.hp &lt; t.maxHp * (t.IsBig ? 0.08f : 0.2f)) { onText?.Invoke(t, &quot;EXECUTE&quot;, Pal.Pink); t.hp = 0; }
+    }
+    if (t.dead) return;
+    if (t.hp &lt;= 0 &amp;&amp; t.Has(&quot;undying&quot;) &amp;&amp; !t.undyingUsed) { Undying(t); return; }
+    if (t.hp &lt;= 0 &amp;&amp; t.isHero &amp;&amp; !t.summon &amp;&amp; SecondDawn(t)) return;
+    if (t.hp &lt;= 0) Kill(t, src);
+}</pre></details></details>
+<nav><input id="q" type="search" placeholder="Tên, ID, kỹ năng, hiệu ứng…" aria-label="Tìm nhân vật"><button class="on" data-filter="">Tất cả</button><button data-filter="Hero">Hero</button><button data-filter="Normal">Normal</button><button data-filter="Elite">Elite</button><button data-filter="Boss">Boss</button><select id="camp" aria-label="Chiến dịch"><option value="">Mọi chiến dịch</option></select><span id="count"></span></nav>
+<main><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Tanker</small><h2>Rowan</h2><small>H_KNIGHT</small></div><div>Cận chiến<br>Tầm 1.25 · 1.67s/đòn</div><div>Taunt · Nearby enemies go for Rowan first.<br>Trong 4 ô, điểm khoảng cách bình phương để chọn Rowan được nhân 0,35. Không ép đổi mục tiêu ngay.</div><strong>＋</strong></summary><article><small>HP 640 · ATK 78 · Giáp 38 · Tốc chạy 3 · Db.cs L366</small><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>111   if (def.id == &quot;H_KNIGHT&quot;) u.taunt = 0.35f;</pre></details><section><b>F2A · Shield Bash</b> <small>Chủ động 5s · shield_bash</small><p>Slams the shield into the target and everyone beside it: 180% ATK and a 1.2s stun.</p><details class=code><summary>BattleSkills.cs · L229</summary><pre>case &quot;shield_bash&quot;:
+{
+    if (dist &gt; u.range + t.radius + 0.4f) return false;
+    Strike(u, () =&gt;
+    {
+        onVfx?.Invoke(&quot;shield_up&quot;, u.pos + dir * 0.9f, 1f); onVfx?.Invoke(&quot;crit_hit&quot;, t.pos + Chest, 1.2f);
+        onSfx?.Invoke(&quot;hit_heavy&quot;);
+        foreach (var e in InCone(enemies, u.pos, dir, 2.2f, 120f)) { Damage(u, e, u.Atk * 1.8f, DmgKind.Skill); Stun(e, 1.2f); }
+    });
+    return true;
+}</pre></details></section><section><b>F2B · Iron Skin</b> <small>Bị động  · iron_skin</small><p>Takes 25% less damage and throws 30% of melee damage back at the attacker.</p><details class=code><summary>BattleSim.cs · 2 vị trí</summary><pre>115   if (u.Has(&quot;iron_skin&quot;)) u.dr += 0.25f;
+697   if ((t.Has(&quot;iron_skin&quot;) || t.Has(&quot;spikes&quot;)) &amp;&amp; kind == DmgKind.Basic &amp;&amp; src.melee) Damage(t, src, dmg * 0.3f, DmgKind.True);</pre></details></section><section><b>F3A · Guardian Banner</b> <small>Chủ động 8s · guardian_banner</small><p>Plants a banner: nearby allies get a shield worth 15% of Rowan&#x27;s max HP and +15% ATK for 4s.</p><details class=code><summary>BattleSkills.cs · L240</summary><pre>case &quot;guardian_banner&quot;:
+{
+    if (dist &gt; 5f) return false;
+    foreach (var h in InRadius(heroes, u.pos, 4f)) { Shield(u, h, u.maxHp * 0.15f, 4f); h.AddBuff(&quot;banner&quot;, 4f, atk: 0.15f); }
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos, 1.6f); onVfx?.Invoke(&quot;buff_up&quot;, u.pos, 1.2f);
+    onSfx?.Invoke(&quot;shield&quot;);
+    return true;
+}</pre></details></section><section><b>F3B · Cleave</b> <small>Đòn thường  · cleave</small><p>Sword swings now cut a wide arc and hit every enemy in front.</p><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>120   if (u.Has(&quot;cleave&quot;))</pre></details><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>38   if (id == &quot;S_TITAN&quot; || id == &quot;S_COLOSSUS&quot;) { u.perks.Add(&quot;cleave&quot;); u.radius = Db.RadiusElite; u.body = Db.BodyElite; }</pre></details></section><section><b>F4A · Sunfall</b> <small>Chủ động 9s · sunfall</small><p>Calls down the sun: 260% ATK to enemies in a large area, and heals nearby allies for 12% of Rowan&#x27;s max HP.</p><details class=code><summary>BattleSkills.cs · L248</summary><pre>case &quot;sunfall&quot;:
+{
+    if (dist &gt; 5f) return false;
+    Vector2 at = BestSpot(u, 5f, 2.4f); float dmg = u.Atk * 2.6f;
+    AddZone(new Zone { kind = ZoneKind.Vfx, vfx = &quot;sun_zone&quot;, pos = at, radius = 2.4f, dur = 0.9f, tick = 99f });
+    After(0.3f, () =&gt;
+    {
+        onVfx?.Invoke(&quot;ground_slam&quot;, at, 1.1f); onSfx?.Invoke(&quot;explosion&quot;);
+        foreach (var e in InRadius(enemies, at, 2.4f)) Damage(u, e, dmg, DmgKind.Skill);
+        foreach (var h in InRadius(heroes, u.pos, 4f)) { Heal(u, h, u.maxHp * 0.12f); onVfx?.Invoke(&quot;heal&quot;, h.pos, 0.8f); }
+    });
+    return true;
+}
+// ---- Brunn</pre></details></section><section><b>F4B · Undying</b> <small>Bị động  · undying</small><p>Once per battle, a deadly hit instead leaves Rowan at 50% HP and burns nearby enemies for 250% ATK.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>701   if (t.hp &lt;= 0 &amp;&amp; t.Has(&quot;undying&quot;) &amp;&amp; !t.undyingUsed) { Undying(t); return; }</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Attacker</small><h2>Brunn</h2><small>H_AXE</small></div><div>Cận chiến<br>Tầm 1.35 · 1.82s/đòn</div><div>Crowd Fighter · +8% ATK for every enemy close to him, up to +40%.</div><strong>＋</strong></summary><article><small>HP 470 · ATK 112 · Giáp 27 · Tốc chạy 2.9 · Db.cs L375</small><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>120   if (u.hero.id == &quot;H_AXE&quot;) u.crowd = InRadius(enemies, u.pos, 2.3f).Count;</pre></details><section><b>F2A · Whirlwind</b> <small>Chủ động 4.5s · whirlwind</small><p>Spins three times, each spin dealing 70% ATK to all enemies around.</p><details class=code><summary>BattleSkills.cs · L262</summary><pre>case &quot;whirlwind&quot;:
+{
+    if (dist &gt; 1.9f + t.radius) return false;
+    float dmg = u.Atk * 0.7f;
+    for (int k = 0; k &lt; 3; k++) After(0.01f + 0.2f * k, () =&gt;
+    {
+        if (u.dead) return;
+        onVfx?.Invoke(&quot;axe_whirl&quot;, u.pos + new Vector2(0, 0.6f), 1f); onSfx?.Invoke(&quot;hit_melee&quot;);
+        ExtraSwing(u, 0.2f, () =&gt; { foreach (var e in InRadius(enemies, u.pos, 1.9f)) { Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e); } });
+    });
+    u.atkTimer = Mathf.Max(u.atkTimer, 0.62f);      // no axe swing in the middle of the spin
+    return true;
+}</pre></details></section><section><b>F2B · Bloodlust</b> <small>Bị động  · bloodlust</small><p>Each hit gives +6% attack speed (up to 10 times) and heals for 10% of the damage dealt.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>116   if (u.Has(&quot;bloodlust&quot;)) u.lifesteal += 0.10f;</pre></details><details class=code><summary>BattleSkills.cs · 2 vị trí</summary><pre>106   if (u.Has(&quot;bloodlust&quot;))
+108   var b = u.AddBuff(&quot;bloodlust&quot;, 4f, aspd: 0.06f);</pre></details></section><section><b>F3A · Earthsplitter</b> <small>Chủ động 6s · earthsplitter</small><p>Splits the ground in a line: 230% ATK, and enemies on it are stunned for 0.8s.</p><details class=code><summary>BattleSkills.cs · L275</summary><pre>case &quot;earthsplitter&quot;:
+{
+    if (dist &gt; 4.5f) return false;
+    Strike(u, () =&gt;
+    {   // the crack runs away from him and throws up whoever it reaches
+        Vector2 a = u.pos; float dmg = u.Atk * 2.3f; var done = new HashSet&lt;Unit&gt;();
+        onSfx?.Invoke(&quot;hit_heavy&quot;);
+        for (int k = 1; k &lt;= 4; k++)
+        {
+            Vector2 at = a + dir * (1.3f * k); float len = k == 4 ? 5.6f : 1.3f * k + 0.4f;
+            After(0.06f * (k - 1), () =&gt;
+            {
+                onVfx?.Invoke(&quot;ground_slam&quot;, at, 0.55f);
+                foreach (var e in InLine(enemies, a, dir, len, 0.8f)) if (done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 0.8f); }
+            });
+        }
+    });
+    return true;
+}</pre></details></section><section><b>F3B · Twin Axes</b> <small>Đòn thường  · twin_axes</small><p>Every attack strikes twice, the second hit deals 65% damage.</p><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>132   if (u.Has(&quot;twin_axes&quot;)) After(0.14f, () =&gt;</pre></details></section><section><b>F4A · Jarl's Rage</b> <small>Bị động  · jarl_rage</small><p>The lower his HP the harder he hits: up to +100% ATK. Attacks heal for 15% of the damage dealt.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>117   if (u.Has(&quot;jarl_rage&quot;)) u.lifesteal += 0.15f;</pre></details><details class=code><summary>Unit.cs · 1 vị trí</summary><pre>113   public float Atk =&gt; baseAtk * Mathf.Max(0.05f, 1f + atkPct + BuffSum(b =&gt; b.atk) + 0.08f * Mathf.Min(5, crowd) + (Has(&quot;jarl_rage&quot;) ? 1f - Mathf.Clamp01(hp / Mathf.Max(1f, maxHp)) : 0f));</pre></details></section><section><b>F4B · Meteor Axe</b> <small>Chủ động 9s · meteor_axe</small><p>Leaps onto the biggest group of enemies: 330% ATK in a large area and a 1.2s stun.</p><details class=code><summary>BattleSkills.cs · L294</summary><pre>case &quot;meteor_axe&quot;:
+{
+    if (dist &gt; 7f) return false;
+    Vector2 at = BestSpot(u, 7f, 2.3f);
+    u.castPos = at; u.airT = 0.45f; u.airMax = 0.45f; u.airFrom = u.pos; u.airTo = at + new Vector2(at.x &gt; u.pos.x ? -0.5f : 0.5f, 0);
+    float dmg = u.Atk * 3.3f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 0.45f, tick = 99f, color = Pal.Yellow });
+    After(0.45f, () =&gt;
+    {
+        if (u.dead) return;
+        u.pos = u.airTo; ClampToField(u); u.airT = u.airMax = 0; u.SwingHit(SwingTime);
+        onVfx?.Invoke(&quot;explosion_big&quot;, at, 1.2f); onVfx?.Invoke(&quot;ground_slam&quot;, at, 1f); onSfx?.Invoke(&quot;explosion&quot;);
+        foreach (var e in InRadius(enemies, at, 2.3f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 1.2f); }
+    });
+    return true;
+}
+// ---- Nyx</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Attacker</small><h2>Nyx</h2><small>H_BLADE</small></div><div>Cận chiến<br>Tầm 1.3 · 1.18s/đòn</div><div>Backstab · +35% damage to enemies that are busy with somebody else.</div><strong>＋</strong></summary><article><small>HP 400 · ATK 104 · Giáp 23 · Tốc chạy 3.6 · Db.cs L384</small><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>257   if (src.hero.id == &quot;H_BLADE&quot; &amp;&amp; t.target != null &amp;&amp; t.target != src) m *= 1.35f;</pre></details><section><b>F2A · Shadowstep</b> <small>Chủ động 5s · shadowstep</small><p>Appears behind the weakest enemy for 240% ATK, then cannot be targeted for 1.2s.</p><details class=code><summary>BattleSkills.cs · L311</summary><pre>case &quot;shadowstep&quot;:
+{
+    Unit best = null;
+    foreach (var e in enemies)
+    {   // no diving at enemies that are still marching in: they must be deep, stopped by a fight, or right next to Nyx
+        bool ready = e.pos.y &lt; Db.DiveY || e.pos.y &lt; Db.EngageY + 1f &amp;&amp; e.state == UState.Attack || Vector2.Distance(e.pos, u.pos) &lt; 2f;
+        if (ready &amp;&amp; e.Targetable &amp;&amp; (best == null || e.hp &lt; best.hp)) best = e;
+    }
+    if (best == null) return false;
+    Vector2 from = u.pos, side = new Vector2(best.pos.x &gt;= u.pos.x ? 1 : -1, 0);
+    u.pos = best.pos + side * (best.radius + 0.6f);
+    ClampToField(u);
+    u.facing = -side.x; u.target = best;
+    onVfx?.Invoke(&quot;smoke_poof&quot;, from + Chest, 0.8f); onVfx?.Invoke(&quot;dash_trail&quot;, u.pos + Chest, 1f);
+    Strike(u, () =&gt;
+    {
+        if (best.dead) return;
+        onVfx?.Invoke(&quot;claw_swipe&quot;, best.pos + Chest, 1f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+        Damage(u, best, u.Atk * 2.4f, DmgKind.Skill); OnHeroHit(u, best);
+    });
+    u.stealthT = 1.2f;
+    u.atkTimer = Mathf.Min(u.atkTimer, 0.2f);
+    return true;
+}</pre></details></section><section><b>F2B · Deadly Precision</b> <small>Bị động  · deadly_precision</small><p>Every hit has a 25% chance to deal 250% damage.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>118   if (u.Has(&quot;deadly_precision&quot;)) u.critChance = 0.25f;</pre></details></section><section><b>F3A · Fan of Knives</b> <small>Đòn thường  · fan_of_knives</small><p>Every 3rd attack also throws 5 knives at nearby enemies, 60% ATK each.</p><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>142   if (u.Has(&quot;fan_of_knives&quot;) &amp;&amp; u.basicCount % 3 == 0)</pre></details></section><section><b>F3B · Venom</b> <small>Bị động  · venom</small><p>Hits poison the target for 5s: 14% ATK per second, up to 5 stacks.</p><details class=code><summary>BattleSkills.cs · 2 vị trí</summary><pre>105   if (u.Has(&quot;venom&quot;)) AddDot(u, t, &quot;venom&quot;, u.Atk * 0.14f, 5f, 5);
+146   Shoot(u, l[i % l.Count], u.Has(&quot;venom&quot;) ? &quot;knife_venom&quot; : &quot;knife&quot;, 13f + i, p =&gt;</pre></details></section><section><b>F4A · Execute</b> <small>Bị động  · execute</small><p>Kills enemies below 20% HP outright (elites and bosses below 8%). Each kill refreshes half of the cooldowns.</p><details class=code><summary>BattleSim.cs · 2 vị trí</summary><pre>698   if (t.hp &gt; 0 &amp;&amp; !t.dead &amp;&amp; src.Has(&quot;execute&quot;) &amp;&amp; t.hp &lt; t.maxHp * (t.IsBig ? 0.08f : 0.2f)) { onText?.Invoke(t, &quot;EXECUTE&quot;, Pal.Pink); t.hp = 0; }
+722   if (src.Has(&quot;execute&quot;)) { src.FillSkills(0.5f); src.atkTimer = Mathf.Min(src.atkTimer, 0.1f); }</pre></details></section><section><b>F4B · Phantom Legion</b> <small>Chủ động 8s · phantom_legion</small><p>Phantoms strike 8 times at random enemies, 100% ATK each.</p><details class=code><summary>BattleSkills.cs · L335</summary><pre>case &quot;phantom_legion&quot;:
+{
+    if (dist &gt; 7f) return false;
+    float dmg = u.Atk;
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos, 1.2f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    for (int k = 0; k &lt; 8; k++) After(0.12f + 0.16f * k, () =&gt;
+    {
+        var e = RandomOf(enemies);
+        if (e == null || u.dead) return;
+        onVfx?.Invoke(&quot;dash_trail&quot;, e.pos + Chest + new Vector2(Rand(-0.6f, 0.6f), 0), 0.9f); onVfx?.Invoke(&quot;claw_swipe&quot;, e.pos + Chest, 1f);
+        onSfx?.Invoke(&quot;hit_melee&quot;);
+        Damage(u, e, dmg, DmgKind.Skill); OnHeroHit(u, e);
+    });
+    return true;
+}
+// ---- Fern</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Attacker</small><h2>Fern</h2><small>H_BOW</small></div><div>Đánh xa<br>Tầm 6.2 · 1.54s/đòn</div><div>Hawk Eye · +40% damage to flying and ranged enemies.<br>Hệ số 1,4 chỉ áp dụng một lần dù mục tiêu vừa bay vừa đánh xa.</div><strong>＋</strong></summary><article><small>HP 350 · ATK 104 · Giáp 20 · Tốc chạy 2.5 · Db.cs L393</small><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>157   string sprite = frost ? &quot;arrow_frost&quot; : u.hero.id == &quot;H_BOW&quot; &amp;&amp; u.form &gt;= 3 ? &quot;arrow_leaf&quot; : u.hero.proj;</pre></details><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>256   if (src.hero.id == &quot;H_BOW&quot; &amp;&amp; (e.flying || !e.melee)) m *= 1.4f;</pre></details><section><b>F2A · Multishot</b> <small>Chủ động 4.5s · multishot</small><p>Fires 5 arrows spread over the closest enemies, 100% ATK each.</p><details class=code><summary>BattleSkills.cs · L351</summary><pre>case &quot;multishot&quot;:
+{
+    if (dist &gt; u.range + 0.5f) return false;
+    if (Closest(u.pos, u.range + 2f).Count == 0) return false;
+    float dmg = u.Atk; bool frost = u.Has(&quot;frost_arrows&quot;); string sprite = frost ? &quot;arrow_frost&quot; : u.form &gt;= 3 ? &quot;arrow_leaf&quot; : &quot;arrow&quot;;
+    Strike(u, () =&gt;
+    {
+        var l = Closest(u.pos, u.range + 2f);
+        for (int i = 0; i &lt; 5 &amp;&amp; l.Count &gt; 0; i++) Shoot(u, l[i % l.Count], sprite, 12f + i, p =&gt; ArrowHit(u, p.target, dmg, frost, sprite, 0));
+    });
+    onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}</pre></details></section><section><b>F2B · Power Shot</b> <small>Chủ động 5s · power_shot</small><p>A heavy arrow that goes through every enemy in its path for 280% ATK.</p><details class=code><summary>BattleSkills.cs · L364</summary><pre>case &quot;power_shot&quot;:
+{
+    if (dist &gt; u.range + 1f) return false;
+    float dmg = u.Atk * 2.8f;
+    Strike(u, () =&gt;
+    {
+        Vector2 a = u.pos, d = !t.dead &amp;&amp; (t.pos - a).sqrMagnitude &gt; 0.01f ? (t.pos - a).normalized : dir;
+        var done = new HashSet&lt;Unit&gt;();
+        var pr = ShootAt(u, a + d * 11f + new Vector2(0, 0.6f), &quot;arrow_power&quot;, 18f, null);
+        pr.onMove = p =&gt;
+        {
+            Vector2 q = p.pos - new Vector2(0, 0.7f);
+            // whoever stands in the lane is hit when the arrow gets there, not while it is still on its way
+            foreach (var e in InLine(enemies, q - d * 1.2f, d, 1.2f, 0.7f))
+                if (Vector2.Dot(e.pos - q, d) &lt;= 0.2f &amp;&amp; done.Add(e)) { Damage(u, e, dmg, DmgKind.Skill); onVfx?.Invoke(&quot;crit_hit&quot;, e.pos + Chest, 1f); onSfx?.Invoke(&quot;hit_heavy&quot;); }
+        };
+    });
+    onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}</pre></details></section><section><b>F3A · Frost Arrows</b> <small>Đòn thường  · frost_arrows</small><p>Arrows slow by 35% for 2s and deal +20% damage to slowed enemies.</p><details class=code><summary>BattleSkills.cs · 3 vị trí</summary><pre>156   bool frost = u.Has(&quot;frost_arrows&quot;);
+355   float dmg = u.Atk; bool frost = u.Has(&quot;frost_arrows&quot;); string sprite = frost ? &quot;arrow_frost&quot; : u.form &gt;= 3 ? &quot;arrow_leaf&quot; : &quot;arrow&quot;;
+398   var p = ShootAt(u, q, u.Has(&quot;frost_arrows&quot;) ? &quot;arrow_frost&quot; : &quot;arrow_leaf&quot;, 26f, pp =&gt;</pre></details></section><section><b>F3B · Eagle Eye</b> <small>Bị động  · eagle_eye</small><p>+2.5 range, and up to +45% damage the farther away the target is.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>119   if (u.Has(&quot;eagle_eye&quot;)) u.range += 2.5f;</pre></details><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>173   if (u.Has(&quot;eagle_eye&quot;)) k += 0.45f * Mathf.Clamp01((Vector2.Distance(u.pos, t.pos) - 2f) / 6f);</pre></details></section><section><b>F4A · Arrow Rain</b> <small>Chủ động 8s · arrow_rain</small><p>Arrows rain on an area for 3s: 45% ATK ten times to everyone inside.</p><details class=code><summary>BattleSkills.cs · L384</summary><pre>case &quot;arrow_rain&quot;:
+{
+    if (dist &gt; u.range + 1.5f) return false;
+    Vector2 at = BestSpot(u, u.range + 1.5f, 2.3f); float dmg = u.Atk * 0.45f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.3f, dur = 3.3f, tick = 99f, color = Pal.Green });
+    AddZone(new Zone
+    {
+        kind = ZoneKind.Vfx, pos = at, dur = 3.02f, tick = 0.3f,
+        onTick = z =&gt;
+        {
+            for (int k = 0; k &lt; 3; k++)
+            {
+                bool first = k == 0;      // the volley hurts when it comes down
+                Vector2 q = at + new Vector2(Rand(-1.9f, 1.9f), Rand(-1.3f, 1.3f));
+                var p = ShootAt(u, q, u.Has(&quot;frost_arrows&quot;) ? &quot;arrow_frost&quot; : &quot;arrow_leaf&quot;, 26f, pp =&gt;
+                {
+                    onVfx?.Invoke(&quot;hit_spark&quot;, pp.to, 0.7f);
+                    if (!first) return;
+                    onSfx?.Invoke(&quot;hit_arrow&quot;);
+                    foreach (var e in InRadius(enemies, at, 2.3f)) Damage(u, e, dmg, DmgKind.Skill);
+                });
+                p.pos = p.from = q + new Vector2(1.6f, 7f);
+            }
+        },
+    });
+    onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}
+// ---- Pip</pre></details></section><section><b>F4B · Ricochet Gale</b> <small>Đòn thường  · ricochet</small><p>Arrows bounce to 2 more enemies for 65% damage each.</p><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>158   Shoot(u, t, sprite, 14f, p =&gt; ArrowHit(u, p.target, dmg, frost, sprite, u.Has(&quot;ricochet&quot;) ? 2 : 0));</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Support</small><h2>Pip</h2><small>H_MAGE</small></div><div>Đánh xa<br>Tầm 5.8 · 2.08s/đòn</div><div>Arcane Splash · His orbs burst: everyone next to the target takes 50% of the damage.</div><strong>＋</strong></summary><article><small>HP 350 · ATK 128 · Giáp 20 · Tốc chạy 2.4 · Db.cs L402</small><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>177   if (u.hero.id == &quot;H_MAGE&quot;) foreach (var e in InRadius(enemies, at, 1.1f)) if (e != t) Damage(u, e, dmg * 0.5f, DmgKind.Basic);</pre></details><section><b>F2A · Fireball</b> <small>Chủ động 5s · fireball</small><p>Explodes for 210% ATK in an area and burns for 25% ATK per second for 3s.</p><details class=code><summary>BattleSkills.cs · L413</summary><pre>case &quot;fireball&quot;:
+{
+    if (dist &gt; u.range + 1.5f) return false;
+    float dmg = u.Atk * 2.1f, burn = u.Atk * 0.25f;
+    Strike(u, () =&gt; Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, &quot;fireball&quot;, 10f, p =&gt;
+    {
+        Vector2 at = p.to - new Vector2(0, 0.6f);
+        onVfx?.Invoke(&quot;explosion_big&quot;, at, 1f); onSfx?.Invoke(&quot;explosion&quot;);
+        foreach (var e in InRadius(enemies, at, 1.7f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, &quot;burn&quot;, burn, 3f, 1); }
+    }));
+    onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}</pre></details></section><section><b>F2B · Chain Spark</b> <small>Đòn thường  · chain_spark</small><p>Attacks turn into lightning that jumps to 2 more enemies for 55% damage.</p><details class=code><summary>BattleSkills.cs · 1 vị trí</summary><pre>155   if (u.Has(&quot;chain_spark&quot;)) { Chain(u, t, dmg); return; }</pre></details></section><section><b>F3A · Frost Nova</b> <small>Chủ động 7s · frost_nova</small><p>Freezes a large area for 1.5s and deals 150% ATK.</p><details class=code><summary>BattleSkills.cs · L426</summary><pre>case &quot;frost_nova&quot;:
+{
+    if (dist &gt; u.range + 1f) return false;
+    Vector2 at = BestSpot(u, u.range + 1f, 2.5f);
+    Strike(u, () =&gt;
+    {
+        float dmg = u.Atk * 1.5f;
+        onVfx?.Invoke(&quot;ice_burst&quot;, at, 1.6f); onSfx?.Invoke(&quot;ice&quot;);
+        After(IceHit, () =&gt;
+        {
+            onVfx?.Invoke(&quot;frost_ground&quot;, at, 1.4f);
+            foreach (var e in InRadius(enemies, at, 2.5f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 1.5f); Slow(e, 0.4f, 3f); }
+        });
+    });
+    return true;
+}</pre></details></section><section><b>F3B · Arcane Focus</b> <small>Bị động  · arcane_focus</small><p>Skills recharge 30% faster and deal +25% damage. Every 4th attack explodes for 120% ATK.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>120   if (u.Has(&quot;arcane_focus&quot;)) { u.cdr += 0.3f; u.skillDmgPct += 0.25f; }</pre></details><details class=code><summary>BattleSkills.cs · 2 vị trí</summary><pre>159   if (u.Has(&quot;arcane_focus&quot;) &amp;&amp; u.basicCount % 4 == 0) Burst(u, t, dmg);
+205   if (u.Has(&quot;arcane_focus&quot;) &amp;&amp; u.basicCount % 4 == 0 &amp;&amp; hit.Count &gt; 0) Burst(u, hit[0], dmg);</pre></details></section><section><b>F4A · Meteor Storm</b> <small>Chủ động 9s · meteor_storm</small><p>Drops 7 meteors on random enemies, 140% ATK each in an area.</p><details class=code><summary>BattleSkills.cs · L442</summary><pre>case &quot;meteor_storm&quot;:
+{
+    if (dist &gt; 8f) return false;
+    float dmg = u.Atk * 1.4f;
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos, 1.3f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    for (int k = 0; k &lt; 7; k++) After(0.1f + 0.26f * k, () =&gt;
+    {
+        var e = RandomOf(enemies);
+        if (e == null) return;
+        Vector2 at = e.pos;
+        var p = ShootAt(u, at + new Vector2(0, 0.4f), &quot;fireball&quot;, 17f, pp =&gt;
+        {
+            onVfx?.Invoke(&quot;explosion_big&quot;, at, 0.85f); onSfx?.Invoke(&quot;explosion&quot;);
+            foreach (var o in InRadius(enemies, at, 1.4f)) Damage(u, o, dmg, DmgKind.Skill);
+        });
+        p.pos = p.from = at + new Vector2(2.4f, 8f); p.scale = 1.3f;
+    });
+    return true;
+}</pre></details></section><section><b>F4B · Astral Beam</b> <small>Chủ động 8s · astral_beam</small><p>Fires a beam for 2s that deals 30% ATK every 0.1s to everything in it.</p><details class=code><summary>BattleSkills.cs · L461</summary><pre>case &quot;astral_beam&quot;:
+{
+    if (dist &gt; 8f) return false;
+    BeginCast(u, &quot;beam&quot;, 0.45f, t.pos, t);
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos, 1f);
+    return true;
+}</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Attacker</small><h2>Bo</h2><small>H_HOOK</small></div><div>Đánh xa<br>Tầm 3.4 · 1.82s/đòn</div><div>Drag · Each hit pulls the target closer and brings flying enemies down for 3s.</div><strong>＋</strong></summary><article><small>HP 560 · ATK 98 · Giáp 28 · Tốc chạy 2.7 · Db.cs L412</small><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>185   case &quot;H_HOOK&quot;:</pre></details><section><b>F2A · Reel In</b> <small>Chủ động 5s · reel_in</small><p>Harpoons the enemy furthest away and yanks it next to him: 200% ATK and a 1.5s stun.</p><details class=code><summary>BattleTraits.cs · L343</summary><pre>case &quot;reel_in&quot;:
+{
+    Unit far = null; float bd = 2.2f;
+    foreach (var e in enemies)
+    {
+        if (!e.Targetable || e.pos.y &gt; Db.FieldTop - 1.5f) continue;
+        float d = Vector2.Distance(e.pos, u.pos);
+        if (d &gt; bd &amp;&amp; d &lt; 10f) { bd = d; far = e; }
+    }
+    if (far == null) { if (dist &gt; 3f) return false; far = t; }
+    var v = far; float dmg = u.Atk * 2f;
+    Strike(u, () =&gt; Shoot(u, v, &quot;harpoon&quot;, 26f, p =&gt;
+    {
+        if (v.dead) return;
+        Vector2 side = new Vector2(v.pos.x &gt;= u.pos.x ? 1f : -1f, 0.35f).normalized;
+        LightLine(u.pos + Chest, v.pos + Chest);
+        if (v.enemy.flying) v.groundT = 3f;
+        onVfx?.Invoke(&quot;crit_hit&quot;, v.pos + Chest, 1f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+        Damage(u, v, dmg, DmgKind.Skill); OnHeroHit(u, v);
+        if (v.dead) return;
+        if (u.Has(&quot;barbed&quot;)) { AddDot(u, v, &quot;bleed&quot;, u.Atk * 0.12f, 4f, 4); v.vulnT = 4f; v.vulnPct = Mathf.Max(v.vulnPct, 0.15f); }
+        if (v.enemy.type != EnemyType.Boss) { v.airFrom = v.pos; v.airTo = u.pos + side * 1.2f; v.airT = v.airMax = 0.35f; v.casting = null; v.strike = null; }
+        Stun(v, 1.5f);
+    }).scale = 1.3f);
+    return true;
+}</pre></details></section><section><b>F2B · Barbed Hook</b> <small>Bị động  · barbed</small><p>Hooked enemies bleed for 12% ATK per second (up to 4 stacks) and take 15% more damage for 4s.</p><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>221   if (u.Has(&quot;barbed&quot;)) { AddDot(u, t, &quot;bleed&quot;, u.Atk * 0.12f, 4f, 4); t.vulnT = 4f; t.vulnPct = Mathf.Max(t.vulnPct, 0.15f); }
+363   if (u.Has(&quot;barbed&quot;)) { AddDot(u, v, &quot;bleed&quot;, u.Atk * 0.12f, 4f, 4); v.vulnT = 4f; v.vulnPct = Mathf.Max(v.vulnPct, 0.15f); }</pre></details></section><section><b>F3A · Tidal Wave</b> <small>Chủ động 8s · tidal_wave</small><p>A wave throws back everyone nearby: 160% ATK, then 40% slower for 3s.</p><details class=code><summary>BattleTraits.cs · L369</summary><pre>case &quot;tidal_wave&quot;:
+{
+    if (dist &gt; 4f) return false;
+    Vector2 c = u.pos; float dmg = u.Atk * 1.6f;
+    onVfx?.Invoke(&quot;water_wave&quot;, c + new Vector2(0, 1.6f), 1.25f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    After(WaveHit, () =&gt; { foreach (var e in InRadius(enemies, c, 4.5f)) { Damage(u, e, dmg, DmgKind.Skill); Knockback(e, (e.pos - c).normalized + new Vector2(0, 0.8f), 2.4f, 0.3f); Slow(e, 0.4f, 3f); } });
+    return true;
+}</pre></details></section><section><b>F3B · Anchor Smash</b> <small>Đòn thường  · anchor_smash</small><p>Every 3rd attack the anchor lands on the target: 180% ATK around it and a 1s stun.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>225   if (u.Has(&quot;anchor_smash&quot;) &amp;&amp; u.basicCount % 3 == 0)</pre></details></section><section><b>F4A · Kraken</b> <small>Chủ động 10s · kraken</small><p>Tentacles hold everyone in a large area for 2.5s: 60% ATK five times.</p><details class=code><summary>BattleTraits.cs · L377</summary><pre>case &quot;kraken&quot;:
+{
+    if (dist &gt; 7f) return false;
+    Vector2 at = BestSpot(u, 7f, 2.6f); float dmg = u.Atk * 0.6f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.6f, dur = 2.5f, tick = 99f, color = Pal.Cyan });
+    onVfx?.Invoke(&quot;water_wave&quot;, at, 1f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    for (int k = 0; k &lt; 4; k++) { float a = k * Mathf.PI / 2f + 0.7f; Summon(u, &quot;S_TENTACLE&quot;, at + new Vector2(Mathf.Cos(a) * 1.8f, Mathf.Sin(a) * 1.2f), 2.5f); }
+    AddZone(new Zone
+    {
+        kind = ZoneKind.Vfx, pos = at, dur = 2.52f, tick = 0.5f,
+        onTick = z =&gt; { foreach (var e in InRadius(enemies, at, 2.6f)) { Damage(u, e, dmg, DmgKind.Skill); Stun(e, 0.8f); } onSfx?.Invoke(&quot;hit_melee&quot;); },
+    });
+    return true;
+}
+// ---- Morrow</pre></details></section><section><b>F4B · Captain's Orders</b> <small>Bị động  · captains_orders</small><p>The whole team deals 30% more damage to stunned and slowed enemies.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>258   if ((t.stunT &gt; 0 || t.slowT &gt; 0) &amp;&amp; AnyHero(&quot;captains_orders&quot;)) m *= 1.3f;</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Support</small><h2>Morrow</h2><small>H_NECRO</small></div><div>Đánh xa<br>Tầm 5.2 · 1.82s/đòn</div><div>Gravecall · Starts with a skeleton. Every 3rd monster that dies rises as another one (up to 3).<br>Vào trận gọi 1 xương. Corpse Blast cần xương của chính Morrow ở gần địch.</div><strong>＋</strong></summary><article><small>HP 380 · ATK 84 · Giáp 20 · Tốc chạy 2.3 · Db.cs L421</small><details class=code><summary>BattleTraits.cs · 3 vị trí</summary><pre>104   if (u.hero.id == &quot;H_NECRO&quot;) Raise(u, u.pos + new Vector2(Rand(-0.6f, 0.6f), 1.3f));
+188   case &quot;H_NECRO&quot;:
+283   if (u.hero.id == &quot;H_NECRO&quot;)</pre></details><section><b>F2A · Raise Dead</b> <small>Chủ động 7s · raise_dead</small><p>Raises 2 skeletons at once.</p><details class=code><summary>BattleTraits.cs · L392</summary><pre>case &quot;raise_dead&quot;:
+{
+    if (CountOf(u, &quot;S_SKEL&quot;) &gt;= SkeletonMax(u)) return false;
+    for (int k = -1; k &lt;= 1; k += 2) Raise(u, u.pos + new Vector2(0.9f * k, 1f));
+    onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}</pre></details></section><section><b>F2B · Soul Curse</b> <small>Đòn thường  · soul_curse</small><p>His bolts curse: the target takes 25% more damage for 4s, and always rises as a skeleton when it dies.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>193   if (u.Has(&quot;soul_curse&quot;)) { e.vulnT = 4f; e.vulnPct = Mathf.Max(e.vulnPct, 0.25f); e.cursedBy = u; e.curseT = 4f; }</pre></details></section><section><b>F3A · Corpse Blast</b> <small>Chủ động 7s · corpse_blast</small><p>All of his skeletons burst: 220% ATK around each of them.</p><details class=code><summary>BattleTraits.cs · L399</summary><pre>case &quot;corpse_blast&quot;:
+{
+    if (CountOf(u, &quot;S_SKEL&quot;) == 0 || dist &gt; 8f) return false;
+    bool any = false;
+    foreach (var h in heroes) if (h.summon &amp;&amp; !h.dead &amp;&amp; h.owner == u &amp;&amp; h.hero.id == &quot;S_SKEL&quot; &amp;&amp; InRadius(enemies, h.pos, 1.7f).Count &gt; 0) any = true;
+    if (!any) return false;
+    Strike(u, () =&gt;
+    {
+        foreach (var h in heroes.ToArray())
+            if (h.summon &amp;&amp; !h.dead &amp;&amp; h.owner == u &amp;&amp; h.hero.id == &quot;S_SKEL&quot;) { BoomAt(u, h.pos, 1.8f, u.Atk * 2.2f); Kill(h, null); }
+    });
+    return true;
+}</pre></details></section><section><b>F3B · Grave Guard</b> <small>Bị động  · grave_guard</small><p>Skeletons get +60% HP and ATK, and he can keep 5 of them.</p><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>41   if (id == &quot;S_SKEL&quot; &amp;&amp; o.Has(&quot;grave_guard&quot;)) { u.hpPct += 0.6f; u.atkPct += 0.6f; }
+58   static int SkeletonMax(Unit u) =&gt; (u.Has(&quot;grave_guard&quot;) ? 5 : 3) + (u.Has(&quot;endless_army&quot;) ? 3 : 0);</pre></details></section><section><b>F4A · Bone Colossus</b> <small>Chủ động 16s · bone_colossus</small><p>Raises a giant of bones that sweeps through whole groups. It fights until it falls.</p><details class=code><summary>BattleTraits.cs · L412</summary><pre>case &quot;bone_colossus&quot;:
+{
+    if (CountOf(u, &quot;S_COLOSSUS&quot;) &gt; 0) return false;
+    Summon(u, &quot;S_COLOSSUS&quot;, u.pos + new Vector2(0, 1.5f));
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos + new Vector2(0, 1.5f), 1.4f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}
+// ---- Otto</pre></details></section><section><b>F4B · Endless Army</b> <small>Bị động  · endless_army</small><p>Every monster that dies rises for him. +3 skeletons at once.</p><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>58   static int SkeletonMax(Unit u) =&gt; (u.Has(&quot;grave_guard&quot;) ? 5 : 3) + (u.Has(&quot;endless_army&quot;) ? 3 : 0);
+286   if (t.cursedBy == u || u.Has(&quot;endless_army&quot;) || u.deaths % 3 == 0) { Vector2 at = t.pos; var o = u; later.Add(() =&gt; Raise(o, at)); }</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Support</small><h2>Otto</h2><small>H_TINK</small></div><div>Đánh xa<br>Tầm 4.6 · 1.67s/đòn</div><div>Turret · Sets up a turret ahead of him. A broken one is rebuilt after 8s.<br>Dựng trụ khi vào trận. Twin Turrets tăng giới hạn từ 1 lên 2 trụ.</div><strong>＋</strong></summary><article><small>HP 400 · ATK 80 · Giáp 24 · Tốc chạy 2.3 · Db.cs L430</small><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>103   if (u.hero.id == &quot;H_TINK&quot;) for (int i = 0; i &lt; TurretMax(u); i++) BuildTurret(u);
+121   if (u.hero.id == &quot;H_TINK&quot; &amp;&amp; !rush &amp;&amp; CountOf(u, &quot;S_TURRET&quot;, &quot;S_FLAMER&quot;) &lt; TurretMax(u))</pre></details><section><b>F2A · Flame Turret</b> <small>Bị động  · flame_turret</small><p>His turrets spit fire: short range, but they burn everyone in front of them.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>64   bool flame = u.Has(&quot;flame_turret&quot;);</pre></details></section><section><b>F2B · Twin Turrets</b> <small>Bị động  · twin_turrets</small><p>He keeps 2 turrets running.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>57   static int TurretMax(Unit u) =&gt; u.Has(&quot;twin_turrets&quot;) ? 2 : 1;</pre></details></section><section><b>F3A · Barricade</b> <small>Chủ động 9s · barricade</small><p>Builds a spiked wall that enemies attack first. It throws 30% of melee damage back.</p><details class=code><summary>BattleTraits.cs · L420</summary><pre>case &quot;barricade&quot;:
+{
+    if (dist &gt; 8f || CountOf(u, &quot;S_WALL&quot;) &gt; 1) return false;
+    Vector2 at = u.pos + dir * Mathf.Clamp(dist - 1.5f, 1.5f, 4f);
+    Summon(u, &quot;S_WALL&quot;, at, 12f);
+    onVfx?.Invoke(&quot;ground_slam&quot;, at, 0.7f); onSfx?.Invoke(&quot;shield&quot;);
+    return true;
+}</pre></details></section><section><b>F3B · Overclock</b> <small>Bị động  · overclock</small><p>Turrets fire 60% faster.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>40   if ((id == &quot;S_TURRET&quot; || id == &quot;S_FLAMER&quot;) &amp;&amp; o.Has(&quot;overclock&quot;)) u.aspdPct += 0.6f;</pre></details></section><section><b>F4A · Clockwork Titan</b> <small>Chủ động 16s · titan</small><p>Builds a walking machine that smashes groups for 14s.</p><details class=code><summary>BattleTraits.cs · L428</summary><pre>case &quot;titan&quot;:
+{
+    Summon(u, &quot;S_TITAN&quot;, u.pos + new Vector2(0, 1.4f), 14f);
+    onVfx?.Invoke(&quot;ground_slam&quot;, u.pos + new Vector2(0, 1.4f), 1f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    return true;
+}
+// ---- Mira</pre></details></section><section><b>F4B · Scrap Bombs</b> <small>Bị động  · scrap_bombs</small><p>A broken turret explodes for 300% ATK and is rebuilt after 2s.</p><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>85   o.traitT = o.Has(&quot;scrap_bombs&quot;) ? 2f : 8f;
+86   if (o.Has(&quot;scrap_bombs&quot;)) BoomAt(o, t.pos, 1.8f, o.Atk * 3f);</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Support</small><h2>Mira</h2><small>H_HEAL</small></div><div>Đánh xa<br>Tầm 5.4 · 1.67s/đòn</div><div>Mending Light · Heals the most wounded ally for 100% ATK. Attacks only when nobody is hurt.<br>Mira xét đồng minh trong tầm + 2,5. Chọn điểm HP / HP tối đa thấp nhất dưới 0,93, cộng 0,25 nếu là lính triệu hồi. Không có ai đạt thì đánh thường.</div><strong>＋</strong></summary><article><small>HP 390 · ATK 92 · Giáp 22 · Tốc chạy 2.4 · Db.cs L439</small><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>365   if (ready &amp;&amp; u.isHero &amp;&amp; u.atkTimer &lt;= 0 &amp;&amp; u.hero.id == &quot;H_HEAL&quot; &amp;&amp; Mend(u)) { u.atkTimer = u.AttackInterval; u.Swing(SwingTime); return; }</pre></details><section><b>F2A · Sanctuary</b> <small>Chủ động 8s · sanctuary</small><p>Blesses the ground for 4s: allies in it heal 40% ATK twice a second.</p><details class=code><summary>BattleTraits.cs · L435</summary><pre>case &quot;sanctuary&quot;:
+{
+    Unit w = Wounded(0.75f);
+    if (w == null) return false;
+    Vector2 at = w.pos;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = at, radius = 2.4f, dur = 4f, tick = 99f, color = Pal.Yellow });
+    AddZone(new Zone { kind = ZoneKind.Vfx, pos = at, dur = 4.02f, tick = 0.5f, onTick = z =&gt; { foreach (var h in InRadius(heroes, at, 2.4f)) { Heal(u, h, u.Atk * 0.4f); onVfx?.Invoke(&quot;heal&quot;, h.pos, 0.5f); } } });
+    onSfx?.Invoke(&quot;heal&quot;);
+    return true;
+}</pre></details></section><section><b>F2B · Overflow</b> <small>Bị động  · overflow</small><p>Healing above full HP becomes a shield, up to 25% of max HP.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>741   if (src != null &amp;&amp; src.Has(&quot;overflow&quot;) &amp;&amp; extra &gt; 1f &amp;&amp; cap &gt; 1f) t.shields.Add(new ShieldLayer { amount = Mathf.Min(extra, cap), time = 6f });</pre></details></section><section><b>F3A · Purify</b> <small>Chủ động 7s · purify</small><p>Frees the team from stuns, slows and poison, keeps them off for 3s and cuts damage taken by 20%.</p><details class=code><summary>BattleTraits.cs · L445</summary><pre>case &quot;purify&quot;:
+{
+    bool need = false; int hurt = 0;
+    foreach (var h in heroes) if (!h.dead &amp;&amp; !h.summon) { if (h.HasDebuff) need = true; if (h.hp &lt; h.maxHp * 0.7f) hurt++; }
+    if (!need &amp;&amp; hurt &lt; 2) return false;
+    foreach (var h in heroes)
+    {
+        if (h.dead) continue;
+        h.stunT = h.slowT = h.vulnT = 0; h.dots.Clear(); h.immuneT = 3f;
+        h.AddBuff(&quot;purify&quot;, 3f, dr: 0.2f);
+        if (!h.summon) onVfx?.Invoke(&quot;shield_up&quot;, h.pos, 0.7f);
+    }
+    onSfx?.Invoke(&quot;shield&quot;);
+    return true;
+}</pre></details></section><section><b>F3B · Chain of Light</b> <small>Đòn thường  · chain_light</small><p>Her light jumps to 2 more wounded allies for 60%.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>151   for (int k = 0; k &lt; (u.Has(&quot;chain_light&quot;) ? 3 : 1) &amp;&amp; worst != null; k++)</pre></details></section><section><b>F4A · Second Dawn</b> <small>Bị động  · second_dawn</small><p>The first hero to fall in each battle gets up again with 60% HP.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>172   if (dawnUsed || !AnyHero(&quot;second_dawn&quot;)) return false;</pre></details></section><section><b>F4B · Judgement</b> <small>Chủ động 9s · judgement</small><p>Light strikes every enemy for 170% ATK and heals the whole team for 80% ATK.</p><details class=code><summary>BattleTraits.cs · L460</summary><pre>case &quot;judgement&quot;:
+{
+    if (dist &gt; 9f) return false;
+    Strike(u, () =&gt;
+    {
+        float dmg = u.Atk * 1.7f;
+        foreach (var e in enemies.ToArray())
+        {
+            if (!e.Targetable || e.pos.y &gt; Db.FieldTop - 1f) continue;
+            onVfx?.Invoke(&quot;summon_beam&quot;, e.pos, 0.7f);
+            After(BeamHit, () =&gt; Damage(u, e, dmg, DmgKind.Skill));
+        }
+        foreach (var h in heroes.ToArray()) if (!h.dead &amp;&amp; h.maxHp &lt; 900000f) { Heal(u, h, u.Atk * 0.8f); if (!h.summon) onVfx?.Invoke(&quot;heal&quot;, h.pos, 0.7f); }
+        onSfx?.Invoke(&quot;lightning&quot;);
+    });
+    return true;
+}
+// ---- Jinx</pre></details></section></article></details><details class="unit" data-kind="Hero" data-camp=""><summary><div><small>Hero / Attacker</small><h2>Jinx</h2><small>H_LUCK</small></div><div>Đánh xa<br>Tầm 5.4 · 1.43s/đòn</div><div>Lucky Draw · Each card deals between 50% and 200% damage.</div><strong>＋</strong></summary><article><small>HP 370 · ATK 107 · Giáp 20 · Tốc chạy 2.6 · Db.cs L448</small><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>198   case &quot;H_LUCK&quot;:
+288   else if (u.hero.id == &quot;H_LUCK&quot; &amp;&amp; u.Has(&quot;pickpocket&quot;) &amp;&amp; run.pickGold &lt; 80)</pre></details><section><b>F2A · Dice Roll</b> <small>Chủ động 5s · dice_roll</small><p>Throws a die: 60% ATK in an area for every pip. A 6 also stuns for 1.2s.</p><details class=code><summary>BattleTraits.cs · L478</summary><pre>case &quot;dice_roll&quot;:
+{
+    if (dist &gt; u.range + 1.5f) return false;
+    int r = 1 + rng.Next(6);
+    Strike(u, () =&gt; Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, &quot;die&quot;, 9f, p =&gt; { BoomAt(u, p.to - new Vector2(0, 0.6f), 1.7f, u.Atk * 0.6f * r, r == 6 ? 1.2f : 0f); }, 1.6f).scale = 1.3f);
+    onText?.Invoke(u, &quot;ROLLS &quot; + r + (r == 6 ? &quot;!&quot; : &quot;&quot;), r &gt;= 5 ? Pal.Yellow : Color.white);
+    return true;
+}</pre></details></section><section><b>F2B · Pickpocket</b> <small>Bị động  · pickpocket</small><p>Every monster your team kills drops 8 gold for the next spins (up to 80 a wave).</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>288   else if (u.hero.id == &quot;H_LUCK&quot; &amp;&amp; u.Has(&quot;pickpocket&quot;) &amp;&amp; run.pickGold &lt; 80)</pre></details></section><section><b>F3A · Full House</b> <small>Đòn thường  · full_house</small><p>Every 4th throw is a royal card: it hits 3 enemies at full luck.</p><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>199   if (u.Has(&quot;full_house&quot;) &amp;&amp; u.basicCount % 4 == 0)</pre></details></section><section><b>F3B · Wild Card</b> <small>Chủ động 9s · wild_card</small><p>Readies all skills of your strongest other hero, who also attacks 30% faster for 5s.</p><details class=code><summary>BattleTraits.cs · L486</summary><pre>case &quot;wild_card&quot;:
+{
+    Unit best = null;
+    foreach (var h in heroes) if (!h.dead &amp;&amp; !h.summon &amp;&amp; h != u &amp;&amp; (best == null || h.level + (h.actives.Count &gt; 0 ? 3 : 0) &gt; best.level + (best.actives.Count &gt; 0 ? 3 : 0))) best = h;
+    if (best == null) return false;
+    foreach (var a in best.actives) if (a.def.id == &quot;wild_card&quot;) return false;      // two Jinxes do not feed each other
+    best.FillSkills(1f);
+    best.AddBuff(&quot;wild&quot;, 5f, aspd: 0.3f);
+    onVfx?.Invoke(&quot;buff_up&quot;, best.pos, 1f); onText?.Invoke(best, &quot;WILD!&quot;, Pal.Pink); onSfx?.Invoke(&quot;skill_cast&quot;);
+    return true;
+}</pre></details></section><section><b>F4A · Jackpot</b> <small>Chủ động 10s · jackpot</small><p>Spins 3 reels: swords hit all enemies, hearts heal the team, stars stun. Three of a kind count triple.</p><details class=code><summary>BattleTraits.cs · L497</summary><pre>case &quot;jackpot&quot;:
+{
+    if (dist &gt; 8f) return false;
+    var n = new int[3];
+    for (int k = 0; k &lt; 3; k++) n[rng.Next(3)]++;
+    int three = Array.IndexOf(n, 3);
+    float mul = three &gt;= 0 ? 3f : 1f;
+    string[] w = { &quot;SWORDS&quot;, &quot;HEARTS&quot;, &quot;STARS&quot; };
+    onText?.Invoke(u, three &gt;= 0 ? &quot;JACKPOT! &quot; + w[three] : &quot;x&quot; + n[0] + &quot; SWORD  x&quot; + n[1] + &quot; HEART  x&quot; + n[2] + &quot; STAR&quot;, three &gt;= 0 ? Pal.Yellow : Color.white);
+    onVfx?.Invoke(&quot;coin_burst&quot;, u.pos, 1.2f); onSfx?.Invoke(&quot;skill_cast&quot;);
+    Strike(u, () =&gt;
+    {
+        foreach (var e in enemies.ToArray())
+        {
+            if (!e.Targetable || e.pos.y &gt; Db.FieldTop - 1f) continue;
+            if (n[0] &gt; 0) { Damage(u, e, u.Atk * 0.8f * n[0] * mul / (three == 0 ? 1.5f : 1f), DmgKind.Skill); onVfx?.Invoke(&quot;hit_slash&quot;, e.pos + Chest, 0.9f); }
+            if (n[2] &gt; 0) Stun(e, 0.6f * n[2] * mul / (three == 2 ? 2f : 1f));
+        }
+        if (n[1] &gt; 0) foreach (var h in heroes.ToArray()) if (!h.dead &amp;&amp; h.maxHp &lt; 900000f) { Heal(u, h, h.maxHp * 0.07f * n[1] * mul / (three == 1 ? 1.5f : 1f)); onVfx?.Invoke(&quot;heal&quot;, h.pos, 0.6f); }
+    });
+    return true;
+}</pre></details></section><section><b>F4B · High Roller</b> <small>Bị động  · high_roller</small><p>+1% damage for every 10 gold you still hold, up to +60%.</p><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>114   if (u.Has(&quot;high_roller&quot;)) u.dmgPct += Mathf.Min(0.6f, run.gold / 1000f);</pre></details></section></article></details><details class="unit" data-kind="Normal" data-camp="1"><summary><div><small>Normal / C1 · Melee</small><h2>Thorn Goblin</h2><small>mon_thorn_goblin</small></div><div>Cận chiến<br>Tầm 1.25 · 2.00s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 375 · ATK 19.5 · Giáp 23.4 · Tốc chạy 2 · Db.cs L469</small></article></details><details class="unit" data-kind="Normal" data-camp="1"><summary><div><small>Normal / C1 · Ranged</small><h2>Thorn Archer</h2><small>mon_thorn_archer</small></div><div>Đánh xa<br>Tầm 4.2 · 2.00s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 281 · ATK 18 · Giáp 17.6 · Tốc chạy 1.75 · Db.cs L470</small></article></details><details class="unit" data-kind="Normal" data-camp="1"><summary><div><small>Normal / C1 · Melee</small><h2>Thorn Sentry</h2><small>mon_thorn_sentry</small></div><div>Cận chiến<br>Tầm 2 · 2.00s/đòn</div><div>Xác suất đẩy lùi 10%</div><strong>＋</strong></summary><article><small>HP 430 · ATK 18.5 · Giáp 26 · Tốc chạy 1.75 · Db.cs L471</small></article></details><details class="unit" data-kind="Normal" data-camp="1"><summary><div><small>Normal / C1 · Swarmer</small><h2>Briarling</h2><small>mon_thorn_briar</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 188 · ATK 9.7 · Giáp 11.8 · Tốc chạy 3.6 · Db.cs L472</small></article></details><details class="unit" data-kind="Elite" data-camp="1"><summary><div><small>Elite / C1 · Brute</small><h2>Elder Shroom</h2><small>mon_thorn_shroom</small></div><div>Cận chiến<br>Tầm 1.4 · 2.00s/đòn</div><div>heal_slam · hồi 7s · Trong 2,6 ô → hồi 8% HP tối đa cho bản thân, gây 120% ATK trong 2,4 ô.</div><strong>＋</strong></summary><article><small>HP 7000 · ATK 37 · Giáp 440 · Tốc chạy 1.9 · Db.cs L473</small><details class=code><summary>BattleSkills.cs · L557</summary><pre>case &quot;heal_slam&quot;:
+{
+    if (dist &gt; 2.6f) return false;
+    BeginCast(u, &quot;heal_slam&quot;, 0.8f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = 2.4f, dur = 0.8f, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L636</summary><pre>case &quot;heal_slam&quot;:
+{
+    Heal(u, u, u.maxHp * 0.08f);
+    onVfx?.Invoke(&quot;heal&quot;, u.pos, 1.5f);
+    onVfx?.Invoke(u.enemy.id, u.pos, 0.9f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, u.pos, 2.4f)) Damage(u, h, u.Atk * 1.2f, DmgKind.Skill);
+    break;
+}</pre></details><details class=code><summary>Views.cs · 2 vị trí</summary><pre>46   { &quot;claw_swipe&quot;, 1 }, { &quot;axe_whirl&quot;, 2 }, { &quot;star_fall&quot;, 7 }, { &quot;mon_thorn_shroom&quot;, 7 }, { &quot;mon_sand_golem&quot;, 4 }, { &quot;mon_rock_geode&quot;, 4 },
+52   &quot;mon_thorn_shroom&quot;, &quot;mon_sand_golem&quot;, &quot;mon_sand_tyrant&quot;, &quot;mon_rock_geode&quot; };</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="1"><summary><div><small>Boss / C1 · Brute</small><h2>Redthorn Boar</h2><small>mon_thorn_boar</small></div><div>Cận chiến<br>Tầm 2.2 · 2.00s/đòn</div><div>boss_charge · hồi 5s · Trong 6,5 ô → khóa hướng, lao theo đường thẳng và đánh trúng các hero trên đường.</div><strong>＋</strong></summary><article><small>HP 11340 · ATK 52 · Giáp 708.8 · Tốc chạy 2.4 · Db.cs L474</small><details class=code><summary>BattleSkills.cs · L527</summary><pre>case &quot;boss_charge&quot;:
+{
+    // the boar paws the ground, then runs its lane
+    const float len = 6.5f;
+    if (dist &gt; len) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;charge&quot;, 0.9f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = len, width = 1.8f, arcDeg = 0, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L600</summary><pre>case &quot;charge&quot;:
+{
+    const float speed = 18f, nose = 1f;
+    Vector2 a = u.pos, dir = u.aimDir; float dmg = u.Atk * 2.2f;
+    onSfx?.Invoke(&quot;hit_heavy&quot;);
+    // it runs its lane and tramples each hero as it gets there
+    foreach (var h in InLine(heroes, a, dir, 6.5f, 0.9f))
+        After(Mathf.Max(0f, Vector2.Dot(h.pos - a, dir) - nose) / speed, () =&gt;
+        {
+            if (u.dead || h.dead) return;
+            Damage(u, h, dmg, DmgKind.Skill); onVfx?.Invoke(&quot;crit_hit&quot;, h.pos + Chest, 1f);
+            Knockback(h, new Vector2(-dir.y, dir.x) * (Rand() &lt; 0.5f ? 1 : -1), 1.4f, 0.25f);
+        });
+    for (int k = 0; k &lt; 4; k++) { Vector2 at = a + dir * (1.2f * k); After(1.2f * k / speed, () =&gt; onVfx?.Invoke(u.enemy.id, at, 0.9f)); }
+    u.kbVel = dir * speed; u.kbT = 0.3f;
+    break;
+}</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="2"><summary><div><small>Normal / C2 · Melee</small><h2>Eel Lancer</h2><small>mon_mire_eel</small></div><div>Cận chiến<br>Tầm 2 · 2.00s/đòn</div><div>Xác suất đẩy lùi 10%</div><strong>＋</strong></summary><article><small>HP 375 · ATK 19 · Giáp 23.4 · Tốc chạy 2 · Db.cs L480</small></article></details><details class="unit" data-kind="Normal" data-camp="2"><summary><div><small>Normal / C2 · Ranged</small><h2>Dartfly</h2><small>mon_mire_dartfly</small></div><div>Đánh xa<br>Tầm 4 · 1.33s/đòn</div><div>Bay · nhận 50% sát thương cận chiến khi chưa bị kéo xuống</div><strong>＋</strong></summary><article><small>HP 260 · ATK 14 · Giáp 15 · Tốc chạy 2.2 · Db.cs L478</small></article></details><details class="unit" data-kind="Normal" data-camp="2"><summary><div><small>Normal / C2 · Melee</small><h2>Shellback</h2><small>mon_mire_shellback</small></div><div>Cận chiến<br>Tầm 1.25 · 2.00s/đòn</div><div>Khiên đầu trận 100%</div><strong>＋</strong></summary><article><small>HP 440 · ATK 28 · Giáp 29.3 · Tốc chạy 2.2 · Db.cs L477</small></article></details><details class="unit" data-kind="Normal" data-camp="2"><summary><div><small>Normal / C2 · Swarmer</small><h2>Tadling</h2><small>mon_mire_tadling</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 188 · ATK 9.7 · Giáp 11.8 · Tốc chạy 3.8 · Db.cs L476</small></article></details><details class="unit" data-kind="Elite" data-camp="2"><summary><div><small>Elite / C2 · Ranged</small><h2>Mire Hexer</h2><small>mon_mire_hexer</small></div><div>Đánh xa<br>Tầm 5.5 · 1.33s/đòn</div><div>heavy_bolt · hồi 4.5s · Chọn hero xa nhất. Nếu xa hơn 12 ô thì không bắn, kể cả khi có hero khác gần hơn.</div><strong>＋</strong></summary><article><small>HP 6773 · ATK 36 · Giáp 423.3 · Tốc chạy 2 · Db.cs L481</small><details class=code><summary>BattleSkills.cs · L546</summary><pre>case &quot;heavy_bolt&quot;:
+{
+    // aims at the hero furthest away (back line)
+    Unit far = null; float bd = -1;
+    foreach (var h in heroes) { if (!h.Targetable) continue; float d = Vector2.Distance(h.pos, u.pos); if (d &gt; bd) { bd = d; far = h; } }
+    if (far == null || bd &gt; 12f) return false;
+    BeginCast(u, &quot;heavy_bolt&quot;, 0.6f, far.pos, far);
+    Vector2 d2 = (far.pos - u.pos).normalized;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(d2.y, d2.x) * Mathf.Rad2Deg, length = bd, width = 0.5f, arcDeg = 0, dur = 0.6f, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L626</summary><pre>case &quot;heavy_bolt&quot;:
+{
+    var t = u.castTarget;
+    if (t == null || t.dead) t = Nearest(u, heroes);
+    if (t == null) break;
+    float dmg = u.Atk * 2.5f;
+    var p = Shoot(u, t, u.enemy.proj, 13f, pr =&gt; { if (pr.target != null &amp;&amp; !pr.target.dead) { Damage(u, pr.target, dmg, DmgKind.Skill); onVfx?.Invoke(u.enemy.id, pr.target.pos + new Vector2(0, 0.7f), 1f); onSfx?.Invoke(&quot;hit_heavy&quot;); } });
+    p.scale = 1.8f;
+    break;
+}</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="2"><summary><div><small>Boss / C2 · Brute</small><h2>Gnash the Maw</h2><small>mon_mire_gnash</small></div><div>Cận chiến<br>Tầm 2.6 · 2.00s/đòn</div><div>boss_sweep · hồi 6.5s · Quét hình quạt 130° theo hướng đã khóa, gây sát thương và đẩy lùi.</div><strong>＋</strong></summary><article><small>HP 11340 · ATK 56.5 · Giáp 708.8 · Tốc chạy 2 · Db.cs L482</small><details class=code><summary>BattleSkills.cs · L537</summary><pre>case &quot;sweep&quot;: case &quot;boss_sweep&quot;:
+{
+    float r = boss ? 3.6f : 2.6f;
+    if (dist &gt; r) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;sweep&quot;, boss ? 0.9f : 0.75f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = r, arcDeg = 130f, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L537</summary><pre>case &quot;sweep&quot;: case &quot;boss_sweep&quot;:
+{
+    float r = boss ? 3.6f : 2.6f;
+    if (dist &gt; r) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;sweep&quot;, boss ? 0.9f : 0.75f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = r, arcDeg = 130f, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L617</summary><pre>case &quot;sweep&quot;:
+{
+    float r = boss ? 3.6f : 2.6f;
+    if (boss) onAimedVfx?.Invoke(u.enemy.id, u.pos, u.aimDir);
+    else onVfx?.Invoke(u.enemy.id, u.pos + u.aimDir * 1.2f + new Vector2(0, 0.6f), 2f);
+    onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InCone(heroes, u.pos, u.aimDir, r, 130f)) { Damage(u, h, u.Atk * (boss ? 1.8f : 1.5f), DmgKind.Skill); Knockback(h, (h.pos - u.pos).normalized, boss ? 3f : 2f, 0.3f); }
+    break;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="3"><summary><div><small>Normal / C3 · Melee</small><h2>Cactling</h2><small>mon_sand_cactling</small></div><div>Cận chiến<br>Tầm 1.25 · 2.00s/đòn</div><div>Phản sát thương cận chiến 25%</div><strong>＋</strong></summary><article><small>HP 390 · ATK 21 · Giáp 23.4 · Tốc chạy 2 · Db.cs L485</small></article></details><details class="unit" data-kind="Normal" data-camp="3"><summary><div><small>Normal / C3 · Ranged</small><h2>Pot Mummy</h2><small>mon_sand_mummy</small></div><div>Đánh xa<br>Tầm 4 · 2.00s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 300 · ATK 19.5 · Giáp 17.6 · Tốc chạy 1.6 · Db.cs L487</small></article></details><details class="unit" data-kind="Normal" data-camp="3"><summary><div><small>Normal / C3 · Melee</small><h2>Jackal Spear</h2><small>mon_sand_jackal</small></div><div>Cận chiến<br>Tầm 2 · 2.00s/đòn</div><div>Xác suất đẩy lùi 10%</div><strong>＋</strong></summary><article><small>HP 375 · ATK 18.5 · Giáp 23.4 · Tốc chạy 2.4 · Db.cs L486</small></article></details><details class="unit" data-kind="Normal" data-camp="3"><summary><div><small>Normal / C3 · Swarmer</small><h2>Scarab</h2><small>mon_sand_scarab</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Giáp · giảm 50% sát thương đánh thường</div><strong>＋</strong></summary><article><small>HP 200 · ATK 9.7 · Giáp 14 · Tốc chạy 3.8 · Db.cs L484</small></article></details><details class="unit" data-kind="Elite" data-camp="3"><summary><div><small>Elite / C3 · Brute</small><h2>Ruin Golem</h2><small>mon_sand_golem</small></div><div>Cận chiến<br>Tầm 1.5 · 2.00s/đòn</div><div>stomp · hồi 7s · Giậm vùng tròn quanh mình. Elite gây 200% ATK, choáng 1s. Boss gây 250% ATK, choáng 1,5s.</div><strong>＋</strong></summary><article><small>HP 6773 · ATK 43.8 · Giáp 423.3 · Tốc chạy 1.9 · Db.cs L488</small><details class=code><summary>BattleSkills.cs · L510</summary><pre>case &quot;stomp&quot;: case &quot;boss_stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    if (dist &gt; r) return false;
+    BeginCast(u, &quot;stomp&quot;, boss ? 1.0f : 0.85f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = r, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L586</summary><pre>case &quot;stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    onVfx?.Invoke(u.enemy.id, u.pos, boss ? 1f : r / 2.6f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, u.pos, r)) { Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill); Stun(h, boss ? 1.5f : 1f); }
+    break;
+}</pre></details><details class=code><summary>Views.cs · 2 vị trí</summary><pre>46   { &quot;claw_swipe&quot;, 1 }, { &quot;axe_whirl&quot;, 2 }, { &quot;star_fall&quot;, 7 }, { &quot;mon_thorn_shroom&quot;, 7 }, { &quot;mon_sand_golem&quot;, 4 }, { &quot;mon_rock_geode&quot;, 4 },
+52   &quot;mon_thorn_shroom&quot;, &quot;mon_sand_golem&quot;, &quot;mon_sand_tyrant&quot;, &quot;mon_rock_geode&quot; };</pre></details></article></details><details class="unit" data-kind="Elite" data-camp="3"><summary><div><small>Elite / C3 · Assassin</small><h2>Dune Scorpion</h2><small>mon_sand_scorpion</small></div><div>Cận chiến<br>Tầm 1.7 · 1.33s/đòn</div><div>blink · hồi 8.5s · Nhắm hero có HP tuyệt đối thấp nhất, ẩn thân rồi dịch chuyển và đánh lan.</div><strong>＋</strong></summary><article><small>HP 6095 · ATK 35.1 · Giáp 380.9 · Tốc chạy 2.2 · Db.cs L489</small><details class=code><summary>BattleSkills.cs · L564</summary><pre>case &quot;blink&quot;: case &quot;boss_blink&quot;:
+{
+    // jump onto the weakest hero
+    Unit weak = null;
+    foreach (var h in heroes) if (h.Targetable &amp;&amp; (weak == null || h.hp &lt; weak.hp)) weak = h;
+    if (weak == null) return false;
+    onVfx?.Invoke(&quot;smoke_poof&quot;, u.pos + new Vector2(0, 0.6f), 1.3f);
+    BeginCast(u, &quot;blink&quot;, 0.55f, weak.pos, weak);
+    u.stealthT = 0.55f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = weak.pos, follow = weak, radius = boss ? 1.8f : 1.3f, dur = 0.55f, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L644</summary><pre>case &quot;blink&quot;:
+{
+    var t = u.castTarget;
+    if (t == null || t.dead) t = Nearest(u, heroes);
+    if (t == null) break;
+    u.pos = t.pos + new Vector2(t.pos.x &gt; 0 ? -0.8f : 0.8f, 0.2f);
+    ClampToField(u);
+    u.target = t; u.stealthT = 0;
+    onVfx?.Invoke(&quot;smoke_poof&quot;, u.pos + new Vector2(0, 0.6f), 1.3f);
+    onVfx?.Invoke(u.enemy.id, t.pos + new Vector2(0, 0.7f), 1.2f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, t.pos, boss ? 1.8f : 1.3f)) Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill);
+    u.atkTimer = 0.4f;
+    break;
+}</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="3"><summary><div><small>Boss / C3 · Brute</small><h2>Sun Tyrant</h2><small>mon_sand_tyrant</small></div><div>Đánh xa<br>Tầm 4.5 · 2.00s/đòn</div><div>boss_stomp · hồi 7s · Giậm vùng tròn quanh mình. Elite gây 200% ATK, choáng 1s. Boss gây 250% ATK, choáng 1,5s.</div><strong>＋</strong></summary><article><small>HP 11340 · ATK 50 · Giáp 708.8 · Tốc chạy 1.9 · Db.cs L490</small><details class=code><summary>BattleSkills.cs · L510</summary><pre>case &quot;stomp&quot;: case &quot;boss_stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    if (dist &gt; r) return false;
+    BeginCast(u, &quot;stomp&quot;, boss ? 1.0f : 0.85f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = r, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L510</summary><pre>case &quot;stomp&quot;: case &quot;boss_stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    if (dist &gt; r) return false;
+    BeginCast(u, &quot;stomp&quot;, boss ? 1.0f : 0.85f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = r, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L586</summary><pre>case &quot;stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    onVfx?.Invoke(u.enemy.id, u.pos, boss ? 1f : r / 2.6f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, u.pos, r)) { Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill); Stun(h, boss ? 1.5f : 1f); }
+    break;
+}</pre></details><details class=code><summary>Views.cs · 2 vị trí</summary><pre>52   &quot;mon_thorn_shroom&quot;, &quot;mon_sand_golem&quot;, &quot;mon_sand_tyrant&quot;, &quot;mon_rock_geode&quot; };
+54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="4"><summary><div><small>Normal / C4 · Melee</small><h2>Kobold Miner</h2><small>mon_rock_miner</small></div><div>Cận chiến<br>Tầm 1.25 · 1.82s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 390 · ATK 20 · Giáp 24 · Tốc chạy 2 · Db.cs L493</small></article></details><details class="unit" data-kind="Normal" data-camp="4"><summary><div><small>Normal / C4 · Ranged</small><h2>Kobold Blaster</h2><small>mon_rock_blaster</small></div><div>Đánh xa<br>Tầm 4.6 · 2.63s/đòn</div><div>Đánh lan bán kính 1.2</div><strong>＋</strong></summary><article><small>HP 280 · ATK 20 · Giáp 16 · Tốc chạy 1.7 · Db.cs L494</small></article></details><details class="unit" data-kind="Normal" data-camp="4"><summary><div><small>Normal / C4 · Brute</small><h2>Boulderback</h2><small>mon_rock_boulderback</small></div><div>Cận chiến<br>Tầm 1.25 · 2.22s/đòn</div><div>Giáp · giảm 50% sát thương đánh thường</div><strong>＋</strong></summary><article><small>HP 470 · ATK 24 · Giáp 30 · Tốc chạy 1.5 · Db.cs L495</small></article></details><details class="unit" data-kind="Normal" data-camp="4"><summary><div><small>Normal / C4 · Swarmer</small><h2>Ember Bat</h2><small>mon_rock_bat</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Bay · nhận 50% sát thương cận chiến khi chưa bị kéo xuống</div><strong>＋</strong></summary><article><small>HP 175 · ATK 9.7 · Giáp 11 · Tốc chạy 3.6 · Db.cs L496</small></article></details><details class="unit" data-kind="Elite" data-camp="4"><summary><div><small>Elite / C4 · Brute</small><h2>Drill Foreman</h2><small>mon_rock_foreman</small></div><div>Cận chiến<br>Tầm 1.8 · 1.82s/đòn</div><div>thrust · hồi 6s · Đâm dọc đường thẳng theo hướng đã khóa và đẩy lùi.</div><strong>＋</strong></summary><article><small>HP 6700 · ATK 40 · Giáp 423 · Tốc chạy 2.1 · Db.cs L498</small><details class=code><summary>BattleSkills.cs · L518</summary><pre>case &quot;thrust&quot;: case &quot;boss_thrust&quot;:
+{
+    float len = boss ? 6f : 4.2f;
+    if (dist &gt; len) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;thrust&quot;, boss ? 0.8f : 0.7f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = len, width = boss ? 1.6f : 1.2f, arcDeg = 0, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L593</summary><pre>case &quot;thrust&quot;:
+{
+    float len = boss ? 6f : 4.2f;
+    onVfx?.Invoke(u.enemy.id, u.pos + new Vector2(0, 0.6f) + u.aimDir * 0.5f, 1.2f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InLine(heroes, u.pos, u.aimDir, len, boss ? 0.8f : 0.6f)) { Damage(u, h, u.Atk * (boss ? 2.2f : 1.8f), DmgKind.Skill); Knockback(h, u.aimDir, boss ? 1.5f : 1f, 0.25f); }
+    break;
+}</pre></details></article></details><details class="unit" data-kind="Elite" data-camp="4"><summary><div><small>Elite / C4 · Brute</small><h2>Geode Golem</h2><small>mon_rock_geode</small></div><div>Cận chiến<br>Tầm 1.5 · 2.00s/đòn</div><div>Giáp · giảm 50% sát thương đánh thường<br>stomp · hồi 7s · Giậm vùng tròn quanh mình. Elite gây 200% ATK, choáng 1s. Boss gây 250% ATK, choáng 1,5s.</div><strong>＋</strong></summary><article><small>HP 5600 · ATK 42 · Giáp 440 · Tốc chạy 1.7 · Db.cs L497</small><details class=code><summary>BattleSkills.cs · L510</summary><pre>case &quot;stomp&quot;: case &quot;boss_stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    if (dist &gt; r) return false;
+    BeginCast(u, &quot;stomp&quot;, boss ? 1.0f : 0.85f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = r, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L586</summary><pre>case &quot;stomp&quot;:
+{
+    float r = boss ? 3.4f : 2.6f;
+    onVfx?.Invoke(u.enemy.id, u.pos, boss ? 1f : r / 2.6f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, u.pos, r)) { Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill); Stun(h, boss ? 1.5f : 1f); }
+    break;
+}</pre></details><details class=code><summary>Views.cs · 2 vị trí</summary><pre>46   { &quot;claw_swipe&quot;, 1 }, { &quot;axe_whirl&quot;, 2 }, { &quot;star_fall&quot;, 7 }, { &quot;mon_thorn_shroom&quot;, 7 }, { &quot;mon_sand_golem&quot;, 4 }, { &quot;mon_rock_geode&quot;, 4 },
+52   &quot;mon_thorn_shroom&quot;, &quot;mon_sand_golem&quot;, &quot;mon_sand_tyrant&quot;, &quot;mon_rock_geode&quot; };</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="4"><summary><div><small>Boss / C4 · Brute</small><h2>Cinderjaw</h2><small>mon_rock_cinderjaw</small></div><div>Cận chiến<br>Tầm 2.4 · 2.00s/đòn</div><div>boss_breath · hồi 6s · Phun lửa hình quạt, sát thương đến theo khoảng cách và gây bỏng 4s.</div><strong>＋</strong></summary><article><small>HP 11340 · ATK 54 · Giáp 708.8 · Tốc chạy 2 · Db.cs L499</small><details class=code><summary>BattleTraits.cs · L537</summary><pre>case &quot;boss_breath&quot;:
+    if (dist &gt; 5f) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;breath&quot;, 1f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = 5.4f, arcDeg = 60f, dur = 1f, tick = 99f, color = TeleColor });
+    return true;</pre></details><details class=code><summary>BattleTraits.cs · L588</summary><pre>case &quot;breath&quot;:
+{
+    const float perUnit = 0.05f;      // the fire rolls out and burns whoever it reaches
+    Vector2 a = u.pos, dir = u.aimDir;
+    onAimedVfx?.Invoke(u.enemy.id, a, dir);
+    onSfx?.Invoke(&quot;explosion&quot;);
+    float dmg = u.Atk * 1.7f, burn = u.Atk * 0.25f;
+    foreach (var h in InCone(heroes, a, dir, 5.2f, 60f))
+        After(perUnit * Mathf.Max(0f, Vector2.Distance(h.pos, a) - 1.5f), () =&gt; { if (h.dead) return; Damage(u, h, dmg, DmgKind.Skill); AddDot(u, h, &quot;burn&quot;, burn, 4f, 1); });
+    return true;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="5"><summary><div><small>Normal / C5 · Melee</small><h2>Dire Wolf</h2><small>mon_howl_wolf</small></div><div>Cận chiến<br>Tầm 1.25 · 1.43s/đòn</div><div>Mỗi quái khác chết tăng 15% tốc đánh và 10% tốc chạy, tối đa 5 cộng dồn</div><strong>＋</strong></summary><article><small>HP 340 · ATK 17 · Giáp 18 · Tốc chạy 3 · Db.cs L501</small><details class=code><summary>BattleTraits.cs · 2 vị trí</summary><pre>616   int wolves = 0; foreach (var e in enemies) if (!e.dead &amp;&amp; e.enemy.id == &quot;mon_howl_wolf&quot;) wolves++;
+617   if (wolves &lt; 3) for (int k = -1; k &lt;= 1; k += 2) Reinforce(&quot;mon_howl_wolf&quot;, new Vector2(4.6f * k, Mathf.Min(Db.FieldTop, u.pos.y + 2f)));</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="5"><summary><div><small>Normal / C5 · Ranged</small><h2>Owl Witch</h2><small>mon_howl_owl</small></div><div>Đánh xa<br>Tầm 4.4 · 1.82s/đòn</div><div>Bay · nhận 50% sát thương cận chiến khi chưa bị kéo xuống</div><strong>＋</strong></summary><article><small>HP 270 · ATK 17 · Giáp 15 · Tốc chạy 2 · Db.cs L502</small></article></details><details class="unit" data-kind="Normal" data-camp="5"><summary><div><small>Normal / C5 · Brute</small><h2>Hollow Stump</h2><small>mon_howl_stump</small></div><div>Cận chiến<br>Tầm 1.4 · 2.22s/đòn</div><div>Chết sinh 2 Sprout</div><strong>＋</strong></summary><article><small>HP 440 · ATK 21 · Giáp 28 · Tốc chạy 1.6 · Db.cs L503</small></article></details><details class="unit" data-kind="Normal" data-camp="5"><summary><div><small>Normal / C5 · Swarmer</small><h2>Wisp</h2><small>mon_howl_wisp</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Né đòn thường khi không choáng 40%</div><strong>＋</strong></summary><article><small>HP 170 · ATK 9.7 · Giáp 8 · Tốc chạy 3.2 · Db.cs L505</small></article></details><details class="unit" data-kind="Normal" data-camp="5"><summary><div><small>Normal / C5 · Swarmer</small><h2>Sprout</h2><small>mon_howl_sprout</small></div><div>Cận chiến<br>Tầm 1.1 · 1.11s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 130 · ATK 8 · Giáp 8 · Tốc chạy 3 · Db.cs L504</small></article></details><details class="unit" data-kind="Elite" data-camp="5"><summary><div><small>Elite / C5 · Ranged</small><h2>Banshee</h2><small>mon_howl_banshee</small></div><div>Đánh xa<br>Tầm 4.8 · 1.67s/đòn</div><div>wail · hồi 6.5s · Sóng xung kích gây sát thương, làm chậm 40% trong 3s.</div><strong>＋</strong></summary><article><small>HP 6300 · ATK 32 · Giáp 380 · Tốc chạy 2 · Db.cs L506</small><details class=code><summary>BattleTraits.cs · L543</summary><pre>case &quot;wail&quot;:
+    if (dist &gt; 7f) return false;
+    BeginCast(u, &quot;wail&quot;, 0.8f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = 6f, dur = 0.8f, tick = 99f, color = TeleColor });
+    return true;</pre></details><details class=code><summary>BattleTraits.cs · L599</summary><pre>case &quot;wail&quot;:
+{
+    onVfx?.Invoke(u.enemy.id, u.pos + Chest, 2.4f); onSfx?.Invoke(&quot;lightning&quot;);
+    float dmg = u.Atk * 0.9f;
+    // the ring starts 1.8 wide and spreads to 4.5 in a third of a second
+    foreach (var h in InRadius(heroes, u.pos, 6f))
+        After(0.33f * Mathf.Clamp01((Vector2.Distance(h.pos, u.pos) - 1.8f) / 2.7f), () =&gt; { Damage(u, h, dmg, DmgKind.Skill); Slow(h, 0.4f, 3f, true); });
+    return true;
+}</pre></details></article></details><details class="unit" data-kind="Elite" data-camp="5"><summary><div><small>Elite / C5 · Assassin</small><h2>Werewolf</h2><small>mon_howl_werewolf</small></div><div>Cận chiến<br>Tầm 1.6 · 1.25s/đòn</div><div>Mỗi quái khác chết tăng 15% tốc đánh và 10% tốc chạy, tối đa 5 cộng dồn<br>blink · hồi 7.5s · Nhắm hero có HP tuyệt đối thấp nhất, ẩn thân rồi dịch chuyển và đánh lan.</div><strong>＋</strong></summary><article><small>HP 6200 · ATK 36 · Giáp 380 · Tốc chạy 2.6 · Db.cs L507</small><details class=code><summary>BattleSkills.cs · L564</summary><pre>case &quot;blink&quot;: case &quot;boss_blink&quot;:
+{
+    // jump onto the weakest hero
+    Unit weak = null;
+    foreach (var h in heroes) if (h.Targetable &amp;&amp; (weak == null || h.hp &lt; weak.hp)) weak = h;
+    if (weak == null) return false;
+    onVfx?.Invoke(&quot;smoke_poof&quot;, u.pos + new Vector2(0, 0.6f), 1.3f);
+    BeginCast(u, &quot;blink&quot;, 0.55f, weak.pos, weak);
+    u.stealthT = 0.55f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = weak.pos, follow = weak, radius = boss ? 1.8f : 1.3f, dur = 0.55f, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L644</summary><pre>case &quot;blink&quot;:
+{
+    var t = u.castTarget;
+    if (t == null || t.dead) t = Nearest(u, heroes);
+    if (t == null) break;
+    u.pos = t.pos + new Vector2(t.pos.x &gt; 0 ? -0.8f : 0.8f, 0.2f);
+    ClampToField(u);
+    u.target = t; u.stealthT = 0;
+    onVfx?.Invoke(&quot;smoke_poof&quot;, u.pos + new Vector2(0, 0.6f), 1.3f);
+    onVfx?.Invoke(u.enemy.id, t.pos + new Vector2(0, 0.7f), 1.2f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, t.pos, boss ? 1.8f : 1.3f)) Damage(u, h, u.Atk * (boss ? 2.5f : 2f), DmgKind.Skill);
+    u.atkTimer = 0.4f;
+    break;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>47   { &quot;mon_howl_werewolf&quot;, 3 }, { &quot;mon_band_duelist&quot;, 3 }, { &quot;mon_fort_thrower&quot;, 3 },</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="5"><summary><div><small>Boss / C5 · Brute</small><h2>Moonfang</h2><small>mon_howl_moonfang</small></div><div>Cận chiến<br>Tầm 2 · 1.43s/đòn</div><div>Mỗi quái khác chết tăng 15% tốc đánh và 10% tốc chạy, tối đa 5 cộng dồn<br>boss_howl · hồi 7s · Tăng 15% ATK, 30% tốc đánh và di chuyển cho phe quái trong 5s. Dưới 3 sói thì gọi thêm 2.</div><strong>＋</strong></summary><article><small>HP 11340 · ATK 50 · Giáp 640 · Tốc chạy 2.5 · Db.cs L508</small><details class=code><summary>BattleTraits.cs · L561</summary><pre>case &quot;boss_howl&quot;:
+    if (u.pos.y &gt; Db.FieldTop - 2f) return false;
+    BeginCast(u, &quot;howl&quot;, 0.8f, u.pos);
+    onText?.Invoke(u, &quot;HOWL!&quot;, Pal.Red);
+    return true;</pre></details><details class=code><summary>BattleTraits.cs · L612</summary><pre>case &quot;howl&quot;:
+{
+    onSfx?.Invoke(&quot;skill_cast&quot;); onVfx?.Invoke(u.enemy.id, u.pos, 1f);
+    foreach (var e in enemies) if (!e.dead) e.AddBuff(&quot;howl&quot;, 5f, atk: 0.15f, aspd: 0.3f, move: 0.3f);
+    int wolves = 0; foreach (var e in enemies) if (!e.dead &amp;&amp; e.enemy.id == &quot;mon_howl_wolf&quot;) wolves++;
+    if (wolves &lt; 3) for (int k = -1; k &lt;= 1; k += 2) Reinforce(&quot;mon_howl_wolf&quot;, new Vector2(4.6f * k, Mathf.Min(Db.FieldTop, u.pos.y + 2f)));
+    return true;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="6"><summary><div><small>Normal / C6 · Melee</small><h2>Cutthroat</h2><small>mon_band_cutthroat</small></div><div>Cận chiến<br>Tầm 1.25 · 1.54s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 360 · ATK 21 · Giáp 20 · Tốc chạy 2.4 · Db.cs L510</small></article></details><details class="unit" data-kind="Normal" data-camp="6"><summary><div><small>Normal / C6 · Ranged</small><h2>Crossbow Fox</h2><small>mon_band_crossbow</small></div><div>Đánh xa<br>Tầm 5.2 · 2.22s/đòn</div><div>Đánh thường theo quy tắc chung.</div><strong>＋</strong></summary><article><small>HP 270 · ATK 23 · Giáp 16 · Tốc chạy 1.9 · Db.cs L511</small></article></details><details class="unit" data-kind="Normal" data-camp="6"><summary><div><small>Normal / C6 · Brute</small><h2>Barrel Brute</h2><small>mon_band_barrel</small></div><div>Cận chiến<br>Tầm 1.4 · 2.22s/đòn</div><div>Khiên đầu trận 120%</div><strong>＋</strong></summary><article><small>HP 420 · ATK 23 · Giáp 28 · Tốc chạy 1.7 · Db.cs L512</small></article></details><details class="unit" data-kind="Normal" data-camp="6"><summary><div><small>Normal / C6 · Swarmer</small><h2>Looter</h2><small>mon_band_looter</small></div><div>Cận chiến<br>Tầm 1.1 · 1.11s/đòn</div><div>Bỏ qua hero, chạy thẳng tới tường. Không dùng đòn thường trong AI bình thường.</div><strong>＋</strong></summary><article><small>HP 230 · ATK 8 · Giáp 12 · Tốc chạy 2.3 · Db.cs L513</small><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>630   if (rats &lt; 2) for (int k = -1; k &lt;= 1; k += 2) Reinforce(&quot;mon_band_looter&quot;, new Vector2(3.4f * k, Db.FieldTop - 0.5f));</pre></details></article></details><details class="unit" data-kind="Elite" data-camp="6"><summary><div><small>Elite / C6 · Ranged</small><h2>Powder Baron</h2><small>mon_band_powder</small></div><div>Đánh xa<br>Tầm 5 · 2.22s/đòn</div><div>Đánh lan bán kính 1.2<br>barrage · hồi 6s · Trong 9 ô → thả 3 bom quanh vị trí mục tiêu ngẫu nhiên, lệch nhau 0,25s.</div><strong>＋</strong></summary><article><small>HP 6500 · ATK 38 · Giáp 400 · Tốc chạy 1.8 · Db.cs L514</small><details class=code><summary>BattleTraits.cs · L548</summary><pre>case &quot;barrage&quot;:
+{
+    if (dist &gt; 9f) return false;
+    BeginCast(u, &quot;none&quot;, 0.5f, u.pos);
+    float dmg = u.Atk * 1.15f;
+    for (int k = 0; k &lt; 3; k++) { var h = RandomOf(heroes); if (h != null) Bombard(u, h.pos + new Vector2(Rand(-0.4f, 0.4f), Rand(-0.3f, 0.3f)), 1.4f, 1f + 0.25f * k, o =&gt; dmg, 0f, &quot;bomb&quot;); }
+    return true;
+}</pre></details><details class=code><summary>BattleTraits.cs · 1 vị trí</summary><pre>327   bool powder = src?.enemy?.id == &quot;mon_band_powder&quot;;</pre></details></article></details><details class="unit" data-kind="Elite" data-camp="6"><summary><div><small>Elite / C6 · Assassin</small><h2>Blade Dancer</h2><small>mon_band_duelist</small></div><div>Cận chiến<br>Tầm 1.8 · 1.11s/đòn</div><div>Né đòn thường khi không choáng 25%<br>sweep · hồi 6.5s · Quét hình quạt 130° theo hướng đã khóa, gây sát thương và đẩy lùi.</div><strong>＋</strong></summary><article><small>HP 6000 · ATK 34 · Giáp 380 · Tốc chạy 2.6 · Db.cs L516</small><details class=code><summary>BattleSkills.cs · L537</summary><pre>case &quot;sweep&quot;: case &quot;boss_sweep&quot;:
+{
+    float r = boss ? 3.6f : 2.6f;
+    if (dist &gt; r) return false;
+    u.aimDir = dir;
+    BeginCast(u, &quot;sweep&quot;, boss ? 0.9f : 0.75f, u.pos);
+    AddZone(new Zone { kind = ZoneKind.TelegraphCone, pos = u.pos, angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, length = r, arcDeg = 130f, dur = u.castT, tick = 99f, color = TeleColor });
+    return true;
+}</pre></details><details class=code><summary>BattleSkills.cs · L617</summary><pre>case &quot;sweep&quot;:
+{
+    float r = boss ? 3.6f : 2.6f;
+    if (boss) onAimedVfx?.Invoke(u.enemy.id, u.pos, u.aimDir);
+    else onVfx?.Invoke(u.enemy.id, u.pos + u.aimDir * 1.2f + new Vector2(0, 0.6f), 2f);
+    onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InCone(heroes, u.pos, u.aimDir, r, 130f)) { Damage(u, h, u.Atk * (boss ? 1.8f : 1.5f), DmgKind.Skill); Knockback(h, (h.pos - u.pos).normalized, boss ? 3f : 2f, 0.3f); }
+    break;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>47   { &quot;mon_howl_werewolf&quot;, 3 }, { &quot;mon_band_duelist&quot;, 3 }, { &quot;mon_fort_thrower&quot;, 3 },</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="6"><summary><div><small>Boss / C6 · Assassin</small><h2>Raven Queen</h2><small>mon_band_raven</small></div><div>Đánh xa<br>Tầm 4.6 · 1.43s/đòn</div><div>boss_raid · hồi 6.5s · Ném 5 dao vào mục tiêu ngẫu nhiên, ẩn thân 1,2s. Nếu có dưới 2 quái chạy tường thì gọi thêm 2.</div><strong>＋</strong></summary><article><small>HP 11000 · ATK 46 · Giáp 640 · Tốc chạy 2.2 · Db.cs L517</small><details class=code><summary>BattleTraits.cs · L566</summary><pre>case &quot;boss_raid&quot;:
+    if (dist &gt; 9f) return false;
+    BeginCast(u, &quot;raid&quot;, 0.6f, u.pos);
+    return true;</pre></details><details class=code><summary>BattleTraits.cs · L620</summary><pre>case &quot;raid&quot;:
+{
+    float dmg = u.Atk * 1.1f;
+    for (int k = 0; k &lt; 5; k++)
+    {
+        var h = RandomOf(heroes);
+        if (h != null) Shoot(u, h, &quot;knife&quot;, 13f + k, p =&gt; { if (p.target != null &amp;&amp; !p.target.dead) { Damage(u, p.target, dmg, DmgKind.Skill); onVfx?.Invoke(u.enemy.hitFx, p.target.pos + Chest, 1f); onSfx?.Invoke(&quot;hit_arrow&quot;); } }).scale = 1.3f;
+    }
+    u.stealthT = 1.2f; onVfx?.Invoke(u.enemy.id, u.pos, 1f);
+    int rats = 0; foreach (var e in enemies) if (!e.dead &amp;&amp; e.enemy.runner) rats++;
+    if (rats &lt; 2) for (int k = -1; k &lt;= 1; k += 2) Reinforce(&quot;mon_band_looter&quot;, new Vector2(3.4f * k, Db.FieldTop - 0.5f));
+    return true;
+}</pre></details><details class=code><summary>Views.cs · 1 vị trí</summary><pre>54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="7"><summary><div><small>Normal / C7 · Melee</small><h2>Gate Guard</h2><small>mon_fort_guard</small></div><div>Cận chiến<br>Tầm 1.9 · 2.00s/đòn</div><div>Giáp · giảm 50% sát thương đánh thường</div><strong>＋</strong></summary><article><small>HP 430 · ATK 21 · Giáp 30 · Tốc chạy 1.9 · Db.cs L519</small></article></details><details class="unit" data-kind="Normal" data-camp="7"><summary><div><small>Normal / C7 · Ranged</small><h2>Rock Thrower</h2><small>mon_fort_thrower</small></div><div>Đánh xa<br>Tầm 5.6 · 2.94s/đòn</div><div>Đánh lan bán kính 1.1</div><strong>＋</strong></summary><article><small>HP 340 · ATK 25 · Giáp 18 · Tốc chạy 1.6 · Db.cs L520</small><details class=code><summary>BattleSim.cs · 1 vị trí</summary><pre>565   onVfx?.Invoke(u.enemy.id, u.enemy.id == &quot;mon_fort_thrower&quot; ? at : at + Chest, u.enemy.splash);</pre></details><details class=code><summary>Views.cs · 2 vị trí</summary><pre>47   { &quot;mon_howl_werewolf&quot;, 3 }, { &quot;mon_band_duelist&quot;, 3 }, { &quot;mon_fort_thrower&quot;, 3 },
+553   if (enemy.id == &quot;mon_fort_king&quot; &amp;&amp; graphic == &quot;boulder&quot;) graphic = &quot;mon_fort_thrower&quot;;</pre></details></article></details><details class="unit" data-kind="Normal" data-camp="7"><summary><div><small>Normal / C7 · Brute</small><h2>Hammer Ogre</h2><small>mon_fort_hammer</small></div><div>Cận chiến<br>Tầm 1.5 · 2.38s/đòn</div><div>Xác suất đẩy lùi 25%</div><strong>＋</strong></summary><article><small>HP 520 · ATK 30 · Giáp 30 · Tốc chạy 1.6 · Db.cs L521</small></article></details><details class="unit" data-kind="Normal" data-camp="7"><summary><div><small>Normal / C7 · Swarmer</small><h2>Sapper</h2><small>mon_fort_sapper</small></div><div>Cận chiến<br>Tầm 1.1 · 1.00s/đòn</div><div>Tự nổ khi đánh trúng thay vì đánh thường</div><strong>＋</strong></summary><article><small>HP 170 · ATK 16 · Giáp 8 · Tốc chạy 3.4 · Db.cs L522</small></article></details><details class="unit" data-kind="Elite" data-camp="7"><summary><div><small>Elite / C7 · Ranged</small><h2>Rune Shaman</h2><small>mon_fort_shaman</small></div><div>Đánh xa<br>Tầm 5 · 1.82s/đòn</div><div>shaman · hồi 6s · Cần ít nhất 2 quái sống hoặc bản thân còn tối đa 80% HP. Hồi máu trong 6 ô, cấp khiên cho quái thường.</div><strong>＋</strong></summary><article><small>HP 6600 · ATK 32 · Giáp 400 · Tốc chạy 1.8 · Db.cs L523</small><details class=code><summary>BattleTraits.cs · L556</summary><pre>case &quot;shaman&quot;:
+    if (AliveEnemies &lt; 2 &amp;&amp; u.hp &gt; u.maxHp * 0.8f) return false;
+    BeginCast(u, &quot;shaman&quot;, 0.7f, u.pos);
+    onVfx?.Invoke(&quot;magic_circle&quot;, u.pos, 1.3f);
+    return true;</pre></details><details class=code><summary>BattleTraits.cs · L608</summary><pre>case &quot;shaman&quot;:
+    onSfx?.Invoke(&quot;shield&quot;);
+    foreach (var e in InRadius(enemies, u.pos, 6f)) { Heal(null, e, e.maxHp * (e.IsBig ? 0.04f : 0.25f)); if (!e.IsBig) Shield(null, e, e.maxHp * 0.25f, 5f); onVfx?.Invoke(u.enemy.id, e.pos, 0.8f); }
+    return true;</pre></details></article></details><details class="unit" data-kind="Boss" data-camp="7"><summary><div><small>Boss / C7 · Brute</small><h2>King Gorrum</h2><small>mon_fort_king</small></div><div>Cận chiến<br>Tầm 2.6 · 2.22s/đòn</div><div>boss_quake · hồi 6.5s · Đập đất, gây 190% ATK trong 3 ô và đẩy lùi. Xem cả phần báo chiêu bên dưới.</div><strong>＋</strong></summary><article><small>HP 12600 · ATK 60 · Giáp 740 · Tốc chạy 1.8 · Db.cs L524</small><details class=code><summary>BattleTraits.cs · L570</summary><pre>case &quot;boss_quake&quot;:
+{
+    if (dist &gt; 6f) return false;
+    BeginCast(u, &quot;quake&quot;, 1f, u.pos);
+    float dmg = u.Atk * 1.6f;
+    AddZone(new Zone { kind = ZoneKind.TelegraphCircle, pos = u.pos, radius = 3f, dur = 1f, tick = 99f, color = TeleColor });
+    for (int k = 0; k &lt; 2; k++) { var h = RandomOf(heroes); if (h != null) Bombard(u, h.pos, 1.5f, 1.3f + 0.3f * k, o =&gt; dmg, 0.8f); }
+    return true;
+}</pre></details><details class=code><summary>BattleTraits.cs · L633</summary><pre>case &quot;quake&quot;:
+    onVfx?.Invoke(u.enemy.id, u.pos, 1f); onSfx?.Invoke(&quot;hit_heavy&quot;);
+    foreach (var h in InRadius(heroes, u.pos, 3f)) { Damage(u, h, u.Atk * 1.9f, DmgKind.Skill); Knockback(h, h.pos - u.pos, 1.4f, 0.25f); }
+    return true;</pre></details><details class=code><summary>Views.cs · 3 vị trí</summary><pre>54   static readonly string[] bossFx = { &quot;mon_sand_tyrant&quot;, &quot;mon_fort_king&quot;, &quot;mon_howl_moonfang&quot;, &quot;mon_band_raven&quot;, &quot;mon_rock_cinderjaw&quot;, &quot;mon_mire_gnash&quot; };
+531   var a = Fx.Play(key, pos, scale, order: key == &quot;mon_fort_king&quot; ? Z.Unit(pos.y - 1.5f) : Fx.OrderOf(key), from: Fx.HitFrame(key));      // the rows of ice stand behind who is in front of them
+553   if (enemy.id == &quot;mon_fort_king&quot; &amp;&amp; graphic == &quot;boulder&quot;) graphic = &quot;mon_fort_thrower&quot;;</pre></details></article></details></main><p id="empty" hidden>Không có kết quả. Thử xóa từ khóa hoặc chọn mọi chiến dịch.</p>
+<script>
+const units=[...document.querySelectorAll('.unit')],q=document.querySelector('#q'),camp=document.querySelector('#camp'),buttons=[...document.querySelectorAll('button')];
+for(let i=1;i<=7;i++)camp.add(new Option('Camp '+i,i));
+function fold(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')}
+const search=units.map(u=>fold([...u.querySelectorAll('summary:not(.code summary),section p,section b,section small')].map(x=>x.textContent).join(' ')));
+let kind='';
+function filter(){let n=0;units.forEach((u,i)=>{u.hidden=!!((kind&&u.dataset.kind!==kind)||(camp.value&&u.dataset.camp!==camp.value)||!search[i].includes(fold(q.value.trim())));if(!u.hidden)n++});document.querySelector('#count').textContent=n+' / '+units.length;document.querySelector('#empty').hidden=n!==0}
+buttons.forEach(b=>b.onclick=()=>{kind=b.dataset.filter;buttons.forEach(x=>x.classList.toggle('on',x===b));if(kind==='Hero'||!kind)camp.value='';filter()});
+q.oninput=filter;camp.onchange=()=>{if(kind==='Hero'&&camp.value){kind='';buttons.forEach(b=>b.classList.toggle('on',!b.dataset.filter))}filter()};filter()
+</script></html>

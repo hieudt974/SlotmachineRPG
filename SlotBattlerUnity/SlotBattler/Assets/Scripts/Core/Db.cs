@@ -117,6 +117,8 @@ namespace SB
         public string rule, ruleName, ruleDesc;   // what is special about the map (null = nothing)
         public string tip;            // who does well here
         public int totalGold;
+        // stat multipliers of this camp (campaigns.csv), on top of the built-in difficulty
+        public float enemyHp = 1f, enemyAtk = 1f, enemyAmr = 1f, heroHp = 1f, heroAtk = 1f, heroAmr = 1f;
     }
 
     public class CardDef
@@ -152,11 +154,14 @@ namespace SB
         public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
-        /// Free tools: every spin comes with one Nudge (a column one step down), every wave with one Bomb (blows up a symbol).
-        public const int NudgePerSpin = 1, NudgeMax = 3, BombPerWave = 1, GoldenCrestRefunds = 2;
+        /// Free tools: every wave comes with one Nudge (a column one step down) and one Bomb (blows up a symbol).
+        public const int NudgePerWave = 1, NudgeMax = 3, BombPerWave = 1, GoldenCrestRefunds = 2;
+        /// The Bomb (and the cards that need it) is locked in the camps before this one.
+        public const int BombUnlockCamp = 3;
+        public static bool NeedsBomb(CardDef c) => c.id == "slot_long_fuse" || c.id == "slot_powder_keg";
         /// Gold of a wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
         public const int WaveGoldBase = 350, WaveGoldWin = 50, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
-        public const float SpeedBonusFullTime = 15f, SpeedBonusZeroTime = 45f;
+        public const float SpeedBonusFullTime = 20f, SpeedBonusZeroTime = 60f;
         /// Essence buys the cards of an offer and rerolls it: a fixed income per cleared wave, more for an elite wave,
         /// nothing for the last one (no cards follow it).
         public static int EssencePerWave = 4, EssenceElite = 3;
@@ -174,9 +179,15 @@ namespace SB
         public const float FirstReelStop = 0.2f, ReelStopInterval = 0.1f, AnticipationDelay = 0.25f;
 
         // ---------------- Battle config (Battle Logic) ----------------
-        public const float WallY = -6.5f, FieldTop = 14f, FieldHalfW = 5.5f;
+        public const float WallY = -6.5f, FieldTop = 11.2f, FieldHalfW = 5.5f, EliteHalfW = 4.8f, BossHalfW = 3.1f;
+        /// The lowest line the top bar covers on a 9:16 screen in battle.
+        public const float ViewTop = 13.5f;
+        /// Where an enemy enters. The camera shows 24 tiles on a 9:16 screen and the HUD covers the top two, so the feet are
+        /// placed low enough for the whole body and its bar to be seen: the drawn bosses are up to 5 tiles tall.
+        public static float SpawnY(EnemyDef d) => d.type == EnemyType.Boss ? FieldTop - 2.8f : d.type == EnemyType.Elite ? FieldTop - 0.6f : FieldTop;
         public const float DiveY = 5f;         // Shadowstep waits until an enemy is this deep (or has stopped to fight)
-        public const float EngageY = 7.5f;     // heroes only walk up to enemies that came below this line
+        public const float EngageY = 8.5f;     // heroes only walk up to enemies that came below this line (higher = they charge sooner)
+        public const float MarchY = 7.5f;      // a turret does not count enemies above this line as out of its reach: they are still marching in
         /// Heroes stand anywhere inside this zone (free drag and drop). New heroes land on the row of their role.
         public const float ZoneXMin = -4.7f, ZoneXMax = 4.7f, ZoneYMin = -4.4f, ZoneYMax = 3.2f;
         public static readonly float[] RowY = { 2.3f, -0.65f, -3.6f }; // Tanker, Attacker, Support
@@ -184,14 +195,19 @@ namespace SB
         public const float RadiusNormal = 0.3f, RadiusElite = 0.45f, RadiusBoss = 0.7f;
         /// Half width kept free for the drawn body, so neighbours do not cover each other (the radius above is for hits).
         public const float BodySmall = 0.6f, BodyHero = 0.75f, BodyNormal = 0.85f, BodyElite = 1.05f, BodyBoss = 1.3f;
-        public const float AutoSpeedNormal = 25f, AutoSpeedElite = 35f, AutoSpeedMult = 1.3f;
-        public const float OvertimeTime = 50f, OvertimeDmgMult = 3f, OvertimeHealMult = 0.05f;
-        public const float BatchInterval = 6f, FirstBatchTime = 0.1f, FirstEliteTime = 1.5f, EliteBossTime = 4f;
+        public const float AutoSpeedNormal = 35f, AutoSpeedElite = 45f, AutoSpeedMult = 1.3f;
+        public const float OvertimeTime = 70f, OvertimeDmgMult = 3f, OvertimeHealMult = 0.05f;
+        public const float FirstGroupTime = 0.1f, GroupMinGap = 1f;
+        /// The next group of a wave comes after this long, or as soon as only this share of the last one is left. Later waves press harder.
+        public static float GroupInterval(int wave) => Mathf.Max(5f, 8.5f - 0.25f * wave);
+        public static float GroupNextAt(int wave) => 0.3f + 0.02f * wave;
         public const float SpawnEffectTime = 0.2f;
-        public const float DrPerArmor = 0.001f, DrCap = 0.75f, CdrCap = 0.5f;
+        public const float DrPerArmor = 0.001f, DrCap = 0.5f, CdrCap = 0.5f;
         public const int WallHp = 1000;
         public const int EnergyPerRun = 5, EnergyMax = 30, EnergyRegenSec = 300;
         public const int MaxCampAvailable = 7;
+        /// Hero rank a camp is made for: shown as its recommended power, and what the balance is checked with.
+        public static readonly int[] RecRank = { 1, 2, 4, 6, 8, 10, 11 };
 
         // ---------------- Heroes (Heroes DOC) ----------------
         public static readonly List<HeroDef> Heroes = new List<HeroDef>();
@@ -235,7 +251,7 @@ namespace SB
         // ---------------- Campaign ----------------
         public static readonly List<CampDef> Camps = new List<CampDef>();
         public static CampDef Camp(int index) => Camps[Mathf.Clamp(index, 1, Camps.Count) - 1];
-        public static float WaveCoef(int wave) => Mathf.Pow(1f + Balance.WaveStep * (wave - 1), Balance.WavePow);
+        public static float WaveCoef(int wave, float pow) => Mathf.Pow(1f + Balance.WaveStep * (wave - 1), pow);
 
         /// Camp reward (meta gold) of a wave: Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.
         public static int WaveGold(CampDef c, int wave)
@@ -261,24 +277,36 @@ namespace SB
             return c.elites[Mathf.Clamp(block, 0, c.elites.Length - 1)];
         }
 
-        // ---------------- Level Design (few enemies per wave, one letter = one enemy of camp slot A..D) ----------------
-        // Elite / boss waves add their elite or boss on top of the escort listed here.
-        // Slots: A = melee, B = ranged, C = tough, D = swarm.
-        static readonly string[] Waves8 = { "A", "AAA", "AABB", "AB", "AADDC", "AABBCC", "AAADDBCC", "ABC" };
-        static readonly string[] Waves10 = { "A", "AAA", "AAB", "ADDD", "AA", "AABBC", "AADDDB", "AABBCC", "AADDBBC", "ABC" };
+        // ---------------- Level Design (one letter = one enemy of camp slot A..D, | = the next group of the wave) ----------------
+        // Slots: A = melee, B = ranged, C = tough, D = swarm; X = the elite or the boss of the wave.
+        static readonly string[] Waves8 =
+        {
+            "AAA|AAB", "AAB|DDD|AAB", "AABB|DDD|CAA", "AAA|XDD|AAB", "AABB|CAA|DDDA|AAB",
+            "AACB|DDDD|AABB|CAA", "AACBB|DDDDA|CCAB|AABB", "AABB|DDDA|XAB|CAAB|DDDD",
+        };
+        static readonly string[] Waves10 =
+        {
+            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AAB|DDDA", "AAA|XDD|AAB",
+            "AABB|CAA|DDDDA", "DDDDD|AABB|CAAB", "AACB|DDDDA|AABB|CAA", "DDDDDA|AACB|CAABB|DDDDA", "AABB|DDDDA|XAB|CAAB|DDDD",
+        };
         static readonly string[] Waves15 =
         {
-            "A", "AAA", "AAB", "ADDD", "AA", "AABBC", "AADDDB", "AABBCC", "ADDDDBC", "ABC",
-            "AABBCDD", "AABBCCDD", "AAABBCCDD", "AAABBDDDD", "ABCD",
+            "AA|AAA", "AAA|AAAA", "AAB|AAA|AAB", "DDDD|AAB|DDDA", "AAA|XDD|AAB",
+            "AABB|CAA|DDDDA", "DDDDD|AABB|CAAB", "AACB|DDDDA|AABB|CAA", "DDDDDA|AACB|CAABB|DDDDA", "AABB|DDDDA|XAB|CAAB",
+            "AACBB|DDDDDA|CCAB|AABB", "DDDDDDA|AACBB|CCABB|AAAB", "AAABB|CCABB|DDDDDDA|AACBB|AAA", "DDDDDDA|CCAABB|AAABB|DDDDDDA|CCABB", "AABB|DDDDDA|XAB|CCAB|DDDDDA|AABB",
         };
-        /// Normal enemies of a wave, in spawn order.
-        public static List<EnemyDef> WaveEnemies(CampDef c, int wave)
+        /// The groups of a wave, in the order they arrive. They come one after the other (see BattleSim.TickGroups).
+        public static List<List<EnemyDef>> WaveGroups(CampDef c, int wave)
         {
             var tpl = c.waves == 8 ? Waves8 : c.waves == 10 ? Waves10 : Waves15;
-            string s = tpl[Mathf.Clamp(wave - 1, 0, tpl.Length - 1)];
-            var list = new List<EnemyDef>();
-            foreach (char ch in s) list.Add(Enemy(c.slots[Mathf.Min(ch - 'A', c.slots.Length - 1)]));
-            return list;
+            var res = new List<List<EnemyDef>>();
+            foreach (string g in tpl[Mathf.Clamp(wave - 1, 0, tpl.Length - 1)].Split('|'))
+            {
+                var list = new List<EnemyDef>();
+                foreach (char ch in g) list.Add(Enemy(ch == 'X' ? (TypeOfWave(c, wave) == WaveType.Boss ? c.boss : EliteOfWave(c, wave)) : c.slots[Mathf.Min(ch - 'A', c.slots.Length - 1)]));
+                res.Add(list);
+            }
+            return res;
         }
 
         // ---------------- Roguelike cards (Wave Roguelike) ----------------
@@ -324,6 +352,14 @@ namespace SB
 
         static Db() { Build(); }
 
+        /// Editor: build everything again after the CSV files changed.
+        public static void Reload()
+        {
+            Heroes.Clear(); heroById.Clear(); StarterDeck.Clear(); Summons.Clear(); Enemies.Clear(); Camps.Clear(); Cards.Clear(); cardById.Clear();
+            Build();
+        }
+
+        /// The stats of heroes and monsters written here are fallbacks: Assets/Resources/Config/*.csv overrides them (StatConfig).
         static void Build()
         {
             // id, name, title, sheet, role, melee, atk, hp, amr, aspd, range, move, projectile
@@ -349,7 +385,7 @@ namespace SB
                 "Fast, fragile, and always behind the weakest enemy.", new[] { "Cutpurse", "Duelist", "Shadow Stalker", "Void Reaper" },
                 Act("shadowstep", "Shadowstep", 5f, "Appears behind the weakest enemy for 240% ATK, then cannot be targeted for 1.2s."),
                 Pas("deadly_precision", "Deadly Precision", "Every hit has a 25% chance to deal 250% damage."),
-                Atk("fan_of_knives", "Fan of Knives", "Every 3rd attack also throws 5 knives at nearby enemies, 60% ATK each."),
+                Atk("fan_of_knives", "Fan of Knives", "Every 3rd attack also throws a fan of 5 knives that go through every enemy in their path, 60% ATK each."),
                 Pas("venom", "Venom", "Hits poison the target for 5s: 14% ATK per second, up to 5 stacks."),
                 Pas("execute", "Execute", "Kills enemies below 20% HP outright (elites and bosses below 8%). Each kill refreshes half of the cooldowns."),
                 Act("phantom_legion", "Phantom Legion", 8f, "Phantoms strike 8 times at random enemies, 100% ATK each."))
@@ -360,7 +396,7 @@ namespace SB
                 Act("power_shot", "Power Shot", 5f, "A heavy arrow that goes through every enemy in its path for 280% ATK."),
                 Atk("frost_arrows", "Frost Arrows", "Arrows slow by 35% for 2s and deal +20% damage to slowed enemies."),
                 Pas("eagle_eye", "Eagle Eye", "+2.5 range, and up to +45% damage the farther away the target is."),
-                Act("arrow_rain", "Arrow Rain", 8f, "Arrows rain on an area for 3s: 45% ATK ten times to everyone inside."),
+                Act("arrow_rain", "Arrow Rain", 8f, "Arrows rain on an area for 1.5s: 45% ATK ten times to everyone inside."),
                 Atk("ricochet", "Ricochet Gale", "Arrows bounce to 2 more enemies for 65% damage each."))
                 .Trait("Hawk Eye", "+40% damage to flying and ranged enemies.");
             H("H_MAGE", "Pip", "the Mage", "hero_mage", Role.Support, false, 128, 350, 20f, 48, 5.8f, 2.4f, "orb_arcane",
@@ -487,6 +523,8 @@ namespace SB
             Shot(E("mon_fort_shaman", "Rune Shaman", EnemyType.Elite, false, "Ranged", 32f, 6600, 400f, 55, 1.8f, 5f, 6000, "shaman"), "orb_ice");
             E("mon_fort_king", "King Gorrum", EnemyType.Boss, true, "Brute", 60f, 12600, 740f, 45, 1.8f, 2.6f, 6500, "boss_quake");
 
+            StatConfig.ApplyUnits();
+
             // Level-design weight = SQRT(EHP rel * DPS rel) * K role * K mechanic, relative to mon_thorn_goblin.
             var basic = Enemies["mon_thorn_goblin"];
             float baseDps = basic.atk * basic.aspd;
@@ -501,7 +539,7 @@ namespace SB
             }
 
             // Campaign (Enemies Campaign Arrange + Campaign Design). GDD rec CP -> coef = ROUND(RecCP*6/11/100, 2).
-            // The recommended power on screen is what the balance is tuned for: a team of rank = camp number.
+            // The recommended power on screen is what the balance is tuned for: a team of rank RecRank.
             int[] rec = { 165, 169, 172, 174, 184, 204, 237 };
             int gold = 600;
             void AddCamp(string name, string theme, int waves, string[] slots, string[] elites, string boss)
@@ -511,7 +549,7 @@ namespace SB
                 Camps.Add(new CampDef
                 {
                     index = idx, name = name, theme = theme, waves = waves, slots = slots, elites = elites, boss = boss,
-                    recCp = HeroCp(idx, 0), coef = Mathf.Round(rec[idx - 1] * 6f / 11f) / 100f, totalGold = gold
+                    recCp = HeroCp(RecRank[idx - 1], 0), coef = Mathf.Round(rec[idx - 1] * 6f / 11f) / 100f, totalGold = gold
                 });
             }
             void Rule(int camp, string id, string name, string desc, string tip) { var c = Camps[camp - 1]; c.rule = id; c.ruleName = name; c.ruleDesc = desc; c.tip = tip; }
@@ -522,6 +560,7 @@ namespace SB
             AddCamp("Howling Woods", "bg_darkwood", 15, new[] { "mon_howl_wolf", "mon_howl_owl", "mon_howl_stump", "mon_howl_wisp" }, new[] { "mon_howl_banshee", "mon_howl_werewolf" }, "mon_howl_moonfang");
             AddCamp("Bandit Hideout", "bg_hideout", 15, new[] { "mon_band_cutthroat", "mon_band_crossbow", "mon_band_barrel", "mon_band_looter" }, new[] { "mon_band_powder", "mon_band_duelist" }, "mon_band_raven");
             AddCamp("Giant's Fortress", "bg_fortress", 8, new[] { "mon_fort_guard", "mon_fort_thrower", "mon_fort_hammer", "mon_fort_sapper" }, new[] { "mon_fort_shaman" }, "mon_fort_king");
+            StatConfig.ApplyCamps();
             Rule(1, null, null, null, "A good place to learn. Any team works.");
             Rule(2, "bog", "Deep Mud", "Everyone walks 25% slower.", "Ranged heroes shine. Fern and Bo handle the flying Dartflies.");
             Rule(3, "heat", "Scorching Heat", "Healing is 30% weaker. Fire and poison deal 30% more damage.", "Pip burns, Nyx poisons. Keep melee heroes off the Cactlings.");
@@ -538,7 +577,7 @@ namespace SB
             C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence");
             C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times");
             C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often");
-            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Unused Nudges are kept for later spins (up to 3)");
+            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Unused Nudges are kept for later waves (up to 3)");
             C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one");
             C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker");
             C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker");
@@ -553,7 +592,7 @@ namespace SB
             C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center");
             C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
             C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more");
-            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge with every spin");
+            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave");
             C("slot_long_fuse", "Long Fuse", Rarity.Uncommon, "After you use a Bomb, your next spin is free");
             C("slot_powder_keg", "Powder Keg", Rarity.Rare, "+1 Bomb each wave");
             C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more");

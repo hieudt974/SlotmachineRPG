@@ -84,6 +84,20 @@ namespace SB
             return sr;
         }
 
+        internal AnimationPreview OpenPreview()
+        {
+            if (Fighting) { UI.Toast("Stop the fight first"); return null; }
+            foreach (var piece in run.units) piece.view.tr.gameObject.SetActive(false);
+            gameObject.SetActive(false);
+            var preview = UI.Rect(Game.I.screenLayer, "AnimationPreview").Fill().gameObject.AddComponent<AnimationPreview>();
+            preview.Open(() =>
+            {
+                gameObject.SetActive(true);
+                foreach (var piece in run.units) piece.view.tr.gameObject.SetActive(true);
+            });
+            return preview;
+        }
+
         // ------------------------------------------------------------------ hud
         void BuildHud()
         {
@@ -94,7 +108,7 @@ namespace SB
 
             var top = UI.Solid(hud, new Color(Pal.Ink.r, Pal.Ink.g, Pal.Ink.b, 0.7f), false, "top");
             top.TopBar(0, TopH);
-            UI.Label(top.transform, "BATTLE TEST", 4, Pal.Gold, TextAnchor.MiddleLeft, true, true).TL(24, 10, 500, 60);
+            UI.Btn(top.transform, "btn_blue", "ANIM / VFX", () => OpenPreview(), 3).TL(24, 6, 360, 64);
             statusLabel = UI.Label(top.transform, "", 3, Pal.Cream, TextAnchor.MiddleRight, false, true).TR(24, 10, 560, 60);
             statusLabel.wrap = false;
             logLabel = UI.Label(top.transform, "", 2, Color.white, TextAnchor.UpperLeft, false, true).TL(24, 74, 1032, 150);
@@ -256,7 +270,7 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ enemies
-        float SpawnY => Mathf.Min(Db.FieldTop, Game.I.CameraBottom + Game.I.ViewH - (TopH + 120f) * Game.I.TilesPerUnit);
+        float SpawnY(EnemyDef def) => Mathf.Min(Db.SpawnY(def), Game.I.CameraBottom + Game.I.ViewH - (TopH + 120f) * Game.I.TilesPerUnit);
 
         public void AddEnemy(EnemyDef def)
         {
@@ -266,7 +280,7 @@ namespace SB
 
         void Spawn(EnemyDef def, float x)
         {
-            var u = sim.SpawnTest(def, new Vector2(x, SpawnY + Random.Range(-0.4f, 0.4f)));
+            var u = sim.SpawnTest(def, new Vector2(x, SpawnY(def) + Random.Range(-0.4f, 0.4f)));
             if (dummy) { u.moveSpd = 0f; u.baseAtk = 0f; u.skillCdBase = 0f; }
             Log("+ " + def.name + "  HP " + UI.Num(Mathf.RoundToInt(u.maxHp)) + "  ATK " + UI.Num(Mathf.RoundToInt(u.Atk)) + (!string.IsNullOrEmpty(u.enemy.skill) ? "  skill " + u.enemy.skill : ""));
         }

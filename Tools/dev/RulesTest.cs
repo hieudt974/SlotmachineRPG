@@ -19,11 +19,54 @@ public static class RulesTest
         run.wave = 1; run.PlaceNew(0);
         var sim = new BattleSim(run, true);
         var e = sim.SpawnTest(Db.Enemy(enemy), new UnityEngine.Vector2(0, 5));
-        e.baseAmr = 0; e.spawnT = 0;
+        e.baseAmr = 0; e.spawnT = 0; e.maxHp = e.hp = 10000f;
         prep?.Invoke(sim.heroes[0], e);
         float hp = e.hp + e.ShieldTotal;
         sim.Damage(sim.heroes[0], e, 100f, kind);
         return hp - e.hp - e.ShieldTotal;
+    }
+    /// Waves come in groups from the top of the visible field, a strong team is not kept waiting and a weak one falls.
+    static void Waves()
+    {
+        foreach (var c in Db.Camps)
+        {
+            int last = 0;
+            for (int w = 1; w <= c.waves; w++)
+            {
+                var groups = Db.WaveGroups(c, w); int count = 0, big = 0;
+                foreach (var g in groups) foreach (var d in g) { count++; if (d.type != EnemyType.Normal) big++; }
+                Check("waves: at least 2 groups and 5 enemies", groups.Count >= 2 && count >= 5);
+                Check("waves: one elite or boss exactly on its waves", big == (Db.TypeOfWave(c, w) == WaveType.Normal ? 0 : 1));
+                if (w == c.waves) Check("waves: the last wave is bigger than the first", count > last * 2);
+                if (w == 1) last = count;
+
+                foreach (bool strong in new[] { true, false })
+                {
+                    var run = new RunState(c, new List<string>(Db.StarterDeck), 7 * w);
+                    for (int i = 0; i < 5; i++) { run.deckSave[i] = new HeroSave { id = run.deck[i].id, level = strong ? 60 : 1 }; run.PlaceNew(i, strong ? 20 : 1); }
+                    run.wave = w; run.wallHp = 1000000;
+                    var sim = new BattleSim(run); int fromTheRoad = 0;
+                    sim.onSpawn = u =>
+                    {
+                        if (u.isHero) return;
+                        fromTheRoad++;
+                        float head = u.IsBoss ? 5.1f : u.IsBig ? 2.8f : 2.3f;      // tallest sheet of each class
+                        Check("spawn: the whole body is on the screen, under the top bar", u.pos.y + head <= Db.ViewTop + 0.05f && Math.Abs(u.pos.x) <= Db.FieldHalfW);
+                    };
+                    int guard = 0; bool inside = true;
+                    while (!sim.finished && guard++ < 6000)
+                    {
+                        sim.Step(0.05f);
+                        foreach (var u in sim.enemies) if (!u.dead && Math.Abs(u.pos.x) > (u.IsBoss ? Db.BossHalfW : u.IsBig ? Db.EliteHalfW : Db.FieldHalfW) + 0.01f) inside = false;
+                    }
+                    Check("battle: nobody is cut off by the side of the screen", inside);
+                    Check("battle: always ends", sim.finished);
+                    Check("spawn: every group arrives", sim.GroupsOut == groups.Count && fromTheRoad >= count && sim.killed + sim.leaked == sim.totalEnemies);
+                    if (strong) Check("battle: a far stronger team clears a wave within 30s", sim.AliveHeroes >= 4 && sim.time < 30f);
+                    else if (w >= 5 && c.index >= 2) Check("battle: a far weaker team is wiped out", sim.AliveHeroes == 0);
+                }
+            }
+        }
     }
     static bool Near(float a, float b) => Math.Abs(a - b) < 0.6f;
 
@@ -106,15 +149,123 @@ public static class RulesTest
         }
     }
 
+    /// What the player sees of an area is what it hits: every area effect has a damage (or healing) area with the same middle and size.
+    static void Areas()
+    {
+        var used = new HashSet<string>();
+        void Watch(string who, BattleSim sim, float seconds)
+        {
+            var seen = new List<(string key, bool cone, UnityEngine.Vector2 c, float r, float t)>(); var hit = new List<(bool cone, UnityEngine.Vector2 c, float r, float t)>();
+            sim.onAreaVfx = (k, c, r) => seen.Add((k, false, c, r, sim.time));
+            sim.onConeVfx = (k, c, d, r) => seen.Add((k, true, c, r, sim.time));
+            sim.onDamageArea = (shape, c, d, r, x) => hit.Add((shape == BattleSim.AreaShape.Cone, c, r, sim.time));
+            sim.onSupportArea = (c, r) => hit.Add((false, c, r, sim.time));
+            for (float t = 0; t < seconds; t += 0.02f)
+            {
+                foreach (var team in new[] { sim.heroes, sim.enemies }) foreach (var u in team) if (!u.dead && !u.summon) u.hp = Math.Max(u.hp, u.maxHp * 0.9f);
+                sim.Step(0.02f);
+            }
+            foreach (var v in seen)
+            {
+                bool ok = hit.Exists(h => h.cone == v.cone && Math.Abs(h.r - v.r) < 0.02f && (h.c - v.c).magnitude < 0.02f && Math.Abs(h.t - v.t) < 0.05f);
+                Check("areas: an effect covers exactly what it hits", ok); used.Add(v.key);
+                if (!ok) Console.WriteLine("FAIL area " + who + ": " + v.key + " r " + v.r);
+            }
+        }
+        foreach (var h in Db.Heroes)
+            for (int k = -1; k < h.skills.Length * 2; k++)
+            {
+                var run = NewRun(h.id, 3); var sim = new BattleSim(run, true); var u = sim.heroes[0]; u.pos = new UnityEngine.Vector2(0, 5); u.maxHp = u.hp = 1e7f;
+                if (k >= 0) { var def = h.skills[k / 2][k % 2]; if (def.Active) u.actives.Add(new SkillInst { def = def, timer = 99 }); else u.perks.Add(def.id); }
+                for (int i = 0; i < 4; i++) { var e = sim.SpawnTest(Db.Enemy("mon_thorn_goblin"), new UnityEngine.Vector2(i - 1.5f, 6.5f + i % 2)); e.spawnT = 0; e.maxHp = e.hp = 1e7f; e.moveSpd = 0; }
+                Watch(h.id + " " + k, sim, 7f);
+            }
+        foreach (var d in Db.Enemies.Values)
+        {
+            var run = NewRun("H_KNIGHT", 3); run.PlaceNew(1); var sim = new BattleSim(run, true);
+            foreach (var u in sim.heroes) u.maxHp = u.hp = 1e7f;
+            var e = sim.SpawnTest(d, new UnityEngine.Vector2(0, sim.heroes[0].pos.y + 4)); e.spawnT = 0; e.maxHp = e.hp = 1e7f;
+            Watch(d.id, sim, 12f);
+        }
+        foreach (var key in new[] { "blast_m", "blast_l", "blast_arcane", "blast_arcane_s", "tide_ring", "banner_ring", "cut_bone", "cut_brass", "quake_dust", "quake_ice", "cut_anchor", "cut_fire", "cut_moon", "anchor_spin", "mon_howl_banshee", "mon_rock_blaster", "mon_band_powder", "mon_fort_thrower" })
+            Check("areas: " + key + " is seen in battle", used.Contains(key));
+    }
+
+    /// Fern stands still through the three poses, the arrow leaves after half a second and hurts everyone in its narrow lane once.
+    static void PowerShot()
+    {
+        var run = NewRun("H_BOW", 5); var sim = new BattleSim(run, true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 5);
+        SkillDef def = null; foreach (var pair in h.hero.skills) foreach (var k in pair) if (k.id == "power_shot") def = k;
+        h.actives.Add(new SkillInst { def = def, timer = 99 }); h.atkTimer = 5;
+        Unit Foe(float x, float y) { var e = sim.SpawnTest(Db.Enemy("mon_thorn_goblin"), new UnityEngine.Vector2(x, y)); e.spawnT = 0; e.atkTimer = 99; e.moveSpd = 0; e.maxHp = e.hp = 1e6f; return e; }
+        var line = new[] { Foe(0, 8), Foe(0, 9.6f), Foe(0, 11.2f) }; var beside = Foe(1.6f, 9);
+        int poses = 0, aim = 0, hits = 0; float left = -1; bool still = true;
+        sim.onAimedVfx = (key, c, d) => { if (key == "power_aim") aim++; };
+        sim.onVfx = (key, c, k) => { if (key == "power_hit") hits++; };
+        sim.onProjectile = q => { if (q.sprite == "arrow_power") left = sim.time; };
+        float start = sim.time;
+        for (int i = 0; i < 130; i++) { sim.Step(0.01f); if (h.PoseFrame >= 0) { poses |= 1 << h.PoseFrame; still &= h.pos.x == 0 && h.pos.y == 5; } }
+        Check("power shot: three poses, standing still, one aim line", poses == 7 && still && aim == 1);
+        Check("power shot: the arrow leaves after 0.5s", Math.Abs(left - start - 0.5f) < 0.04f);
+        Check("power shot: goes through the whole line once, nobody beside it", hits == 3 && Array.TrueForAll(line, e => e.hp < 1e6f) && beside.hp == 1e6f);
+    }
+
+    static void ShieldBash()
+    {
+        foreach (int facing in new[] { -1, 1 })
+        {
+            var run = new RunState(Db.Camp(1), new List<string> { "H_KNIGHT", "H_AXE", "H_BLADE", "H_MAGE", "H_HEAL" }, 5);
+            run.wave = 1; run.PlaceNew(0);
+            var sim = new BattleSim(run, true);
+            var h = sim.heroes[0];
+            h.pos = new UnityEngine.Vector2(0, 5);
+            h.actives.Add(new SkillInst { def = h.hero.skills[0][0], timer = 99 });
+            h.atkTimer = 0;
+            var e = sim.SpawnTest(Db.Enemy("mon_rock_boulderback"), h.pos + new UnityEngine.Vector2(facing, 0));
+            e.spawnT = 0; e.atkTimer = 99; e.maxHp = e.hp = 10000;
+            int poses = 0, waves = 0; float landed = -1;
+            var aim = (e.pos - h.pos).normalized;
+            sim.onAimedVfx = (key, pos, dir) => {
+                if (key != "shield_bash") return;
+                waves++;
+                Check("bash: wave starts at contact", h.BashFrame == 2 && pos == h.pos && dir == aim);
+            };
+            for (int i = 0; i < 61; i++)
+            {
+                sim.Step(0.01f);
+                if (h.BashFrame == 2 && landed < 0) landed = i * 0.01f;
+                if (h.BashFrame < 0) continue;
+                poses |= 1 << h.BashFrame;
+                Check("bash: stationary", h.pos.x == 0 && h.pos.y == 5 && h.facing == facing);
+                Check("bash: contact damage and stun", h.BashFrame == 2 ? e.hp < 10000 && e.stunT > 0 : e.hp == 10000 && waves == 0);
+            }
+            Check("bash: the blow lands after 0.32s", Math.Abs(landed - 0.32f) < 0.025f);
+            Check("bash: all poses and one hit", poses == 7 && waves == 1);
+            for (int i = 0; i < 6; i++) sim.Step(0.025f);      // the target was pushed back, he takes a step first
+            Check("bash: normal swing resumes", !h.Bashing && h.basicCount == 1);
+        }
+    }
+
     public static int Main()
     {
+        StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";      // the tools run in Tools/dev/build
         Save.persist = false; Sfx.mute = true; Save.Load();
         for (int seed = 0; seed < 3000; seed++)
         {
             var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), seed);
             run.wave = 1; run.BeginWave();
             var slot = run.slot;
-            Check("bomb: 1 free per wave", run.bombCharges == 1);
+            Check("bomb: locked before camp 3", run.bombCharges == 0 && !run.BombUnlocked);
+            if (seed < 300)
+            {
+                var early = new RunState(Db.Camp(1 + seed % 2), new List<string>(Db.StarterDeck), seed);
+                bool offered = false;
+                for (int i = 0; i < 20; i++) foreach (var card in early.RollCards(i % 2 == 0)) offered |= Db.NeedsBomb(card);
+                Check("bomb: its cards are not offered while it is locked", !offered);
+                var open = new RunState(Db.Camp(3 + seed % 5), new List<string>(Db.StarterDeck), seed);
+                open.BeginWave();
+                Check("bomb: 1 free per wave from camp 3 on", open.bombCharges == 1);
+            }
             run.PlaceHits(slot.Spin()[0].hits);
             Check("nudge: 1 free per spin", run.nudgeCharges == 1);
             slot.Spin();
@@ -207,6 +358,10 @@ public static class RulesTest
             Check("camps: boss is a boss", Db.Enemy(c.boss).type == EnemyType.Boss);
         }
         Traits();
+        ShieldBash();
+        PowerShot();
+        Areas();
+        Waves();
         Joining();
         Essence();
         foreach (var k in n) Console.WriteLine((bad.ContainsKey(k.Key) ? "FAIL " + bad[k.Key] + "/" : "ok   ") + k.Value + "  " + k.Key);

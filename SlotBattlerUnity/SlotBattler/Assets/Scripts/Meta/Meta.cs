@@ -30,13 +30,14 @@ namespace SB
         public static void NotifyChanged() { Changed?.Invoke(); }
 
         // ---------------- unlocks (Onboarding Unlock progress) ----------------
-        public static readonly string[] Features = { "patrol", "heroes", "speed2", "summon", "quests", "login" };
+        public static readonly string[] Features = { "patrol", "heroes", "speed2", "summon", "bomb", "quests", "login" };
         public static int UnlockCamp(string feature)
         {
             switch (feature)
             {
                 case "heroes": return 1;
                 case "summon": return 2;
+                case "bomb": return Db.BombUnlockCamp - 1;
                 case "quests": case "login": return 3;
                 default: return 0;
             }
@@ -49,7 +50,7 @@ namespace SB
             if (!Save.HasFlag("unlock_summon")) Grant(new Reward("key_summon", 2), false);     // the gift of the skipped popup
             foreach (var f in Features) Save.SetFlag("unlock_" + f);
             foreach (var h in Db.Heroes) Save.SetFlag("hero_" + h.id);
-            Save.SetFlag("tut_levelup"); Save.SetFlag("tut_summon");
+            Save.SetFlag("tut_levelup"); Save.SetFlag("tut_summon"); Save.SetFlag("tut_bomb");
             Save.SetFlag("debug_unlock");
             Save.SyncHeroes(); Save.Write();
         }
@@ -60,6 +61,7 @@ namespace SB
                 case "heroes": return "Hero Upgrade";
                 case "speed2": return "x2 Battle Speed";
                 case "summon": return "Hero Summon";
+                case "bomb": return "Slot Bomb";
                 case "quests": return "Quests";
                 case "login": return "7-Day Check-in";
                 case "patrol": return "Patrol";
@@ -374,13 +376,17 @@ namespace SB
             return false;
         }
 
-        /// Called by the run when it ends. Returns the gold kept.
+        /// Upgrade Books of a run, won or lost: every wave that was cleared brings the team closer to its next rank.
+        public static int RunBooks(int wavesCleared) => (wavesCleared + 1) / 3;
+
+        /// Called by the run when it ends.
         public static void ReportRun(int camp, int wavesCleared, bool won, int gold)
         {
             var d = Save.D;
             d.campBestWave[camp - 1] = Mathf.Max(d.campBestWave[camp - 1], wavesCleared);
             if (won && camp > d.campCleared) d.campCleared = camp;
             d.gold += gold;
+            d.tokenUp += RunBooks(wavesCleared);
             Save.Write(); NotifyChanged();
         }
 

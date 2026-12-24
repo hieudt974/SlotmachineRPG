@@ -9,6 +9,7 @@ namespace SB
         public Sprite[] frames;
         public float fps = 15f;
         public bool loop;
+        public float radius;      // > 0: shows a damage area. World units from the pivot (its middle) to the edge at scale 1
     }
 
     [System.Serializable]
@@ -18,7 +19,7 @@ namespace SB
         public int cols, rows, frames, fw, fh;
         public float fps;
         public bool loop;
-        public float pivotX = 0.5f, pivotY = 0.5f;
+        public float pivotX = 0.5f, pivotY = 0.5f, radius;
     }
 
     [System.Serializable]
@@ -27,7 +28,7 @@ namespace SB
     /// Frames and measurements of one unit. World sprites have their pivot on the feet.
     public class UnitArt
     {
-        public Sprite[] idle, walk, attack;
+        public Sprite[] idle, walk, attack, pose;      // pose: Shield Bash or Power Shot
         public Sprite[] icon;          // idle frames, square, UI pixels per unit
         public float idleFps, walkFps;
         public float topWorld;         // head top above the feet, world units, before scale
@@ -35,22 +36,42 @@ namespace SB
         public float scale = 1f;       // extra draw scale (elites, bosses, small source art)
         public bool big;               // elite / boss size class: wider bars and shadow
         public bool ownShadow;         // the sheet already draws a ground shadow
+        public bool front;             // seen from the front (bosses): never mirrored
+        /// Bosses: the frames of the skill. Those before skillHit are the wind-up and fill the cast time, the others play when it goes off.
+        public Sprite[] skill;
+        public int skillHit;
+        public float[] skillEnd;       // when each frame ends, in seconds, counted from the start of its half
+
+        public Sprite SkillWindup(float k)
+        {
+            float t = Mathf.Clamp01(k) * skillEnd[skillHit - 1];
+            int i = 0; while (i < skillHit - 1 && t >= skillEnd[i]) i++;
+            return skill[i];
+        }
+        /// Null once the clip is over.
+        public Sprite SkillRelease(float t)
+        {
+            for (int i = skillHit; i < skill.Length; i++) if (t < skillEnd[i]) return skill[i];
+            return null;
+        }
         public int iconPx;             // icon side in source pixels
         public Rect iconContent = new Rect(0, 0, 1, 1);   // drawn part of the icon, fractions of the side, y from the top
+        public Vector2 iconFoot = new Vector2(0.5f, 1f);  // the ground under the feet, same units: what a hero holds or wears may hang lower
     }
 
     [System.Serializable]
-    class UnitAnim { public int start, count; public float fps; }
+    class UnitAnim { public int start, count, hit; public float fps; public int[] ms; }
 
     [System.Serializable]
     class UnitItem
     {
         public string id;
-        public bool big;
+        public bool big, front;
         public int fw, fh, cols, icon;
         public int[] iconBox;
+        public float[] iconFoot;
         public float ppu = 16f, scale = 1f, pivotX = 0.5f, pivotY = 0f, topPx, halfWidthPx;
-        public UnitAnim idle, walk, attack;
+        public UnitAnim idle, walk, attack, skill, shieldBash, powerShot;
     }
 
     [System.Serializable]
@@ -244,12 +265,12 @@ namespace SB
         public static Sprite Icon(string name) => Flat("Icons/" + name);
         public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
         public static Sprite Skill(string id) => Flat("Skills/" + id);
-        /// Slot symbol of a hero (48 x 48): a simplified head, the same for all four forms. Drawn by ArtSource/slot/build_slot.py,
-        /// every new hero needs one.
+        /// Slot symbol of a hero (54 x 54): a simplified head, the same for all four forms. Drawn in ArtSource/stylea/misc.py
+        /// (SYMBOLS), every new hero needs one.
         public static Sprite Symbol(HeroDef d)
         {
             if (Has("Slot/" + d.art)) return Flat("Slot/" + d.art);
-            Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: add the hero to ArtSource/slot/build_slot.py");
+            Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: add the hero to SYMBOLS in ArtSource/stylea/misc.py");
             return Face(d.sprite);
         }
         /// Head and shoulders of a hero form (48 x 48): small portraits.
@@ -258,7 +279,7 @@ namespace SB
 
         static Dictionary<string, UnitItem> unitManifest;
 
-        /// Animated unit art, listed in Resources/Art/units.json (built by ArtSource/redthorn/build_units.py). Every hero form
+        /// Animated unit art, listed in Resources/Art/units.json (built by ArtSource/stylea/build_units.py). Every hero form
         /// is a unit of its own (hero_knight_f1 .. f4). A missing unit falls back to a coloured block.
         public static UnitArt Unit(string id)
         {
@@ -296,14 +317,23 @@ namespace SB
                 ua = new UnitArt
                 {
                     idle = Run(u.idle), walk = Run(u.walk), attack = Run(u.attack), icon = ic,
+                    pose = u.shieldBash?.count > 0 ? Run(u.shieldBash) : u.powerShot?.count > 0 ? Run(u.powerShot) : null,
                     idleFps = u.idle.fps > 0 ? u.idle.fps : 8f, walkFps = u.walk.fps > 0 ? u.walk.fps : 10f,
-                    scale = u.scale > 0 ? u.scale : 1f, big = u.big, ownShadow = true, iconPx = u.icon,
+                    scale = u.scale > 0 ? u.scale : 1f, big = u.big, front = u.front, ownShadow = true, iconPx = u.icon,
                     topWorld = u.topPx / u.ppu, halfWidth = u.halfWidthPx / u.ppu,
                 };
+                var sk = u.skill;
+                if (sk != null && sk.count > 0 && sk.hit > 0 && sk.hit < sk.count && sk.ms != null && sk.ms.Length == sk.count)
+                {
+                    ua.skill = Run(sk); ua.skillHit = sk.hit; ua.skillEnd = new float[sk.count];
+                    float at = 0;
+                    for (int i = 0; i < sk.count; i++) { if (i == sk.hit) at = 0; at += sk.ms[i] * 0.001f; ua.skillEnd[i] = at; }
+                }
                 if (u.iconBox != null && u.iconBox.Length == 4 && u.icon > 0)
                 {
                     float k = 1f / u.icon;
                     ua.iconContent = new Rect(u.iconBox[0] * k, u.iconBox[1] * k, (u.iconBox[2] - u.iconBox[0]) * k, (u.iconBox[3] - u.iconBox[1]) * k);
+                    ua.iconFoot = u.iconFoot != null && u.iconFoot.Length == 2 ? new Vector2(u.iconFoot[0] * k, u.iconFoot[1] * k) : new Vector2(ua.iconContent.center.x, ua.iconContent.yMax);
                 }
             }
             else
@@ -388,7 +418,7 @@ namespace SB
                             var t = RawTex("Vfx/" + it.file);
                             if (!t || it.fw <= 0 || it.fh <= 0) continue;
                             int cols = Mathf.Max(1, it.cols);
-                            var d = new VfxDef { key = it.key, fps = it.fps > 0 ? it.fps : 15f, loop = it.loop };
+                            var d = new VfxDef { key = it.key, fps = it.fps > 0 ? it.fps : 15f, loop = it.loop, radius = it.radius };
                             var list = new List<Sprite>();
                             for (int i = 0; i < it.frames; i++)
                             {
