@@ -33,7 +33,7 @@ namespace SB
             // ---- daily activity points + 5 chests ----
             if (daily)
             {
-                BuildPoints(page, top, w);
+                BuildPoints(home, page, top, w);
                 top += 332f;
             }
 
@@ -51,7 +51,7 @@ namespace SB
             float y = 6f;
             for (int i = 0; i < sorted.Count; i++)
             {
-                Row(content, sorted[i], daily, y, w);
+                Row(home, content, sorted[i], daily, y, w);
                 y += RowH + RowGap;
             }
             UI.SetContentHeight(content, y + 16f);
@@ -70,7 +70,7 @@ namespace SB
             return false;
         }
 
-        static void BuildPoints(Transform page, float top, float w)
+        static void BuildPoints(HomeScreen home, Transform page, float top, float w)
         {
             int pts = Meta.DailyPoints();
             var chestPts = Meta.DailyChestPoints;
@@ -126,7 +126,7 @@ namespace SB
             RewardPopup.Preview(title, rw, claimed ? "Claimed today" : "Needs " + Meta.DailyChestPoints[i] + " activity points");
         }
 
-        static void Row(Transform content, QuestDef q, bool daily, float y, float w)
+        static void Row(HomeScreen home, Transform content, QuestDef q, bool daily, float y, float w)
         {
             int prog = Meta.Progress(q, daily);
             bool claimed = Meta.IsClaimed(q, daily);
@@ -144,9 +144,10 @@ namespace SB
                 UI.Label(t, "+" + q.points + " pts", 2, Pal.Brown, TextAnchor.MiddleLeft, true).TL(488, 114, 170, 44);
 
             var r = q.reward;
+            RectTransform gift = null;
             if (r != null)
             {
-                UI.Icon(t, Meta.RewardIcon(r), 80).TR(250, 20, 80, 80);
+                gift = UI.Icon(t, Meta.RewardIcon(r), 80).RT().TR(250, 20, 80, 80);
                 UI.Label(t, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).TR(220, 108, 140, 44);
             }
 
@@ -156,15 +157,19 @@ namespace SB
                 UI.Icon(t, "check", 80).TR(84, 48, 80, 80);
                 UI.Icon(t, "scroll", 48).TR(14, 12, 48, 48);
             }
-            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(q, daily), 3).TR(24, 33, 200, 110);
+            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(home, q, daily, gift), 3).TR(24, 33, 200, 110);
             else UI.Label(t, "In progress", 2, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
         }
 
-        static void Claim(QuestDef q, bool daily)
+        static void Claim(HomeScreen home, QuestDef q, bool daily, RectTransform gift)
         {
             var r = q.reward;
-            if (!Meta.ClaimQuest(q, daily)) return;
+            if (!Meta.CanClaim(q, daily)) return;
+            var from = gift ? gift.TransformPoint(gift.rect.center) : Vector3.zero;    // the claim rebuilds the page
+            if (r != null) home.HoldReward(r);
+            Meta.ClaimQuest(q, daily);
             Sfx.Play("reward");
+            if (r != null) RewardFly.Play(home, r, from);
             if (r != null) UI.Toast("+" + UI.Num(r.amount) + " " + Meta.RewardName(r));
         }
     }

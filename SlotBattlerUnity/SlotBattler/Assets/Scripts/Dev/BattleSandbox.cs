@@ -149,7 +149,7 @@ namespace SB
             foreach (var e in Db.Enemies.Values)
             {
                 var def = e;
-                string skin = e.type == EnemyType.Boss ? "btn_yellow" : e.type == EnemyType.Elite ? "btn_red" : "btn_grey";
+                string skin = e.IsBoss ? "btn_yellow" : e.type == EnemyType.Elite ? "btn_red" : "btn_grey";
                 var b = UI.Btn(p, skin, null, () => AddEnemy(def));
                 b.TL(24 + (n % 12) * 86, ey + 60 + (n / 12) * 82, 82, 78);
                 UI.Img(b.transform, Art.UnitIcon(e.sprite), false, "por").C(0, 5, 66, 66);
@@ -391,7 +391,7 @@ namespace SB
                 case 6: ap.Shot("sandbox_skills2"); botT = now + 2f; break;
                 case 7:   // bosses, spawned during the fight
                     KillEnemies();
-                    foreach (var e in enemies) if (e.type == EnemyType.Boss && !Later(e)) AddEnemy(e);
+                    foreach (var e in enemies) if (e.IsBoss && !Later(e)) AddEnemy(e);
                     botT = now + 2.5f; break;
                 case 8: ap.Shot("sandbox_bosses"); ForceSkills(); botT = now + 1f; break;
                 case 9: ap.Shot("sandbox_skills3"); StopFight(); botT = now + 0.5f; break;
@@ -403,13 +403,13 @@ namespace SB
                 case 11: ap.Shot("sandbox_later1"); ForceSkills(); botT = now + 0.6f; break;
                 case 12: ap.Shot("sandbox_later2"); foreach (var e in enemies) if (e.type == EnemyType.Elite && Later(e)) AddEnemy(e); botT = now + 2.2f; break;
                 case 13: ap.Shot("sandbox_later3"); ForceSkills(); botT = now + 1f; break;
-                case 14: ap.Shot("sandbox_later4"); KillEnemies(); foreach (var e in enemies) if (e.type == EnemyType.Boss && Later(e)) AddEnemy(e); botT = now + 1.6f; break;
+                case 14: ap.Shot("sandbox_later4"); KillEnemies(); foreach (var e in enemies) if (e.IsBoss && Later(e)) AddEnemy(e); botT = now + 1.6f; break;
                 case 15: ap.Shot("sandbox_later5"); ForceSkills(); botT = now + 0.9f; break;
                 case 16: ap.Shot("sandbox_later6"); ForceSkills(); botT = now + 1.2f; break;
                 case 17: ap.Shot("sandbox_later7"); StopFight(); botT = now + 0.5f; break;
                 case 18:  // the same heroes with the other skill of every pair
                     ClearHeroes(); choice = 1; form = 3; for (int i = 5; i < 10; i++) AddHero(i);
-                    foreach (var e in enemies) if (e.type != EnemyType.Boss && Later(e) && !e.id.StartsWith("mon_rock")) AddEnemy(e);
+                    foreach (var e in enemies) if (!e.IsBoss && Later(e) && !e.id.StartsWith("mon_rock")) AddEnemy(e);
                     ToggleFight(); botT = now + 2.4f; break;
                 case 19: ap.Shot("sandbox_other1"); ForceSkills(); botT = now + 0.8f; break;
                 case 20: ap.Shot("sandbox_other2"); StopFight(); botT = now + 0.5f; break;

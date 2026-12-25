@@ -3,6 +3,14 @@ using System.Globalization;
 using SB;
 public static class BotMain
 {
+    /// HP and ATK of a camp's monsters x k, on top of campaigns.csv.
+    static readonly System.Collections.Generic.Dictionary<int, float[]> fromFile = new System.Collections.Generic.Dictionary<int, float[]>();
+    static void Mult(int camp, float k)
+    {
+        var c = Db.Camp(camp);
+        if (!fromFile.TryGetValue(camp, out var f)) fromFile[camp] = f = new[] { c.enemyHp, c.enemyAtk };
+        c.enemyHp = f[0] * k; c.enemyAtk = f[1] * k;
+    }
     public static int Main(string[] a)
     {
         StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";
@@ -26,7 +34,7 @@ public static class BotMain
             if (k == "wanted") { BalanceBot.Wanted = int.Parse(v); continue; }
             if (k == "deck") { deck = new System.Collections.Generic.List<string>(); foreach (var n in v.Split('+')) foreach (var h in Db.Heroes) if (h.name.StartsWith(n, StringComparison.OrdinalIgnoreCase)) deck.Add(h.id); BalanceBot.DefaultDeck = deck; continue; }
             if (k == "tune") { tune = v; continue; }
-            if (k == "mult") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Balance.CampMult[i] = float.Parse(q[i], CultureInfo.InvariantCulture); continue; }
+            if (k == "mult") { var q = v.Split(','); for (int i = 0; i < q.Length; i++) Mult(i + 1, float.Parse(q[i], CultureInfo.InvariantCulture)); continue; }
             var f = typeof(Balance).GetField(k);
             if (f == null) { Console.WriteLine("unknown " + k); return 1; }
             if (f.FieldType == typeof(bool)) f.SetValue(null, v == "1" || v == "true");
@@ -45,13 +53,13 @@ public static class BotMain
                 float lo = 0.1f, hi = 12f;
                 for (int it = 0; it < 9; it++)
                 {
-                    float mid = (lo + hi) / 2f; Balance.CampMult[c - 1] = mid;
+                    float mid = (lo + hi) / 2f; Mult(c, mid);
                     int wins = 0;
                     for (int i = 0; i < runs; i++) if (BalanceBot.Play(c, lv[Math.Min(c - 1, lv.Length - 1)], 0, 5000 + i * 7919 + c * 31 + it * 101, null, skill).won) wins++;
                     if (wins / (float)runs > target) lo = mid; else hi = mid;
                 }
-                Balance.CampMult[c - 1] = (float)Math.Round((lo + hi) / 2f, 2);
-                Console.WriteLine("camp " + c + " mult " + Balance.CampMult[c - 1].ToString(CultureInfo.InvariantCulture));
+                float best = (float)Math.Round((lo + hi) / 2f, 2); Mult(c, best);
+                Console.WriteLine("camp " + c + " mult " + best.ToString(CultureInfo.InvariantCulture));
             }
         }
         for (int c = 1; c <= 7; c++)

@@ -57,6 +57,8 @@ namespace SB
                 SlotBadge(t, i, 2);
                 UI.Label(t, d.name, 3, Color.white, TextAnchor.MiddleCenter, true, true).Px(3, reelH - 36, 62, 16);
                 UI.Label(t, "Rank " + (s?.level ?? 1), 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(3, reelH - 21, 62, 15);
+                if (Upgradable(s)) UpArrow(t, 48, reelH - 53);
+                if (!home.tutHeroCard && s != null && Meta.LevelUpBlock(s) == null) home.tutHeroCard = reel.RT();   // the guided first upgrade points at it
             }
 
             float listY = 45 + reelH + 3;
@@ -71,7 +73,7 @@ namespace SB
             }
             string title = filter.HasValue ? MetaUi.RoleName(filter.Value) : "Heroes";
             UI.Label(list.transform, title + "  <#ffd76e>" + owned + "/" + total + "</>", 3, Pal.Cream, TextAnchor.MiddleRight, true, true).Px(177, 7, 166, 28);
-            home.tutHeroCard = Grid(home, box, listY + 39f, gh, false);
+            Grid(home, box, listY + 39f, gh, false);
         }
 
         static void SlotBadge(Transform parent, int slot, float x)
@@ -79,6 +81,14 @@ namespace SB
             var badge = UI.Panel(parent, "btn_green", false, "slot").Px(x, 3, 19, 19);
             UI.Label(badge.transform, (slot + 1).ToString(), 3, Color.white, TextAnchor.MiddleCenter, true, true).Fill(0, 4, 0, 0);
         }
+
+        /// The hopping arrow of a hero that can rank up or star up.
+        static void UpArrow(Transform parent, float x, float y)
+        {
+            var a = MetaArt.Small(parent, "arrow_up"); a.Px(x, y, 14, 14);
+            a.gameObject.AddComponent<MetaBobber>().amp = 6f;
+        }
+
         // ---------------- pieces shared with Change Team ----------------
         /// All + one tab per role.
         public static void Tabs(HomeScreen home, Transform list)
@@ -99,12 +109,10 @@ namespace SB
             }
         }
 
-        /// The hero cards: the team first in reel order, then the others, heroes still to come last.
-        /// Returns the first card of a team hero that can rank up (the guided first upgrade points at it).
-        public static RectTransform Grid(HomeScreen home, RectTransform box, float y, float gh, bool pick)
+        /// The cards of the heroes outside the team (the team stands on the reels above), heroes still to come last.
+        public static void Grid(HomeScreen home, RectTransform box, float y, float gh, bool pick)
         {
             var list = new List<HeroDef>();
-            foreach (var id in Save.D.deck) list.Add(Db.Hero(id));
             foreach (var d in Db.Heroes) if (Save.GetHero(d.id) != null && !Meta.InTeam(d.id)) list.Add(d);
             foreach (var d in Db.Heroes) if (Save.GetHero(d.id) == null) list.Add(d);
             if (filter.HasValue) list.RemoveAll(d => d.role != filter.Value);
@@ -113,20 +121,17 @@ namespace SB
             var content = UI.Scroll(box, out var sr);
             sr.Px(4, y, 352, avail);
             home.pageScroll = sr;
-            RectTransform guide = null;
             for (int i = 0; i < list.Count; i++)
             {
                 var d = list[i]; var s = Save.GetHero(d.id);
-                var c = Card(content, home, d, s, CardW, ch, pick).Px(3f + i % 4 * StepX, i / 4 * (ch + 1f), CardW, ch);
-                if (!guide && s != null && Meta.InTeam(d.id) && Meta.LevelUpBlock(s) == null) guide = c.RT();
+                Card(content, home, d, s, CardW, ch, pick).Px(3f + i % 4 * StepX, i / 4 * (ch + 1f), CardW, ch);
             }
-            UI.SetContentHeight(content, ((list.Count + 3) / 4 * (ch + 1f) - 1f) * 3f);
-            return guide;
+            if (list.Count == 0) UI.Label(content, "All of them are in your team", 3, Pal.Grey, TextAnchor.MiddleCenter, true, true).Px(0, 0, 352, ch);
+            UI.SetContentHeight(content, (Mathf.Max(1, (list.Count + 3) / 4) * (ch + 1f) - 1f) * 3f);
         }
 
         static Button Card(Transform parent, HomeScreen home, HeroDef d, HeroSave s, float w, float ch, bool pick)
         {
-            int slot = Save.D.deck.IndexOf(d.id);
             var b = UI.Btn(parent, s != null ? Frame(d) : "panel_dark", null, () =>
             {
                 if (s == null) UI.Toast(d.name + " joins after Camp " + d.unlock);
@@ -158,18 +163,8 @@ namespace SB
             var chip = UI.Panel(t, "tooltip", false, "role").Px(3, 3, 19, 19);
             MetaArt.Small(chip.transform, MetaUi.RoleIcon(d.role)).C(0, 0, 42, 42);
 
-            if (pick && slot >= 0)
-            {
-                UI.Solid(t, new Color(Pal.Ink.r, Pal.Ink.g, Pal.Ink.b, 0.72f)).Px(2, 2, w - 4f, ch - 4f);
-                if (slot == TeamPage.OutSlot) Edge(t, w, ch, Pal.Pink);
-            }
             if (pick && d.id == TeamPage.InId) Edge(t, w, ch, Color.white);
-            if (slot >= 0) SlotBadge(t, slot, w - 22f);
-            if (!pick && Upgradable(s))
-            {
-                var a = MetaArt.Small(t, "arrow_up"); a.Px(w - 20f, 6f + bh - 16f, 14, 14);
-                a.gameObject.AddComponent<MetaBobber>().amp = 6f;
-            }
+            if (!pick && Upgradable(s)) UpArrow(t, w - 20f, 6f + bh - 16f);
             return b;
         }
 

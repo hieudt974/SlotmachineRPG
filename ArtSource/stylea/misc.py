@@ -333,19 +333,20 @@ VVvb788887bvvV
 VVvvbbbbbbvvvV
 .VV.VvvvvV.VV.
 """, 0, 0)]
-s_luck = [("yy", 6, -1), ("""
-....dddfff....
-..DddddDfffF..
-.DdddDddDdffd.
-DDddDddddDdddD
-.DDDDDDDDDDDDD
-..DDDDDDDDDDD.
-.PppppppppuuP.
-.PpPssspssPuP.
-.PpskssssksuP.
-.PpskssssksuP.
-..PsssssssSP..
-...SSsssSS....
-""", 0, 0)]
+s_luck = [("""
+.....ddff.....
+....DdddfF....
+...DDDDDDDD...
+.pupppppppuUu.
+pupppppppppuUu
+pppvvvvvvwwpuu
+ppvvuvvvvuwwpu
+Ppvukuvvukuwpp
+PPvukurqukuwpP
+.PvvuvrrvuvwP.
+..VrvvvvvvrV..
+...VrrrrrrV...
+....VVvvVV....
+""", 0, 0)]      # a clown: small cap, puffs of purple hair. A big green cap looks like hero_bow, a horned one like the wild Joker
 SYMBOLS = [("hero_knight", s_knight), ("hero_axe", s_axe), ("hero_blade", s_blade), ("hero_bow", s_bow), ("hero_mage", s_mage),
            ("hero_hook", s_hook), ("hero_necro", s_necro), ("hero_tink", s_tink), ("hero_heal", s_heal), ("hero_luck", s_luck)]

@@ -11,7 +11,13 @@ namespace SB
 
         static Color RarityColor(Rarity r) => r == Rarity.Legendary ? Pal.Gold : r == Rarity.Rare ? Art.Hex("d77bff") : r == Rarity.Uncommon ? Pal.Cyan : Pal.Light;
         static string RarityName(Rarity r) => r == Rarity.Legendary ? "LEGENDARY" : r == Rarity.Rare ? "RARE" : r == Rarity.Uncommon ? "UNCOMMON" : "COMMON";
-        static string RarityFrame(Rarity r) => r == Rarity.Legendary ? "card_legendary" : r == Rarity.Rare ? "card_epic" : r == Rarity.Uncommon ? "card_rare" : "card_common";
+        static readonly string[] rarityKeys = { "common", "uncommon", "rare", "legendary" };
+        static readonly Color[] rarityInks = { Art.Hex("5b4a60"), Art.Hex("1b5e9e"), Art.Hex("7a2ba6"), Art.Hex("a34f0a") };
+        static readonly Color TooDear = Art.Hex("ff3b30");       // a price above the purse: a red that stays clear on all four column colours
+        /// Sprites of a roguelike card (offers() in pixel-art/pa4-field/build.py): paper, column, tag, gem and the small tile. Names of heroes and souls stay on card_*.
+        static string OfferArt(Rarity r, string part = "") => "offer_" + part + rarityKeys[(int)r];
+        /// The rarity as text on the paper of a card.
+        static Color RarityInk(Rarity r) => rarityInks[(int)r];
 
         static Sprite Relic(CardDef card, bool small = false)
         {
@@ -23,6 +29,26 @@ namespace SB
         {
             for (int i = 0; i <= (int)rarity; i++)
                 UI.Solid(row, RarityColor(rarity), false, "rarity").TR(x + i * (size + 4), y, size, size + 3);
+        }
+
+        /// The coloured column at the left of a card. It lies inside the 12 units of the frame and ends in 9 units of shade and outline,
+        /// so what is centred at 12 + (width - 9) / 2 stands in its middle.
+        static void RarityColumn(Transform row, Rarity rarity, float width, float height) =>
+            UI.Panel(row, OfferArt(rarity, "col_"), false, "column").TL(12, 12, width, height - 24);
+
+        static void RarityTag(Transform row, Rarity rarity, float right, float top)
+        {
+            var tag = UI.Panel(row, OfferArt(rarity, "tag_"), false, "tag");
+            tag.TR(right, top, 195, 54);
+            var l = UI.Label(tag.transform, RarityName(rarity), 2, Color.white, TextAnchor.MiddleCenter, true, true);
+            l.wrap = false; l.Fill(6, 8, 6, 4);
+        }
+
+        /// One to four gems lit, so the rarity can be read without its colour.
+        static void RarityGems(Transform row, Rarity rarity, float right, float top)
+        {
+            for (int i = 0; i < 4; i++)
+                UI.Img(row, FieldSkin.Panel(i <= (int)rarity ? OfferArt(rarity, "gem_") : "offer_gem_none"), false, "gem").TR(right + (3 - i) * 36, top, 33, 33);
         }
 
         // ------------------------------------------------------------------ roguelike cards
@@ -49,23 +75,25 @@ namespace SB
             for (int i = 0; i < offer.Count; i++)
             {
                 var def = offer[i];
-                var row = UI.Btn(overlay, RarityFrame(def.rarity), null, () => BuyCard(def));
+                var row = UI.Btn(overlay, OfferArt(def.rarity), null, () => BuyCard(def));
                 row.GetComponent<PressFx>().sfx = null;
                 row.C(0, 380 - i * 310, 1000, 290);
+                RarityColumn(row.transform, def.rarity, 225, 290);
+                const float mid = 120;      // middle of the column: the icon and the price below it are centred on it
                 var well = UI.Panel(row.transform, "panel_inset", false, "well");
-                well.TL(44, 24, 180, 180);
+                well.TL(mid - 90, 24, 180, 180);
                 UI.Img(well.transform, Relic(def)).C(0, 0, 160, 160);
                 bool canBuy = run.CanBuy(def);
-                var price = UI.Label(row.transform, Db.CardPrice(def).ToString(), 4, canBuy ? Color.white : Pal.Red, TextAnchor.MiddleRight, true, true);
-                price.wrap = false; price.TL(64, 208, 64, 56);
-                UI.Icon(row.transform, "essence", 52).TL(136, 210, 52, 52);
-                var name = UI.Label(row.transform, def.name, 4, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
-                name.wrap = false; name.TL(262, 38, 500, 60);
-                if (name.PreferredWidth() > 500) name.scale = 3;
-                var rar = UI.Label(row.transform, RarityName(def.rarity), 2, RarityColor(def.rarity), TextAnchor.UpperRight, true, true);
-                rar.wrap = false; rar.TR(46, 40, 184, 40);
-                RarityMarks(row.transform, def.rarity, 46, 79, 10);
-                var desc = UI.Label(row.transform, def.desc, 3, Color.white, TextAnchor.UpperLeft, false, true);
+                var price = UI.Label(row.transform, Db.CardPrice(def).ToString(), 4, canBuy ? Color.white : TooDear, TextAnchor.MiddleLeft, true, true);
+                float pw = price.PreferredWidth(), px = mid - (pw + 56) / 2;      // number, gap of 8, flask of 48 (its picture has 4 empty units at each side)
+                price.wrap = false; price.TL(px, 210, pw, 56);
+                UI.Icon(row.transform, "essence", 56).TL(px + pw + 4, 210, 56, 56);
+                var name = UI.Label(row.transform, def.name, 4, RarityInk(def.rarity), TextAnchor.UpperLeft, true);
+                name.wrap = false; name.TL(262, 38, 490, 60);
+                if (name.PreferredWidth() > 490) name.scale = 3;
+                RarityTag(row.transform, def.rarity, 37, 27);
+                RarityGems(row.transform, def.rarity, 37, 231);
+                var desc = UI.Label(row.transform, def.desc, 3, Pal.Ink, TextAnchor.UpperLeft);
                 desc.TL(262, 112, 690, 150);
                 var rt = row.RT();
                 float delay = 0.08f * i;
@@ -95,7 +123,7 @@ namespace SB
             var skip = UI.Btn(overlay, "btn_yellow", "SKIP", () => { if (phase != RunPhase.Cards) return; Tutorial.Clear(); if (overlay) Destroy(overlay.gameObject); NextWave(); }, 4);
             skip.C(245, -600, 300, 110);
             Sfx.Play("card_show");
-            if (run.tutorial && run.wave == 1) Tutorial.Hint("Buy a card with Essence, or save it!", 120);
+            if (run.tutorial && run.wave == 1) Tutorial.Hint("Buy a card with Essence, or save it!", 110);
         }
 
         void BuyCard(CardDef def)
@@ -126,13 +154,17 @@ namespace SB
             foreach (var c in run.cards)
             {
                 var def = c.def;
-                var row = UI.Panel(content, RarityFrame(def.rarity), false, "row");
+                var row = UI.Panel(content, OfferArt(def.rarity), false, "row");
                 row.TopBar(y, 170, 6, 6);
-                RarityMarks(row.transform, def.rarity, 35, 26, 12);
-                UI.Img(row.transform, Relic(def)).LC(20, 0, 120, 120);
-                var name = UI.Label(row.transform, def.name, 3, RarityColor(def.rarity), TextAnchor.UpperLeft, true, true);
-                name.wrap = false; name.TL(160, 14, 740, 50);
-                UI.Label(row.transform, def.desc, 2, Color.white, TextAnchor.UpperLeft).TL(160, 66, 740, 100);
+                RarityColumn(row.transform, def.rarity, 153, 170);
+                var well = UI.Panel(row.transform, "panel_inset", false, "well");
+                well.TL(18, 19, 132, 132);
+                UI.Img(well.transform, Relic(def)).C(0, 0, 120, 120);
+                var name = UI.Label(row.transform, def.name, 3, RarityInk(def.rarity), TextAnchor.UpperLeft, true);
+                name.wrap = false; name.TL(186, 22, 350, 50);
+                RarityTag(row.transform, def.rarity, 30, 18);
+                RarityGems(row.transform, def.rarity, 237, 29);
+                UI.Label(row.transform, def.desc, 2, Pal.Ink, TextAnchor.UpperLeft).TL(186, 82, 700, 76);
                 y += 180;
             }
             UI.SetContentHeight(content, y);
@@ -205,7 +237,7 @@ namespace SB
             if (phase == RunPhase.Result || phase == RunPhase.Cards) return;
             if (Tutorial.Active && run.tutorial && tutStep < TutDone) { /* allow pausing but keep the hint */ }
             Time.timeScale = 0f;
-            var p = new Popup("PAUSED", 820, 1000);
+            var p = new Popup("PAUSED", 820, 1132);
             p.onClose = () => { if (!disposed) Time.timeScale = phase == RunPhase.Battle ? BattleScale : 1f; };
             UI.Btn(p.body, "btn_green", "RESUME", p.Close, 5).TC(0, 30, 620, 130);
             Button sb = null, mb = null;
@@ -222,7 +254,28 @@ namespace SB
                 ShowResult(false);
             }, 4).TC(0, 520, 620, 120);
             UI.Label(p.body, "DEBUG", 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 656, 620, 36);
-            SettingsPopup.ClearDataButton(p.body).TC(0, 698, 620, 120);
+            bool fighting = phase == RunPhase.Battle;
+            UI.Btn(p.body, fighting ? "btn_yellow" : "btn_grey", "WIN WAVE", () =>
+            {
+                if (phase != RunPhase.Battle) { UI.Toast("Start the battle first"); return; }
+                p.Close();
+                sim.WinNow();       // Update ends the wave as after any won battle
+            }, 3).TC(-160, 698, 300, 120);
+            UI.Btn(p.body, "btn_yellow", "WIN CAMP", () =>
+            {
+                p.onClose = null; p.Close();
+                WinCamp();
+            }, 3).TC(160, 698, 300, 120);
+            SettingsPopup.ClearDataButton(p.body).TC(0, 830, 620, 120);
+        }
+
+        /// Cheat: the camp is won from any wave, with the gold of all the waves that were left.
+        void WinCamp()
+        {
+            Time.timeScale = 1f;
+            StopAllCoroutines(); spinning = false;
+            while (run.wavesCleared < run.camp.waves) run.goldEarned += Db.WaveGold(run.camp, ++run.wavesCleared);
+            ShowResult(true);
         }
 
         // ------------------------------------------------------------------ FTUE (camp 1)
@@ -231,17 +284,17 @@ namespace SB
         const int TutDone = 99;
         const int TutMerge = 50, TutBomb = 51;
         int tutStep = TutDone;
-        bool tutMergeDone, tutMergePending, tutDragTip;
+        bool tutMergePending, tutDragTip;
         int tutResume;
 
         void TutorialOnReady()
         {
-            if (!run.tutorial) return;
+            if (!run.tutorial) { TutorialCheckMerge(); return; }
             if (run.wave == 1)
             {
                 tutStep = TutSpin1;
-                Tutorial.Message("Commander! Monsters are marching on the wall.\nSpin the Slot to summon heroes!", () =>
-                    Tutorial.Point(spinBtn.RT(), "Tap SPIN (" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave).\n3 matching symbols in a line = 1 hero summoned!"));
+                Tutorial.Message("Commander! Monsters are coming.\nSpin the Slot to summon heroes!", () =>
+                    Tutorial.Point(spinBtn.RT(), "Tap SPIN! 3 matching symbols\nin a line summon 1 hero.\n" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave."));
             }
             else if (run.wave == 2)
             {
@@ -265,7 +318,8 @@ namespace SB
         void TutorialAfterSpin(int hits)
         {
             if (TutorialCheckBomb()) return;
-            if (!run.tutorial || phase != RunPhase.Ready) return;
+            if (phase != RunPhase.Ready) return;
+            if (!run.tutorial) { TutorialCheckMerge(); return; }
             switch (tutStep)
             {
                 case TutSpin1:
@@ -286,14 +340,12 @@ namespace SB
                     else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
                 default:
-                    if (!tutDragTip && run.wave >= 3 && tutStep == TutDone)
+                    TutorialCheckMerge();
+                    if (!tutMergePending && !tutDragTip && run.wave >= 3 && tutStep == TutDone)
                     {
                         tutDragTip = true;
-                        Tutorial.Hint("Tip: DRAG heroes anywhere in the zone.\nDrop one on another: the higher level one\nabsorbs the other. Or on SPIN to SELL it.", 890);
-                        Tw.Delay(6f, () => { if (!disposed && tutStep == TutDone && !tutMergePending) Tutorial.Clear(); });
-                        break;
+                        Tutorial.Hint("Tip: DRAG heroes anywhere in the zone.\nDrop one on SPIN to SELL it.", -1f, 6f);
                     }
-                    TutorialCheckMerge();
                     break;
             }
         }
@@ -307,12 +359,11 @@ namespace SB
                 tutStep = TutToBattle;
                 Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
             }
-            else Tutorial.Hint("Keep spinning while you can afford it!", 900);
+            else Tutorial.Hint("Keep spinning while you can afford it!");
         }
 
         void TutorialAfterNudge(int hits)
         {
-            if (!run.tutorial) return;
             if (tutStep == TutW2Nudge) tutStep = TutW2Free;
             TutorialCheckMerge();
         }
@@ -330,7 +381,7 @@ namespace SB
         void TutorialOnBombMode()
         {
             if (tutStep != TutBomb) return;
-            if (bombMode) Tutorial.Hint("Now tap a symbol. All of its copies explode,\nthe others fall down and new ones drop in.", 700);
+            if (bombMode) Tutorial.Hint("Now tap a symbol. All of its copies explode,\nthe others fall down and new ones drop in.");
             else { Tutorial.Clear(); tutStep = TutDone; }
         }
 
@@ -340,38 +391,48 @@ namespace SB
             TutorialCheckMerge();
         }
 
+        /// The absorb is over and its skills are picked.
         void TutorialAfterMerge()
         {
-            if (!run.tutorial) return;
-            tutMergeDone = true;
             if (tutStep != TutMerge) return;
+            if (run.OverLimit) { TutorialShowMerge("Well done! Still too many heroes:\nSACRIFICE one more."); return; }
+            Save.SetFlag("tut_sacrifice");
             tutMergePending = false;
             tutStep = tutResume;
             Tutorial.Clear();
-            UI.Toast("XP gained! At levels 5, 10 and 15 a hero evolves and learns a skill.");
-            if (tutStep == TutFreeSpins && run.wave == 1) TutorialFreeSpins();
+            if (tutStep == TutFreeSpins && run.wave == 1) { TutorialFreeSpins(); return; }
+            Tutorial.Hint("The reels are open again! At levels 5, 10\nand 15 a hero evolves and learns a skill.", -1f, 5f);
         }
 
-        /// The first time the field holds two of the same hero (or is getting crowded), teach the absorb.
+        /// Shown once, the first time the field holds more heroes than the limit: the reels are locked until one is sacrificed.
         void TutorialCheckMerge()
         {
-            if (!run.tutorial || tutMergeDone || tutMergePending || phase != RunPhase.Ready) return;
+            if (tutMergePending || phase != RunPhase.Ready || !run.OverLimit || Save.HasFlag("tut_sacrifice")) return;
             if (tutStep != TutW2Free && tutStep != TutDone && tutStep != TutFreeSpins) return;
-            HeroPiece v = null; bool twin = false;
-            foreach (var a in run.units) foreach (var b in run.units) if (a != b && a.deckIdx == b.deckIdx && v == null) { v = a; twin = true; }
-            if (v == null && run.units.Count >= run.unitLimit - 1) v = run.units[run.units.Count - 1];
-            if (v == null) return;
             tutMergePending = true;
             tutResume = tutStep; tutStep = TutMerge;
-            Tutorial.PointWorld(v.pos + new Vector2(0, 0.6f), 0.9f, (twin ? "Two of the same hero! DRAG this one onto its twin" : "The field is filling up. DRAG this hero onto another one")
-                + "\nto merge them: the higher level one stays and takes the XP.", false);
+            TutorialShowMerge("Too many heroes, the reels are locked!\nDRAG any hero onto any other one to SACRIFICE it. The higher level hero stays and takes the XP.");
+        }
+
+        void TutorialShowMerge(string text) => Tutorial.Drag(unitPlaque.RT(), PanelH, TutorialPair, text);
+
+        /// What the hand shows: the lowest level hero goes to its nearest neighbour. Nothing while the player holds a hero.
+        (Vector2 from, Vector2 to)? TutorialPair()
+        {
+            if (dragging || run.units.Count < 2) return null;
+            HeroPiece v = null, near = null;
+            foreach (var p in run.units) if (v == null || p.level < v.level) v = p;
+            foreach (var p in run.units)
+                if (run.CanAbsorb(v, p) && (near == null || Vector2.Distance(p.pos, v.pos) < Vector2.Distance(near.pos, v.pos))) near = p;
+            if (near == null) return null;
+            var body = new Vector2(0, 0.7f);
+            return (v.pos + body, near.pos + body);
         }
 
         void TutorialOnBattle()
         {
             if (!run.tutorial || run.wave != 1) return;
-            Tutorial.Hint("Heroes fight on their own. Full yellow bar = skill!\nDo not let enemies reach the wall.", 1390);
-            Tw.Delay(6f, () => { if (!disposed && phase == RunPhase.Battle) Tutorial.Clear(); });
+            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nDo not let enemies reach the wall!", 210f, 6f);
         }
     }
 }

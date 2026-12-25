@@ -225,7 +225,7 @@ namespace SB
             for (int i = 0; i < n && i < 18; i++)
             {
                 var c = run.cards[i];
-                var b = UI.Btn(cardStrip, RarityFrame(c.def.rarity), null, ShowOwnedCards);
+                var b = UI.Btn(cardStrip, OfferArt(c.def.rarity, "tile_"), null, ShowOwnedCards);
                 b.GetComponent<PressFx>().sfx = null;
                 b.TL(i < 9 ? 0 : 1080 - 24 - 70, (i % 9) * 74, 70, 70);
                 UI.Img(b.transform, Relic(c.def, true)).C(0, 3, 60, 60);
@@ -317,10 +317,10 @@ namespace SB
             };
             sim.onBossBlow = u => shakeT = Mathf.Max(shakeT, 0.14f);
             sim.onRush = () => Banner("HEROES DOWN!", "Enemies rush the wall", Pal.Red);
-            sim.onOvertime = () => Banner("OVERTIME", "Damage x3", Pal.Orange);
+            sim.onSuddenDeath = () => Banner("SUDDEN DEATH", "Damage x" + sim.rules.suddenDeathDmgMult.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), Pal.Orange);
             Tw.Delay(0.4f, () =>
             {
-                if (disposed) return;
+                if (disposed || phase != RunPhase.Busy) return;      // the run ended from the pause menu
                 phase = RunPhase.Battle;
                 Time.timeScale = BattleScale;
                 TutorialOnBattle();
@@ -351,7 +351,7 @@ namespace SB
                 int steps = Mathf.Max(1, Mathf.CeilToInt(sdt / 0.034f));
                 for (int i = 0; i < steps && !sim.finished; i++) sim.Step(sdt / steps);
                 bview.Tick(dt);
-                battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + "Group " + sim.GroupsOut + "/" + sim.Groups + "   " + Mathf.FloorToInt(sim.time) + "s" + (sim.overtime ? "  OVERTIME" : sim.SpeedMult > 1f ? "  speed up" : "");
+                battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + "Group " + sim.GroupsOut + "/" + sim.Groups + "   " + Mathf.FloorToInt(sim.time) + "s" + (sim.suddenDeath ? "  SUDDEN DEATH" : sim.SpeedMult > 1f ? "  speed up" : "");
                 if (sim.finished) EndWave();
             }
             else
@@ -413,7 +413,7 @@ namespace SB
             bool last = run.wave >= run.camp.waves;
             Tw.Delay(WaveEndWait + 0.75f, () =>
             {
-                if (disposed) return;
+                if (disposed || phase != RunPhase.WaveEnd) return;   // the run ended from the pause menu
                 if (last) ShowResult(true); else ShowCards(run.WaveKind != WaveType.Normal);
             });
         }

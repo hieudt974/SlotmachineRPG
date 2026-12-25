@@ -136,13 +136,20 @@ namespace SB
             return Art.Symbol(run.deck[s]);
         }
 
+        static readonly Color OldTint = new Color(0.92f, 0.92f, 0.96f, 1f);
+        /// The reels still show the last wave: every symbol is grey until the first spin of this one. Bomb mode shows the
+        /// colours, the player has to tell the symbols apart to pick one.
+        bool OldBoard => run.slot.hasBoard && run.spinsThisWave == 0 && !bombMode;
+
         void SetSymbol(int cell, int s, bool dim = false, float yOff = 0)
         {
             var im = sym[cell];
             im.sprite = SymbolSprite(s);
             im.enabled = im.sprite != null;
             im.RT().anchoredPosition = new Vector2(0, yOff);
-            im.color = dim ? new Color(0.62f, 0.62f, 0.7f, 0.85f) : Color.white;
+            bool old = OldBoard;
+            im.material = old ? Art.GreyUI : null;
+            im.color = old ? OldTint : dim ? new Color(0.62f, 0.62f, 0.7f, 0.85f) : Color.white;
         }
 
         void ShowBoard(int[] b)
@@ -191,10 +198,10 @@ namespace SB
                 spinCost.text = cost > 0 ? cost.ToString() : "FREE";
                 spinCost.color = cost > run.gold ? Pal.Red : Color.white;
             }
-            infoLabel.text = sellMode ? "Drop on a hero to ABSORB - drop on the button to SELL"
+            infoLabel.text = sellMode ? "Drop on a hero to SACRIFICE - drop on the button to SELL"
                 : bombMode ? "Tap a symbol: every copy of it explodes"
                 : run.fangReady ? "Crooked Fang: tap a cell to swap it with the center"
-                : run.OverLimit ? "Too many heroes: drag one onto another to absorb it"
+                : run.OverLimit ? "Too many heroes: drag one onto another to sacrifice it"
                 : !slot.hasBoard ? "Tap SPIN to summon heroes"
                 : "Drag heroes to move them, or onto each other to level up";
             RefreshPurse();
@@ -211,7 +218,9 @@ namespace SB
             }
             if (run.OverLimit)
             {
-                UI.Toast("Too many heroes (" + run.units.Count + "/" + run.unitLimit + "): absorb or sell a hero to spin again");
+                TutorialCheckMerge();
+                if (tutMergePending) return;
+                UI.Toast("Too many heroes (" + run.units.Count + "/" + run.unitLimit + "): sacrifice or sell a hero to spin again");
                 Sfx.Play("error");
                 Tw.Punch(unitPlaque.transform);
                 return;
@@ -261,6 +270,7 @@ namespace SB
         {
             foreach (var st in steps)
             {
+                LineBeam[] previews = null;
                 if (st.card != null)
                 {
                     yield return new WaitForSecondsRealtime(0.25f);
@@ -271,6 +281,13 @@ namespace SB
                 {
                     case StepKind.Spin:
                     {
+                        if (steps.Count == 1 && SpotlightSpin(st))
+                        {
+                            previews = new LineBeam[2];
+                            yield return SpotlightReels(st, previews);
+                            leverImg.sprite = FieldSkin.Panel("slot_lever_up");
+                            break;
+                        }
                         float[] stop = { Db.FirstReelStop, Db.FirstReelStop + Db.ReelStopInterval, Db.FirstReelStop + 2 * Db.ReelStopInterval };
                         if (SlotMachine.Anticipation(st.board)) stop[2] += Db.AnticipationDelay;
                         yield return ReelAnim(stop, new bool[9], st.board);
@@ -294,6 +311,7 @@ namespace SB
                         for (int r = 0; r < 3; r++) SetSymbol(r * 3 + col, st.board[r * 3 + col], false, Pitch);
                         var ghost = UI.Img(window, SymbolSprite(st.board[col]), false, "ghost");
                         At(ghost, Pitch * (col + 0.5f), Pitch * 2.5f, 144, 144);
+                        ghost.material = sym[col].material; ghost.color = sym[col].color;
                         Vector2 g0 = ghost.RT().anchoredPosition;
                         yield return Glide(0.18f, k =>
                         {
@@ -334,7 +352,7 @@ namespace SB
                     }
                 }
                 ShowBoard(st.board);
-                yield return ProcessHits(st.hits);
+                yield return ProcessHits(st.hits, previews);
             }
         }
 
@@ -354,6 +372,129 @@ namespace SB
             im.transform.position = at.position;
             int n = def.frames.Length;
             Tw.To(im, n / Mathf.Max(18f, def.fps), k => im.sprite = def.frames[Mathf.Min(n - 1, (int)(k * n))], Tw.Linear, () => Destroy(im.gameObject));
+        }
+
+        // Presentation only. Never consume the slot generator's random stream.
+        readonly System.Random reelRandom = new System.Random();
+        int lastSpotlight = -2;
+
+        bool spotlightAlways;      // slot test scene: skip the pause between two spotlights and the dice
+
+        /// Chance (%) that this result gets the slow last reel, 0 = it never does.
+        public static int SpotlightChance(SlotStep st)
+        {
+            if (!SlotMachine.Anticipation(st.board)) return 0;
+            bool late = st.hits.Exists(h => h.line >= 2);
+            if (st.hits.Count > 0 && !late) return 0;
+            return st.hits.Count >= 2 ? 100 : late ? 35 : 12;
+        }
+
+        bool SpotlightSpin(SlotStep st)
+        {
+            int spin = run.slot.spinsThisRun, chance = SpotlightChance(st);
+            if (chance == 0 || (run.tutorial && tutStep != TutDone)) return false;
+            if (!spotlightAlways && (spin - lastSpotlight < 5 || reelRandom.Next(100) >= chance)) return false;
+            lastSpotlight = spin;
+            return true;
+        }
+
+        void ReelHighlight(int cell, bool on)
+        {
+            cellBg[cell].sprite = FieldSkin.Panel(on ? "slot_cell_hit" : "slot_cell");
+            if (on) cellRims[cell].sprite = FieldSkin.Panel("slot_win");
+            cellRims[cell].enabled = on;
+        }
+
+        IEnumerator SpotlightReels(SlotStep st, LineBeam[] previews)
+        {
+            var waiting = new bool[9];
+            var locked = new bool[9];
+            foreach (var hit in st.hits)
+                if (hit.line < 2)
+                    foreach (int i in SlotMachine.Lines[hit.line]) locked[i] = true;
+            foreach (var line in SlotMachine.Lines)
+            {
+                if (line[0] % 3 == line[2] % 3) continue;
+                int left = line[0] % 3 == 0 ? line[0] : line[2], mid = line[1];
+                int a = st.board[left], b = st.board[mid];
+                if (a == b || a == SlotMachine.Joker || b == SlotMachine.Joker)
+                    waiting[left] = waiting[mid] = true;
+            }
+
+            // One extra portrait per strip fills the clipped edge between rows.
+            var strip = new int[3, 27];
+            var edge = new Image[3];
+            for (int c = 0; c < 3; c++)
+            {
+                for (int i = 0; i < 27; i++)
+                    strip[c,i] = i < 3 ? st.board[i * 3 + c] : reelRandom.Next(6);
+                edge[c] = UI.Img(cellRT[c + 6], null, false, "rolling");
+                edge[c].C(0, 0, 144, 144);
+            }
+            float[] stops = { .49f, .84f, 3.14f };
+            int stopped = 0, tick = -1;
+            float t = 0;
+            while (stopped < 3)
+            {
+                t += Time.unscaledDeltaTime;
+                for (int c = stopped; c < 3; c++)
+                {
+                    float left = stops[c] - t;
+                    if (left <= 0)
+                    {
+                        stopped++;
+                        Destroy(edge[c].gameObject);
+                        Sfx.Play("reel_stop", .8f);
+                        for (int i = c; i < 9; i += 3)
+                        {
+                            SetSymbol(i, st.board[i]);
+                            if (!locked[i]) Tw.Punch(cellRT[i], .08f, .15f);
+                            if (waiting[i] || locked[i]) ReelHighlight(i, true);
+                        }
+                        if (c < 2 && locked[c])
+                        {
+                            previews[c] = new LineBeam();
+                            Sfx.Play("line_win");
+                            StartCoroutine(LineSweep(SlotMachine.Lines[c], previews[c]));
+                        }
+                        if (c == 1)
+                            for (int i = 0; i < 9; i++)
+                                if (i % 3 < 2 && !waiting[i] && !locked[i]) SetSymbol(i, st.board[i], true);
+                        continue;
+                    }
+                    float u = left / (stops[2] - stops[1]);
+                    float distance = c < 2 ? left * 12f :
+                        12f * (u > 1 ? 1 + 2.3f * (u - 1) : Mathf.Pow(u, 2.3f));
+                    int row = Mathf.FloorToInt(distance);
+                    float y = (distance - row) * Pitch;
+                    if (c == 2 && stopped == 2 && tick != row)
+                    {
+                        tick = row;
+                        Sfx.Play("reel_tick", .45f);
+                    }
+                    for (int r = 0; r < 3; r++) SetSymbol(c + r * 3, strip[c,row + r], false, y);
+                    edge[c].sprite = SymbolSprite(strip[c,row + 3]);
+                    edge[c].RT().anchoredPosition = new Vector2(0, y - Pitch);
+                }
+                yield return null;
+            }
+            if (st.hits.Count == 0)
+            {
+                yield return new WaitForSecondsRealtime(.32f);
+                yield return Glide(.38f, k =>
+                {
+                    for (int i = 0; i < 9; i++)
+                        if (waiting[i]) cellRims[i].color = new Color(1, 1, 1, 1 - k);
+                });
+            }
+            foreach (var hit in st.hits)
+                foreach (int i in SlotMachine.Lines[hit.line]) locked[i] = true;
+            for (int i = 0; i < 9; i++)
+                if (waiting[i] && !locked[i])
+                {
+                    ReelHighlight(i, false);
+                    cellRims[i].color = Color.white;
+                }
         }
 
         /// Reels spin and stop column by column; held cells stay still.
@@ -407,16 +548,20 @@ namespace SB
             Tw.To(l, 0.9f, k => { if (rt) { rt.anchoredPosition = a + new Vector2(0, 70f * k); l.color = new Color(c.r, c.g, c.b, 1 - k * k); } }, Tw.Linear, () => { if (l) Destroy(l.gameObject); });
         }
 
-        IEnumerator ProcessHits(List<LineHit> hits)
+        IEnumerator ProcessHits(List<LineHit> hits, LineBeam[] previews = null)
         {
             if (hits.Count == 0) yield break;
             if (hits.Count >= 2) { Sfx.Play("jackpot"); Banner(hits.Count + " LINES!", "Big win", Pal.Gold); }
             foreach (var h in hits)
             {
                 var L = SlotMachine.Lines[h.line];
-                Sfx.Play("line_win");
-                var beam = new LineBeam();
-                yield return LineSweep(L, beam);
+                var beam = previews != null && h.line < 2 ? previews[h.line] : null;
+                if (beam == null)
+                {
+                    Sfx.Play("line_win");
+                    beam = new LineBeam();
+                    yield return LineSweep(L, beam);
+                }
                 if (h.count > 1) CellPop(L[1], "x" + h.count, Pal.Yellow);
                 for (int k = 0; k < h.count; k++)
                 {
@@ -425,13 +570,10 @@ namespace SB
                 }
                 yield return new WaitForSecondsRealtime(0.1f);
                 beam.Fade(this);
-                foreach (int c in L)
-                {
-                    cellRims[c].enabled = false;
-                    cellBg[c].sprite = FieldSkin.Panel("slot_cell");
-                }
+                if (previews == null) foreach (int c in L) ReelHighlight(c, false);
                 RefreshUnitCount();
             }
+            if (previews != null) for (int i = 0; i < 9; i++) ReelHighlight(i, false);
         }
 
         /// A summoned hero flies from the slot to its place on the field.
@@ -560,7 +702,7 @@ namespace SB
             cellBg[c].sprite = FieldSkin.Panel("slot_cell_hit");
             cellRims[c].sprite = FieldSkin.Panel("slot_win");
             cellRims[c].enabled = true;
-            sym[c].color = Color.white;
+            sym[c].material = null; sym[c].color = Color.white;
             Tw.Punch(cellRT[c], 0.2f, 0.24f);
             Sfx.Play("reel_tick", 0.6f + 0.15f * order);
             var flash = UI.Solid(cellRT[c], new Color(1f, 1f, 0.85f, 0.85f), false, "flash");
@@ -640,6 +782,7 @@ namespace SB
             yield return PlaySteps(new List<SlotStep> { st });
             spinning = false;
             RefreshSlotUI(true); RefreshBoard();
+            TutorialCheckMerge();
         }
 
         // ------------------------------------------------------------------ field
@@ -696,7 +839,7 @@ namespace SB
                 dragging = true; dragPiece = downPiece;
                 dragPiece.view.BeginDrag();
                 Sfx.Play("card_pick", 0.5f);
-                SetSellMode(true);
+                if (tutStep != TutMerge) SetSellMode(true);      // the lesson is the sacrifice, not the sale
             }
             if (!dragging) return;
             Vector2 world = Game.I.ScreenToWorld(screen);
@@ -705,7 +848,7 @@ namespace SB
             ShowDropState(screen, world - new Vector2(0, 0.6f));
         }
 
-        bool OverSell(Vector2 screen) => RectTransformUtility.RectangleContainsScreenPoint(spinBtn.RT(), screen, Game.I.cam);
+        bool OverSell(Vector2 screen) => tutStep != TutMerge && RectTransformUtility.RectangleContainsScreenPoint(spinBtn.RT(), screen, Game.I.cam);
         /// Close enough to the zone to be put down there.
         static bool CanStand(Vector2 feet) => Vector2.Distance(feet, RunState.ClampToZone(feet)) < 1.2f;
 
@@ -762,6 +905,7 @@ namespace SB
             var p = downPiece; downPiece = null;
             if (dragging) { Drop(screen); return; }
             if (phase != RunPhase.Ready || spinning) return;
+            if (Tutorial.Active) return;        // a missed drag must not open the hero sheet in the middle of a lesson
             Sfx.Play("ui_click", 0.5f); ShowUnit(p);
         }
 
@@ -784,7 +928,7 @@ namespace SB
                 spinGem.enabled = true;
                 spinCost.text = "+" + Db.SellPrice(dragPiece.level);
                 spinCost.color = Color.white;
-                infoLabel.text = "Drop on a hero to ABSORB - drop here to SELL";
+                infoLabel.text = "Drop on a hero to SACRIFICE - drop here to SELL";
             }
             else RefreshSlotUI();
         }
@@ -827,6 +971,7 @@ namespace SB
                     bool evolved = run.Merge(p, o);
                     gain += keep.level; xp += keep.xp;
                     victim.view.Destroy(); victim.view = null;
+                    if (tutStep == TutMerge) Tutorial.Clear();
                     RefreshBoard(); RefreshSlotUI();
                     AbsorbFx(keep, from, gain, xp, same, evolved);
                     return;
@@ -842,7 +987,7 @@ namespace SB
         {
             Fx.Play("smoke_poof", from + new Vector2(0, 0.6f), 0.9f);
             Fx.Play("merge_burst", o.pos + new Vector2(0, 0.7f));
-            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), (gain == 0 ? "+" + xp + " XP" : "+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")) + (same ? "\nTWIN +1 XP" : ""), Pal.Green, 4);
+            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), (gain == 0 ? "+" + xp + " XP" : "+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")) + (same && Db.SameHeroBonus > 0 ? "\nTWIN +" + Db.SameHeroBonus + " XP" : ""), Pal.Green, 4);
             Sfx.Play("merge");
             Meta.Track("merge");
             if (!evolved) { if (NextPick() == null) TutorialAfterMerge(); return; }

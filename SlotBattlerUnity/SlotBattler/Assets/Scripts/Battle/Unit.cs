@@ -45,8 +45,18 @@ namespace SB
 
         /// Half the room the drawn body takes on the field. Only spaces the units out; hits and ranges use radius.
         public float body = Db.BodyHero;
-        /// Melee: the place around the target this unit fights from (see BattleSim.PickFlank).
-        public int flank = -1; public Unit flankOf;
+        /// Melee: the place it fights from, measured from the target it belongs to (see BattleSim.FindPlace).
+        public Vector2 place; public Unit placeOf; public float placeT, round;
+        /// The target it stands in front of and fights. While it does it holds its ground: a small shove does not make it walk again.
+        public Unit foe;
+        /// The target a hero has set out for (see Db.EngageY).
+        public Unit goesFor;
+        /// A monster that has come down from the edge of the field once.
+        public bool entered;
+        /// All places around its target are taken: it stands behind the others.
+        public bool waits;
+        /// How fast the crowd shoves it aside, summed up over one step (see BattleSim.MakeRoom).
+        public Vector2 shove;
 
         // live state
         public float hp, maxHp;
@@ -142,8 +152,9 @@ namespace SB
         public bool Targetable => !dead && spawnT <= 0 && stealthT <= 0 && pos.y < Db.FieldTop + 0.2f;
         public bool HardCc => stunT > 0 || airT > 0;
         public bool HasDebuff => stunT > 0 || airT > 0 || slowT > 0 || vulnT > 0 || dots.Count > 0;
-        public bool IsBoss => !isHero && enemy.type == EnemyType.Boss;
-        public bool IsBig => !isHero && enemy.type != EnemyType.Normal;
+        public bool IsBoss => !isHero && enemy.IsBoss;
+        public bool IsBig => !isHero && enemy.IsBig;
+        public bool IsObject => !isHero && enemy.type == EnemyType.Object;
 
         float BuffSum(Func<Buff, float> f) { float s = 0; for (int i = 0; i < buffs.Count; i++) s += f(buffs[i]); return s; }
         public float Atk => baseAtk * Mathf.Max(0.05f, 1f + atkPct + BuffSum(b => b.atk) + 0.08f * Mathf.Min(5, crowd) + (Has("jarl_rage") ? 1f - Mathf.Clamp01(hp / Mathf.Max(1f, maxHp)) : 0f));
@@ -237,5 +248,9 @@ namespace SB
         public Color color = Color.white;
     }
 
-    public class SpawnEvent { public float time; public EnemyDef def; public Vector2 pos; }
+    public class SpawnEvent
+    {
+        public float time; public EnemyDef def; public Vector2 pos;
+        public int row; public float slotX; public bool ambush;      // its place in the group before the random shift, for the balance dashboard
+    }
 }

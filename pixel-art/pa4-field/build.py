@@ -99,6 +99,7 @@ def panels():
         poly('#b87848',2,5,8,5,5,9,3,9);line(lit,3,5,7,5,5,7)
         im.paste(im.transpose(Image.Transpose.ROTATE_90))
     ui('panel_parchment')
+    offers()
     new(16,16);cut(0,0,16,16,ink);cut(1,1,14,14,'#785772');cut(2,2,12,12,'#21182e');ui('bar_bg')
     new(16,16);cut(0,0,16,16,ink,5);cut(2,2,12,12,wine,4);cut(2,2,11,10,red,3);r(5,3,5,2,pink);r(4,5,2,2,lit);ui('badge_red')
     for name,c in [('victory','#a32c40'),('defeat','#444161')]:
@@ -110,6 +111,26 @@ def panels():
         for x in (30,223):
             for y in (9,29):gem(x,y)
         ui(name)
+
+def offers():
+    """Roguelike cards: paper, with the rarity in the column behind icon and price, on a tag and as 1 to 4 gems. 3 canvas units a pixel."""
+    paper,paper_low,paper_lit='#f3dfb4','#d9bd8b','#fff3d2'
+    for name,edge,c,low,hi in [('common','#8f8398','#7d748c','#5b5367','#aaa1b8'),('uncommon','#2f93d6','#2a86c8','#1c639a','#72cbf5'),
+        ('rare','#9a45c8','#8c3fbe','#662a8f','#cf8cf2'),('legendary','#e88a1a','#e08a16','#ab5d0c','#ffd460')]:
+        new(32,32);cut(0,0,32,32,ink,3);cut(2,2,28,28,edge);cut(4,4,24,24,paper)
+        r(6,4,20,1,paper_lit);r(5,26,22,2,paper_low)
+        for x in (5,26):
+            for y in (5,26):gem(x,y,edge,coal)
+        ui('offer_'+name)
+        # Lies 4 pixels inside the frame and repeats the part of the studs it covers.
+        new(32,32,c);r(0,0,32,1,hi);r(0,30,32,2,low);r(29,0,2,32,low);r(31,0,1,32,ink)
+        for y in (1,30):gem(1,y,edge,coal)
+        ui('offer_col_'+name)
+        new(24,24);cut(0,0,24,24,ink,3);cut(1,1,22,22,low);cut(1,1,22,19,c);r(4,1,16,1,hi);ui('offer_tag_'+name)
+        new(11,11);poly(ink,5,0,10,5,5,10,0,5);poly(low,5,1,9,5,5,9,1,5);poly(c,5,1,9,5,5,7,1,5);poly(hi,5,1,5,5,1,5);r(4,3,1,1,pearl)
+        ui('offer_gem_'+name)
+        new(32,32);cut(0,0,32,32,ink,3);cut(2,2,28,28,low);cut(2,2,28,26,c);r(5,2,22,1,hi);cut(4,4,24,24,'#20192e',1);ui('offer_tile_'+name)
+    new(11,11);poly(ink,5,0,10,5,5,10,0,5);poly('#4e4566',5,1,9,5,5,9,1,5);poly('#2c253f',5,2,8,5,5,8,2,5);ui('offer_gem_none')
 
 def slot():
     new(360,300,ink)

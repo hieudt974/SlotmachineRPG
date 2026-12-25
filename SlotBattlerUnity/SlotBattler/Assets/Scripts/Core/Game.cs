@@ -57,6 +57,7 @@ namespace SB
         void Start()
         {
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == BattleSandbox.SceneName) { BattleSandbox.Begin(); return; }
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SlotSandbox.SceneName) { SlotSandbox.Begin(); return; }
             if (!Save.HasFlag("ftue_done")) StartRun(1);   // first launch goes straight into the tutorial battle
             else ShowHome();
         }

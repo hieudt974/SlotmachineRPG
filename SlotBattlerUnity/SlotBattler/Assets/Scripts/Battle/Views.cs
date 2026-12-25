@@ -570,7 +570,7 @@ namespace SB
                 enemyViews.Add(v);
                 if (suppressSpawnIntro) return;
                 Fx.Play("smoke_poof", u.pos + new Vector2(0, 0.5f), u.IsBig ? 1.6f : 0.8f);
-                if (u.IsBig) { Sfx.Play("battle_start", 0.8f); Fx.Text(u.pos + new Vector2(0, 3f), u.enemy.type == EnemyType.Boss ? "BOSS!" : "ELITE!", Pal.Red, 5); }
+                if (u.IsBig) { Sfx.Play("battle_start", 0.8f); Fx.Text(u.pos + new Vector2(0, 3f), u.enemy.type == EnemyType.RaidBoss ? "RAID BOSS!" : u.IsBoss ? "BOSS!" : "ELITE!", Pal.Red, 5); }
             };
             sim.onDamage = (u, dmg, kind) =>
             {

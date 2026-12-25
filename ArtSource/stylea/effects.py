@@ -78,7 +78,7 @@ def slash(v, t, i, n, c, a0=-2.3, a1=.9, r=None, sq=1, thick=.42, ox=0, oy=0, sp
         a = a0 + (a1 - a0) * head
         for k in range(4): d = R * (.7 + k * .12) + t * 4; v.p(x + math.cos(a - k * .3) * d, y + math.sin(a - k * .3) * d * sq, c[-1 if k % 2 else -2])
 def whirl(v, t, i, n, c, **_):
-    R = min(v.w * .5, v.h * .5 / .6) - 1; f = 1 - cl((t - .65) / .35)
+    R = min(v.cx, v.w - 1 - v.cx, v.cy / .6, (v.h - 1 - v.cy) / .6) - 1; f = 1 - cl((t - .65) / .35)      # room from the pivot to the nearest edge: the ring is never cut
     for k in range(2):
         a = t * tau * 1.6 + k * math.pi
         for m, col in enumerate(c[:3]):

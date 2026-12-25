@@ -49,8 +49,8 @@
    "fh": 76,
    "fps": 24,
    "loop": false,
-   "pivotX": 0.4394,
-   "pivotY": 0.446
+   "pivotX": 0.5,
+   "pivotY": 0.5
   },
   {
    "key": "explosion_small",

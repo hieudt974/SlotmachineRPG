@@ -46,23 +46,23 @@ namespace SB.EditorTools
         static void Write()
         {
             Directory.CreateDirectory(OutDir);
-            var sb = new StringBuilder("camp,id,name,type,armor,hp_wave1,atk_wave1,hp_wave5,atk_wave5,hp_wave10,atk_wave10,hp_last_wave,atk_last_wave\n");
+            var sb = new StringBuilder("camp,wave,id,name,group,type,armor,hp,atk\n");      // every monster in the waves it comes in, with the scale of that wave
             foreach (var c in Db.Camps)
-            {
-                var ids = new List<string>(c.slots); ids.AddRange(c.elites); if (c.boss != null) ids.Add(c.boss);
-                foreach (var id in new List<string>(ids)) if (Db.Enemy(id).splitInto != null) ids.Add(Db.Enemy(id).splitInto);
-                foreach (var id in ids)
+                for (int w = 1; w <= c.waves; w++)
                 {
-                    var d = Db.Enemy(id); string armor = null; var cells = "";
-                    foreach (int w in new[] { 1, 5, 10, c.waves })
+                    var sim = Sim(c, w, 1); var seen = new List<EnemyDef>();
+                    foreach (var g in Db.WaveGroups(c, w))
+                        foreach (var d in g)
+                        {
+                            if (!seen.Contains(d)) seen.Add(d);
+                            if (d.splitInto != null && !seen.Contains(Db.Enemy(d.splitInto))) seen.Add(Db.Enemy(d.splitInto));
+                        }
+                    foreach (var d in seen)
                     {
-                        if (w > c.waves) { cells += ",,"; continue; }
-                        var u = Sim(c, w, 1).SpawnTest(d, Vector2.zero);
-                        armor = N(u.Amr); cells += "," + N(u.maxHp) + "," + N(u.Atk);
+                        var u = sim.SpawnTest(d, Vector2.zero);
+                        sb.Append(c.index + "," + w + "," + d.id + "," + d.name + "," + d.group + "," + StatConfig.TypeNames[(int)d.type] + "," + N(u.Amr) + "," + N(u.maxHp) + "," + N(u.Atk) + "\n");
                     }
-                    sb.Append(c.index + "," + d.id + "," + d.name + "," + d.type + "," + armor + cells + "\n");
                 }
-            }
             File.WriteAllText(OutDir + "/real_enemies.csv", sb.ToString());
 
             // heroes at the recommended rank of the camp, 0 stars, without evolution skills

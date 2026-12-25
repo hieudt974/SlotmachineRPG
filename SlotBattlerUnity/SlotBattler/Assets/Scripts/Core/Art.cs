@@ -145,6 +145,17 @@ namespace SB
             return m;
         }
 
+        static Material greyUI;
+        /// Material of a UI Image drawn without its colours.
+        public static Material GreyUI
+        {
+            get
+            {
+                if (!greyUI) greyUI = new Material(Resources.Load<Shader>("Shaders/SBGreyUI"));
+                return greyUI;
+            }
+        }
+
         /// Assign a sprite together with its material.
         public static void Set(this SpriteRenderer sr, Sprite s) { sr.sprite = s; sr.sharedMaterial = MatFor(s); }
 

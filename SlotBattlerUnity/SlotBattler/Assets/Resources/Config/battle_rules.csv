@@ -1,0 +1,7 @@
+key,value,note
+suddenDeathTime,70,seconds of battle after which Sudden Death starts
+suddenDeathDmgMult,3,all damage of both sides x this
+suddenDeathShieldCut,0.95,shields lose this share (0.95 = -95%)
+suddenDeathHealCut,0.95,heals lose this share (0.95 = -95%)
+suddenDeathIgnoreCC,1,1 = no stun slow freeze knockback or pull on the whole field; 0 = they still work
+suddenDeathRushAfter,30,seconds of Sudden Death after which the monsters storm the wall

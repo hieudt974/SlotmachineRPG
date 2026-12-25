@@ -5,7 +5,9 @@ using UnityEngine;
 namespace SB
 {
     public enum Role { Tanker, Attacker, Support }
-    public enum EnemyType { Normal, Elite, Boss }
+    /// The type column of enemies.csv. Decides the size, the place in the wave and which scale of wave_scale.csv counts.
+    /// Object: stands on the field, does nothing and does not have to be destroyed to win.
+    public enum EnemyType { Normal, Elite, Boss, RaidBoss, Object }
     public enum WaveType { Normal, Elite, Boss }
     public enum Rarity { Common, Uncommon, Rare, Legendary }
 
@@ -40,27 +42,32 @@ namespace SB
     public class EnemyDef
     {
         public string id, name, sprite;
+        // ---- enemies.csv (StatConfig.ApplyUnits): the base stats, the same in every camp and wave. The code has no numbers for them, these are neutral ----
+        public string group = "";     // faction / biome
         public EnemyType type;
-        public bool melee;
-        public string role;           // Melee, Brute, Ranged, Assassin, Swarmer
-        public float atk, hp, amr, aspd, speed, range, skillCd, ccRes = 1f;
-        public string skill;          // enemy skill id (see EnemySkills)
+        public float atk, hp = 1f, amr, aspd = 50f, speed = 2f, range = 1.25f, skillCd;
+        public float ccRes = 1f;      // share of stuns, slows and knockbacks it takes
         public float spawnShieldPct;  // A1
         public float knockbackChance; // D1
+        public float thorns;          // share of melee basic damage thrown back
+        public float dodge;           // chance that a basic attack passes through
+        public float splash;          // radius of its projectile
+        // ---- the rest is written in Db.Build ----
+        public bool melee;
+        public string role;           // Melee, Brute, Ranged, Assassin, Swarmer
+        public string skill;          // enemy skill id (see EnemySkills)
         public float scale = 1f;
         public string hitFx = "hit_spark";
         public string proj = "arrow_thorn"; public float projArc;
-        public float weight;          // level-design weight, computed
         // what the monster is good at: every trait has heroes that answer it
         public bool flying;           // melee heroes deal half damage
         public bool armored;          // basic attacks deal half damage, skills and poison go through
-        public float thorns;          // share of melee basic damage thrown back
-        public float dodge;           // chance that a basic attack passes through
         public bool runner;           // ignores the heroes and runs for the wall
         public bool bomber;           // blows up next to the first hero it meets
         public bool pack;             // gets faster each time another monster falls
         public string splitInto;      // leaves two of these behind
-        public float splash;          // radius of its projectile
+        public bool IsBoss => type == EnemyType.Boss || type == EnemyType.RaidBoss;
+        public bool IsBig => type == EnemyType.Elite || IsBoss;
 
         /// (icon, name, what it does) of every trait, for the campaign page and the enemy sheet.
         public List<string[]> Traits()
@@ -77,7 +84,7 @@ namespace SB
             if (spawnShieldPct > 0) l.Add(new[] { "tr_armor", "Shielded", "Arrives with a shield." });
             if (splash > 0) l.Add(new[] { "tr_bomb", "Splash", "Its shots hit everyone around the target." });
             string sk = SkillText(skill);
-            if (sk != null) l.Add(new[] { type == EnemyType.Boss ? "skull_boss" : "skull_elite", "Skill", sk });
+            if (sk != null) l.Add(new[] { IsBoss ? "skull_boss" : "skull_elite", "Skill", sk });
             return l;
         }
 
@@ -112,13 +119,33 @@ namespace SB
         public string[] slots;        // normal enemy ids A..E
         public string[] elites;       // elite ids in block order
         public string boss;           // may be null
-        public float coef;            // camp stat coefficient
         public int recCp;
         public string rule, ruleName, ruleDesc;   // what is special about the map (null = nothing)
         public string tip;            // who does well here
         public int totalGold;
-        // stat multipliers of this camp (campaigns.csv), on top of the built-in difficulty
+        // stat multipliers of this camp (campaigns.csv)
         public float enemyHp = 1f, enemyAtk = 1f, enemyAmr = 1f, heroHp = 1f, heroAtk = 1f, heroAmr = 1f;
+        /// The groups of every wave (waves.csv, edited with Tools/balance). null = the built-in templates (Db.Waves8/10/15).
+        public List<List<List<EnemyDef>>> plan;
+        /// What the base stats are multiplied with in every wave (wave_scale.csv).
+        public List<WaveScale> scales = new List<WaveScale>();
+        public WaveScale ScaleOf(int wave) => wave >= 1 && wave <= scales.Count ? scales[wave - 1] : WaveScale.None;
+    }
+
+    /// Scaling of one wave (a row of wave_scale.csv): Mon for normal monsters (and objects), Boss for elites, bosses and raid bosses.
+    public class WaveScale
+    {
+        public static readonly WaveScale None = new WaveScale();
+        public float hpScaleMon = 1f, atkScaleMon = 1f, hpScaleBoss = 1f, atkScaleBoss = 1f;
+        public float Hp(EnemyDef d) => d.IsBig ? hpScaleBoss : hpScaleMon;
+        public float Atk(EnemyDef d) => d.IsBig ? atkScaleBoss : atkScaleMon;
+    }
+
+    /// battle_rules.csv: Sudden Death, against battles that drag on. The code has no numbers for it: these are neutral and only make sure that a battle ends.
+    public class BattleRules
+    {
+        public float suddenDeathTime = 60f, suddenDeathDmgMult = 1f, suddenDeathShieldCut, suddenDeathHealCut, suddenDeathRushAfter = 30f;
+        public bool suddenDeathIgnoreCC;
     }
 
     public class CardDef
@@ -132,25 +159,30 @@ namespace SB
     public static class Db
     {
         // ---------------- Unit levels and evolution ----------------
-        /// A summoned hero is level 1 and worth 1 XP. Absorbing a hero takes over all of its XP (+1 when it is the same hero),
-        /// so nothing is ever lost by feeding. A fresh twin is worth 2 XP: a hero needs 4 of them in total for level 5, 8 for 10, 15 for 15, 25 for 20.
-        /// At levels 5, 10 and 15 a hero evolves: new look, a stat jump and a choice of 1 of 2 skills.
-        public const int MaxLevel = 20, MaxForm = 4, SameHeroBonus = 1;
-        public static readonly int[] EvolveLevel = { 5, 10, 15 };
-        public static readonly float[] FormMult = { 0, 1f, 1.25f, 1.6f, 2.1f };
+        /// A summoned hero is level 1 and worth the XP of level 1. Absorbing a hero takes over all of its XP (+ SameHeroBonus when it is
+        /// the same hero), so nothing is ever lost by feeding. At the levels of EvolveLevel a hero evolves: new look, a stat jump and a choice of 1 of 2 skills.
+        /// All numbers come from levels.csv and level_rules.csv (StatConfig.ApplyLevels), edited with Tools/balance. There are none in the code.
+        public const int MaxForm = 4;
+        public static int MaxLevel => LevelXp.Length;
+        public static int SameHeroBonus { get; internal set; }
+        /// Levels at which form 2, 3 and 4 begin.
+        public static int[] EvolveLevel { get; internal set; }
+        /// Stats per level above 1, and the stat multiplier of form 1, 2, 3, 4 (index 0 is not used).
+        public static float StatPerLevel { get; internal set; }
+        public static float[] FormMult { get; internal set; }
         public static int Form(int unitLevel) { int f = 1; foreach (int l in EvolveLevel) if (unitLevel >= l) f++; return f; }
-        /// Total XP of level 1, 2, 3 .. 20. The milestones are 1 + 2 per twin: 9 (level 5), 17 (level 10), 31 (level 15), 51 (level 20).
-        static readonly int[] LevelXp = { 1, 3, 5, 7, 9,  10, 11, 13, 15, 17,  19, 22, 25, 28, 31,  35, 39, 43, 47, 51 };
+        /// Total XP of level 1, 2, 3 and so on, always rising. As many levels as levels.csv has rows.
+        public static int[] LevelXp { get; internal set; }
         public static int XpFor(int unitLevel) => LevelXp[Mathf.Clamp(unitLevel, 1, MaxLevel) - 1];
         public static int LevelOf(int xp) { int l = 1; while (l < MaxLevel && xp >= XpFor(l + 1)) l++; return l; }
         /// Progress to the next level, 0..1 (1 at the cap).
         public static float LevelProgress(int xp) { int l = LevelOf(xp); return l >= MaxLevel ? 1f : (xp - XpFor(l)) / (float)(XpFor(l + 1) - XpFor(l)); }
-        public static float UnitMult(int unitLevel) => (1f + 0.3f * (unitLevel - 1)) * FormMult[Form(unitLevel)];
+        public static float UnitMult(int unitLevel) => (1f + StatPerLevel * (unitLevel - 1)) * FormMult[Form(unitLevel)];
         public static int SellPrice(int unitLevel) => 40 + 30 * unitLevel;
 
         // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
-        /// The n-th paid spin of a wave costs 100 * n Gold; the price is back to 100 on the next wave.
-        public const int SpinCostBase = 100, SpinCostStep = 100;
+        /// The first paid spin of a wave costs 100 Gold and each one after it 50 more; the price is back to 100 on the next wave.
+        public const int SpinCostBase = 100, SpinCostStep = 50;
         public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
@@ -159,7 +191,9 @@ namespace SB
         /// The Bomb (and the cards that need it) is locked in the camps before this one.
         public const int BombUnlockCamp = 3;
         public static bool NeedsBomb(CardDef c) => c.id == "slot_long_fuse" || c.id == "slot_powder_keg";
-        /// Gold of a wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
+        /// Gold of the first wave: exactly enough for this many paid spins (100 + 150 + 200 = 450).
+        public const int StartSpins = 3, StartGold = StartSpins * SpinCostBase + StartSpins * (StartSpins - 1) / 2 * SpinCostStep;
+        /// Gold of every later wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
         public const int WaveGoldBase = 350, WaveGoldWin = 50, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
         public const float SpeedBonusFullTime = 20f, SpeedBonusZeroTime = 60f;
         /// Essence buys the cards of an offer and rerolls it: a fixed income per cleared wave, more for an elite wave,
@@ -184,7 +218,9 @@ namespace SB
         public const float ViewTop = 13.5f;
         /// Where an enemy enters. The camera shows 24 tiles on a 9:16 screen and the HUD covers the top two, so the feet are
         /// placed low enough for the whole body and its bar to be seen: the drawn bosses are up to 5 tiles tall.
-        public static float SpawnY(EnemyDef d) => d.type == EnemyType.Boss ? FieldTop - 2.8f : d.type == EnemyType.Elite ? FieldTop - 0.6f : FieldTop;
+        public static float SpawnY(EnemyDef d) => d.IsBoss ? FieldTop - 2.8f : d.IsBig ? FieldTop - 0.6f : d.type == EnemyType.Object ? ObjectY : FieldTop;
+        /// Objects stand here from the start, deep enough for the heroes to walk up to them (EngageY).
+        public const float ObjectY = 6f;
         public const float DiveY = 5f;         // Shadowstep waits until an enemy is this deep (or has stopped to fight)
         public const float EngageY = 8.5f;     // heroes only walk up to enemies that came below this line (higher = they charge sooner)
         public const float MarchY = 7.5f;      // a turret does not count enemies above this line as out of its reach: they are still marching in
@@ -196,7 +232,7 @@ namespace SB
         /// Half width kept free for the drawn body, so neighbours do not cover each other (the radius above is for hits).
         public const float BodySmall = 0.6f, BodyHero = 0.75f, BodyNormal = 0.85f, BodyElite = 1.05f, BodyBoss = 1.3f;
         public const float AutoSpeedNormal = 35f, AutoSpeedElite = 45f, AutoSpeedMult = 1.3f;
-        public const float OvertimeTime = 70f, OvertimeDmgMult = 3f, OvertimeHealMult = 0.05f;
+        public static BattleRules Rules { get; internal set; } = new BattleRules();
         public const float FirstGroupTime = 0.1f, GroupMinGap = 1f;
         /// The next group of a wave comes after this long, or as soon as only this share of the last one is left. Later waves press harder.
         public static float GroupInterval(int wave) => Mathf.Max(5f, 8.5f - 0.25f * wave);
@@ -237,11 +273,10 @@ namespace SB
 
         // ---------------- Enemies (Enemies List) ----------------
         public static readonly Dictionary<string, EnemyDef> Enemies = new Dictionary<string, EnemyDef>();
-        static EnemyDef E(string id, string name, EnemyType type, bool melee, string role, float atk, float hp, float amr, float aspd, float speed, float range, float cd = 0, string skill = null)
+        static EnemyDef E(string id, string name, bool melee, string role, string skill = null)
         {
-            var e = new EnemyDef { id = id, name = name, sprite = id, type = type, melee = melee, role = role, atk = atk, hp = hp, amr = amr, aspd = aspd, speed = speed, range = range, skillCd = cd / 1000f, skill = skill };
+            var e = new EnemyDef { id = id, name = name, sprite = id, melee = melee, role = role, skill = skill };
             e.hitFx = id.Substring(0, id.LastIndexOf('_') + 1) + "hit";
-            if (type != EnemyType.Normal) e.ccRes = 0.66f;
             Enemies[id] = e;
             return e;
         }
@@ -251,7 +286,6 @@ namespace SB
         // ---------------- Campaign ----------------
         public static readonly List<CampDef> Camps = new List<CampDef>();
         public static CampDef Camp(int index) => Camps[Mathf.Clamp(index, 1, Camps.Count) - 1];
-        public static float WaveCoef(int wave, float pow) => Mathf.Pow(1f + Balance.WaveStep * (wave - 1), pow);
 
         /// Camp reward (meta gold) of a wave: Gold(w) = ROUND(2T(w+n) / (n(3n+1))), the last wave takes the remainder.
         public static int WaveGold(CampDef c, int wave)
@@ -263,8 +297,18 @@ namespace SB
             return Mathf.Max(0, c.totalGold - sum);
         }
 
+        /// What comes in the wave decides: a boss makes it a boss wave, an elite an elite wave.
         public static WaveType TypeOfWave(CampDef c, int wave)
         {
+            if (c.plan != null)
+            {
+                var t = WaveType.Normal;
+                foreach (var g in c.plan[Mathf.Clamp(wave, 1, c.plan.Count) - 1])
+                    foreach (var e in g)
+                        if (e.IsBoss) return WaveType.Boss;
+                        else if (e.type == EnemyType.Elite) t = WaveType.Elite;
+                return t;
+            }
             if (wave == c.waves) return c.boss != null ? WaveType.Boss : WaveType.Elite;
             if (c.waves == 8) return wave == 4 ? WaveType.Elite : WaveType.Normal;
             return wave % 5 == 0 ? WaveType.Elite : WaveType.Normal;
@@ -298,6 +342,7 @@ namespace SB
         /// The groups of a wave, in the order they arrive. They come one after the other (see BattleSim.TickGroups).
         public static List<List<EnemyDef>> WaveGroups(CampDef c, int wave)
         {
+            if (c.plan != null) return c.plan[Mathf.Clamp(wave, 1, c.plan.Count) - 1];
             var tpl = c.waves == 8 ? Waves8 : c.waves == 10 ? Waves10 : Waves15;
             var res = new List<List<EnemyDef>>();
             foreach (string g in tpl[Mathf.Clamp(wave - 1, 0, tpl.Length - 1)].Split('|'))
@@ -307,6 +352,29 @@ namespace SB
                 res.Add(list);
             }
             return res;
+        }
+
+        /// Every monster that comes in the waves of this camp: normal ones, elites, bosses, the camp's own before guests from other camps.
+        public static List<string> Roster(CampDef c)
+        {
+            var own = new List<string>(c.slots); own.AddRange(c.elites); if (c.boss != null) own.Add(c.boss);
+            if (c.plan == null) return own;
+            var seen = new List<string>();
+            for (int w = 1; w <= c.waves; w++) foreach (var g in WaveGroups(c, w)) foreach (var e in g) if (!seen.Contains(e.id)) seen.Add(e.id);
+            var res = new List<string>();
+            foreach (EnemyType t in new[] { EnemyType.Normal, EnemyType.Elite, EnemyType.Boss, EnemyType.RaidBoss, EnemyType.Object })
+            {
+                foreach (var id in own) if (Enemy(id).type == t && seen.Contains(id)) res.Add(id);
+                foreach (var id in seen) if (Enemy(id).type == t && !own.Contains(id)) res.Add(id);
+            }
+            return res;
+        }
+
+        /// Meta gold of a camp: Gold(c) = Gold(c-1) + 3 * waves.
+        internal static void CampGold()
+        {
+            int gold = 600;
+            foreach (var c in Camps) { if (c.index > 1) gold += 3 * c.waves; c.totalGold = gold; }
         }
 
         // ---------------- Roguelike cards (Wave Roguelike) ----------------
@@ -359,7 +427,7 @@ namespace SB
             Build();
         }
 
-        /// The stats of heroes and monsters written here are fallbacks: Assets/Resources/Config/*.csv overrides them (StatConfig).
+        /// The stats of heroes written here are fallbacks: Assets/Resources/Config/heroes.csv overrides them (StatConfig). Monsters have no stats here, only in enemies.csv.
         static void Build()
         {
             // id, name, title, sheet, role, melee, atk, hp, amr, aspd, range, move, projectile
@@ -466,90 +534,74 @@ namespace SB
 
             // id, name, type, melee, role, atk, hp, amr, aspd, speed, range, cd(ms), skill
             // Camp 1: Redthorn Glade
-            E("mon_thorn_goblin", "Thorn Goblin", EnemyType.Normal, true, "Melee", 19.5f, 375, 23.4f, 50, 2f, 1.25f);
-            E("mon_thorn_archer", "Thorn Archer", EnemyType.Normal, false, "Ranged", 18f, 281, 17.6f, 50, 1.75f, 4.2f);
-            E("mon_thorn_sentry", "Thorn Sentry", EnemyType.Normal, true, "Melee", 18.5f, 430, 26f, 50, 1.75f, 2f).knockbackChance = 0.1f;
-            E("mon_thorn_briar", "Briarling", EnemyType.Normal, true, "Swarmer", 9.7f, 188, 11.8f, 100, 3.6f, 1.1f);
-            E("mon_thorn_shroom", "Elder Shroom", EnemyType.Elite, true, "Brute", 37f, 7000, 440f, 50, 1.9f, 1.4f, 7000, "heal_slam");
-            E("mon_thorn_boar", "Redthorn Boar", EnemyType.Boss, true, "Brute", 52f, 11340, 708.8f, 50, 2.4f, 2.2f, 5000, "boss_charge");
+            E("mon_thorn_goblin", "Thorn Goblin", true, "Melee");
+            E("mon_thorn_archer", "Thorn Archer", false, "Ranged");
+            E("mon_thorn_sentry", "Thorn Sentry", true, "Melee");
+            E("mon_thorn_briar", "Briarling", true, "Swarmer");
+            E("mon_thorn_shroom", "Elder Shroom", true, "Brute", "heal_slam");
+            E("mon_thorn_boar", "Redthorn Boar", true, "Brute", "boss_charge");
             // Camp 2: Glowmire
-            E("mon_mire_tadling", "Tadling", EnemyType.Normal, true, "Swarmer", 9.7f, 188, 11.8f, 100, 3.8f, 1.1f);
-            E("mon_mire_shellback", "Shellback", EnemyType.Normal, true, "Melee", 28f, 440, 29.3f, 50, 2.2f, 1.25f).spawnShieldPct = 1f;
-            Shot(E("mon_mire_dartfly", "Dartfly", EnemyType.Normal, false, "Ranged", 14f, 260, 15f, 75, 2.2f, 4f), "stinger");
+            E("mon_mire_tadling", "Tadling", true, "Swarmer");
+            E("mon_mire_shellback", "Shellback", true, "Melee");
+            Shot(E("mon_mire_dartfly", "Dartfly", false, "Ranged"), "stinger");
             Enemies["mon_mire_dartfly"].flying = true;
-            E("mon_mire_eel", "Eel Lancer", EnemyType.Normal, true, "Melee", 19f, 375, 23.4f, 50, 2f, 2f).knockbackChance = 0.1f;
-            Shot(E("mon_mire_hexer", "Mire Hexer", EnemyType.Elite, false, "Ranged", 36f, 6773, 423.3f, 75, 2f, 5.5f, 4500, "heavy_bolt"), "orb_poison");
-            E("mon_mire_gnash", "Gnash the Maw", EnemyType.Boss, true, "Brute", 56.5f, 11340, 708.8f, 50, 2f, 2.6f, 6500, "boss_sweep");
+            E("mon_mire_eel", "Eel Lancer", true, "Melee");
+            Shot(E("mon_mire_hexer", "Mire Hexer", false, "Ranged", "heavy_bolt"), "orb_poison");
+            E("mon_mire_gnash", "Gnash the Maw", true, "Brute", "boss_sweep");
             // Camp 3: Sunken Sands
-            E("mon_sand_scarab", "Scarab", EnemyType.Normal, true, "Swarmer", 9.7f, 200, 14f, 100, 3.8f, 1.1f).armored = true;
-            E("mon_sand_cactling", "Cactling", EnemyType.Normal, true, "Melee", 21f, 390, 23.4f, 50, 2f, 1.25f).thorns = 0.25f;
-            E("mon_sand_jackal", "Jackal Spear", EnemyType.Normal, true, "Melee", 18.5f, 375, 23.4f, 50, 2.4f, 2f).knockbackChance = 0.1f;
-            Shot(E("mon_sand_mummy", "Pot Mummy", EnemyType.Normal, false, "Ranged", 19.5f, 300, 17.6f, 50, 1.6f, 4f), "pot", 1.6f);
-            E("mon_sand_golem", "Ruin Golem", EnemyType.Elite, true, "Brute", 43.8f, 6773, 423.3f, 50, 1.9f, 1.5f, 7000, "stomp");
-            E("mon_sand_scorpion", "Dune Scorpion", EnemyType.Elite, true, "Assassin", 35.1f, 6095, 380.9f, 75, 2.2f, 1.7f, 8500, "blink");
-            Shot(E("mon_sand_tyrant", "Sun Tyrant", EnemyType.Boss, false, "Brute", 50f, 11340, 708.8f, 50, 1.9f, 4.5f, 7000, "boss_stomp"), "orb_sun");
+            E("mon_sand_scarab", "Scarab", true, "Swarmer").armored = true;
+            E("mon_sand_cactling", "Cactling", true, "Melee");
+            E("mon_sand_jackal", "Jackal Spear", true, "Melee");
+            Shot(E("mon_sand_mummy", "Pot Mummy", false, "Ranged"), "pot", 1.6f);
+            E("mon_sand_golem", "Ruin Golem", true, "Brute", "stomp");
+            E("mon_sand_scorpion", "Dune Scorpion", true, "Assassin", "blink");
+            Shot(E("mon_sand_tyrant", "Sun Tyrant", false, "Brute", "boss_stomp"), "orb_sun");
 
             // Camp 4: Red Rock Hills (armour and explosives in a narrow canyon)
-            E("mon_rock_miner", "Kobold Miner", EnemyType.Normal, true, "Melee", 20f, 390, 24f, 55, 2f, 1.25f);
-            var bl = E("mon_rock_blaster", "Kobold Blaster", EnemyType.Normal, false, "Ranged", 20f, 280, 16f, 38, 1.7f, 4.6f); Shot(bl, "dynamite", 1.8f); bl.splash = 1.2f;
-            E("mon_rock_boulderback", "Boulderback", EnemyType.Normal, true, "Brute", 24f, 470, 30f, 45, 1.5f, 1.25f).armored = true;
-            E("mon_rock_bat", "Ember Bat", EnemyType.Normal, true, "Swarmer", 9.7f, 175, 11f, 100, 3.6f, 1.1f).flying = true;
-            E("mon_rock_geode", "Geode Golem", EnemyType.Elite, true, "Brute", 42f, 5600, 440f, 50, 1.7f, 1.5f, 7000, "stomp").armored = true;
-            E("mon_rock_foreman", "Drill Foreman", EnemyType.Elite, true, "Brute", 40f, 6700, 423f, 55, 2.1f, 1.8f, 6000, "thrust");
-            E("mon_rock_cinderjaw", "Cinderjaw", EnemyType.Boss, true, "Brute", 54f, 11340, 708.8f, 50, 2f, 2.4f, 6000, "boss_breath");
+            E("mon_rock_miner", "Kobold Miner", true, "Melee");
+            Shot(E("mon_rock_blaster", "Kobold Blaster", false, "Ranged"), "dynamite", 1.8f);
+            E("mon_rock_boulderback", "Boulderback", true, "Brute").armored = true;
+            E("mon_rock_bat", "Ember Bat", true, "Swarmer").flying = true;
+            E("mon_rock_geode", "Geode Golem", true, "Brute", "stomp").armored = true;
+            E("mon_rock_foreman", "Drill Foreman", true, "Brute", "thrust");
+            E("mon_rock_cinderjaw", "Cinderjaw", true, "Brute", "boss_breath");
             // Camp 5: Howling Woods (a pack that speeds up, and ghosts)
-            E("mon_howl_wolf", "Dire Wolf", EnemyType.Normal, true, "Melee", 17f, 340, 18f, 70, 3f, 1.25f).pack = true;
-            var ow = E("mon_howl_owl", "Owl Witch", EnemyType.Normal, false, "Ranged", 17f, 270, 15f, 55, 2f, 4.4f); Shot(ow, "feather"); ow.flying = true;
-            E("mon_howl_stump", "Hollow Stump", EnemyType.Normal, true, "Brute", 21f, 440, 28f, 45, 1.6f, 1.4f).splitInto = "mon_howl_sprout";
-            E("mon_howl_sprout", "Sprout", EnemyType.Normal, true, "Swarmer", 8f, 130, 8f, 90, 3f, 1.1f);
-            E("mon_howl_wisp", "Wisp", EnemyType.Normal, true, "Swarmer", 9.7f, 170, 8f, 100, 3.2f, 1.1f).dodge = 0.4f;
-            Shot(E("mon_howl_banshee", "Banshee", EnemyType.Elite, false, "Ranged", 32f, 6300, 380f, 60, 2f, 4.8f, 6500, "wail"), "feather");
-            E("mon_howl_werewolf", "Werewolf", EnemyType.Elite, true, "Assassin", 36f, 6200, 380f, 80, 2.6f, 1.6f, 7500, "blink").pack = true;
-            E("mon_howl_moonfang", "Moonfang", EnemyType.Boss, true, "Brute", 50f, 11340, 640f, 70, 2.5f, 2f, 7000, "boss_howl").pack = true;
+            E("mon_howl_wolf", "Dire Wolf", true, "Melee").pack = true;
+            var ow = E("mon_howl_owl", "Owl Witch", false, "Ranged"); Shot(ow, "feather"); ow.flying = true;
+            E("mon_howl_stump", "Hollow Stump", true, "Brute").splitInto = "mon_howl_sprout";
+            E("mon_howl_sprout", "Sprout", true, "Swarmer");
+            E("mon_howl_wisp", "Wisp", true, "Swarmer");
+            Shot(E("mon_howl_banshee", "Banshee", false, "Ranged", "wail"), "feather");
+            E("mon_howl_werewolf", "Werewolf", true, "Assassin", "blink").pack = true;
+            E("mon_howl_moonfang", "Moonfang", true, "Brute", "boss_howl").pack = true;
             // Camp 6: Bandit Hideout (runners, snipers and a queen of thieves)
-            E("mon_band_cutthroat", "Cutthroat", EnemyType.Normal, true, "Melee", 21f, 360, 20f, 65, 2.4f, 1.25f);
-            Shot(E("mon_band_crossbow", "Crossbow Fox", EnemyType.Normal, false, "Ranged", 23f, 270, 16f, 45, 1.9f, 5.2f), "bolt");
-            E("mon_band_barrel", "Barrel Brute", EnemyType.Normal, true, "Brute", 23f, 420, 28f, 45, 1.7f, 1.4f).spawnShieldPct = 1.2f;
-            E("mon_band_looter", "Looter", EnemyType.Normal, true, "Swarmer", 8f, 230, 12f, 90, 2.3f, 1.1f).runner = true;
-            Shot(E("mon_band_powder", "Powder Baron", EnemyType.Elite, false, "Ranged", 38f, 6500, 400f, 45, 1.8f, 5f, 6000, "barrage"), "bomb", 1.8f);
-            Enemies["mon_band_powder"].splash = 1.2f;
-            E("mon_band_duelist", "Blade Dancer", EnemyType.Elite, true, "Assassin", 34f, 6000, 380f, 90, 2.6f, 1.8f, 6500, "sweep").dodge = 0.25f;
-            Shot(E("mon_band_raven", "Raven Queen", EnemyType.Boss, false, "Assassin", 46f, 11000, 640f, 70, 2.2f, 4.6f, 6500, "boss_raid"), "knife");
+            E("mon_band_cutthroat", "Cutthroat", true, "Melee");
+            Shot(E("mon_band_crossbow", "Crossbow Fox", false, "Ranged"), "bolt");
+            E("mon_band_barrel", "Barrel Brute", true, "Brute");
+            E("mon_band_looter", "Looter", true, "Swarmer").runner = true;
+            Shot(E("mon_band_powder", "Powder Baron", false, "Ranged", "barrage"), "bomb", 1.8f);
+            E("mon_band_duelist", "Blade Dancer", true, "Assassin", "sweep");
+            Shot(E("mon_band_raven", "Raven Queen", false, "Assassin", "boss_raid"), "knife");
             // Camp 7: Giant's Fortress (heavy hitters and living bombs)
-            E("mon_fort_guard", "Gate Guard", EnemyType.Normal, true, "Melee", 21f, 430, 30f, 50, 1.9f, 1.9f).armored = true;
-            var th = E("mon_fort_thrower", "Rock Thrower", EnemyType.Normal, false, "Ranged", 25f, 340, 18f, 34, 1.6f, 5.6f); Shot(th, "boulder", 2.4f); th.splash = 1.1f;
-            E("mon_fort_hammer", "Hammer Ogre", EnemyType.Normal, true, "Brute", 30f, 520, 30f, 42, 1.6f, 1.5f).knockbackChance = 0.25f;
-            E("mon_fort_sapper", "Sapper", EnemyType.Normal, true, "Swarmer", 16f, 170, 8f, 100, 3.4f, 1.1f).bomber = true;
-            Shot(E("mon_fort_shaman", "Rune Shaman", EnemyType.Elite, false, "Ranged", 32f, 6600, 400f, 55, 1.8f, 5f, 6000, "shaman"), "orb_ice");
-            E("mon_fort_king", "King Gorrum", EnemyType.Boss, true, "Brute", 60f, 12600, 740f, 45, 1.8f, 2.6f, 6500, "boss_quake");
+            E("mon_fort_guard", "Gate Guard", true, "Melee").armored = true;
+            Shot(E("mon_fort_thrower", "Rock Thrower", false, "Ranged"), "boulder", 2.4f);
+            E("mon_fort_hammer", "Hammer Ogre", true, "Brute");
+            E("mon_fort_sapper", "Sapper", true, "Swarmer").bomber = true;
+            Shot(E("mon_fort_shaman", "Rune Shaman", false, "Ranged", "shaman"), "orb_ice");
+            E("mon_fort_king", "King Gorrum", true, "Brute", "boss_quake");
 
             StatConfig.ApplyUnits();
+            StatConfig.ApplyLevels();
 
-            // Level-design weight = SQRT(EHP rel * DPS rel) * K role * K mechanic, relative to mon_thorn_goblin.
-            var basic = Enemies["mon_thorn_goblin"];
-            float baseDps = basic.atk * basic.aspd;
-            foreach (var e in Enemies.Values)
-            {
-                if (e.type != EnemyType.Normal) { e.weight = e.type == EnemyType.Elite ? 6.4f : 9.2f; continue; }
-                float ehp = e.hp / basic.hp * (1f + e.spawnShieldPct);
-                float dps = Mathf.Max(0.5f, e.atk * e.aspd / baseDps);
-                float k = e.role == "Ranged" ? 2f : e.role == "Assassin" ? 1.5f : e.role == "Swarmer" ? 0.9f : e.role == "Brute" ? 1.2f : 1f;
-                if (e.knockbackChance > 0) k *= 1.05f;
-                e.weight = Mathf.Sqrt(ehp * dps) * Mathf.Min(2.5f, k);
-            }
-
-            // Campaign (Enemies Campaign Arrange + Campaign Design). GDD rec CP -> coef = ROUND(RecCP*6/11/100, 2).
+            // Campaign (Enemies Campaign Arrange + Campaign Design).
             // The recommended power on screen is what the balance is tuned for: a team of rank RecRank.
-            int[] rec = { 165, 169, 172, 174, 184, 204, 237 };
-            int gold = 600;
             void AddCamp(string name, string theme, int waves, string[] slots, string[] elites, string boss)
             {
                 int idx = Camps.Count + 1;
-                if (idx > 1) gold += 3 * waves; // Gold(c) = Gold(c-1) + K * waves, K = 3
                 Camps.Add(new CampDef
                 {
                     index = idx, name = name, theme = theme, waves = waves, slots = slots, elites = elites, boss = boss,
-                    recCp = HeroCp(RecRank[idx - 1], 0), coef = Mathf.Round(rec[idx - 1] * 6f / 11f) / 100f, totalGold = gold
+                    recCp = HeroCp(RecRank[idx - 1], 0)
                 });
             }
             void Rule(int camp, string id, string name, string desc, string tip) { var c = Camps[camp - 1]; c.rule = id; c.ruleName = name; c.ruleDesc = desc; c.tip = tip; }
@@ -561,6 +613,10 @@ namespace SB
             AddCamp("Bandit Hideout", "bg_hideout", 15, new[] { "mon_band_cutthroat", "mon_band_crossbow", "mon_band_barrel", "mon_band_looter" }, new[] { "mon_band_powder", "mon_band_duelist" }, "mon_band_raven");
             AddCamp("Giant's Fortress", "bg_fortress", 8, new[] { "mon_fort_guard", "mon_fort_thrower", "mon_fort_hammer", "mon_fort_sapper" }, new[] { "mon_fort_shaman" }, "mon_fort_king");
             StatConfig.ApplyCamps();
+            StatConfig.ApplyWaves();
+            StatConfig.ApplyScales();
+            StatConfig.ApplyRules();
+            CampGold();
             Rule(1, null, null, null, "A good place to learn. Any team works.");
             Rule(2, "bog", "Deep Mud", "Everyone walks 25% slower.", "Ranged heroes shine. Fern and Bo handle the flying Dartflies.");
             Rule(3, "heat", "Scorching Heat", "Healing is 30% weaker. Fire and poison deal 30% more damage.", "Pip burns, Nyx poisons. Keep melee heroes off the Cactlings.");
@@ -589,7 +645,7 @@ namespace SB
             C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
             C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
             C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more");
-            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "After a miss, tap a cell to swap it with the center");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss, tap a cell to swap it with the center");
             C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
             C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more");
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave");

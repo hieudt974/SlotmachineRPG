@@ -142,6 +142,8 @@ def cards():
         if name=='resonant_anvil':spark(8,11)
         if name=='long_fuse':spark(12,5,amber)
         if name in ('joker_seed','torn_note','twin_cherries','rebound_axis','magic_lamp'):spark(32,8)
+        if name in ('copycap','echo_lantern','chalice','joker_seed'):      # drawn too high for the middle of the cell
+            high=b.im;b.im=Image.new('RGBA',(40,40));b.im.paste(high,(0,2))
         put('Cards',n,b.im)
         # Preserve contrast on the tiny strip using the strongest opaque colour per cell.
         a=np.array(b.im).reshape(20,2,20,2,4).transpose(0,2,1,3,4).reshape(20,20,4,4)

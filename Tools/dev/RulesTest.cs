@@ -28,6 +28,24 @@ public static class RulesTest
     /// Waves come in groups from the top of the visible field, a strong team is not kept waiting and a weak one falls.
     static void Waves()
     {
+        Check("config: the CSV files have no problems", StatConfig.Problems.Count == 0);
+        {
+            bool exact = true; var rnd = new Random(1);
+            foreach (var c in Db.Camps)
+            {
+                foreach (var k in c.scales) { k.hpScaleMon = 1f + (float)rnd.NextDouble(); k.atkScaleMon = 2f + (float)rnd.NextDouble(); k.hpScaleBoss = 3f + (float)rnd.NextDouble(); k.atkScaleBoss = 4f + (float)rnd.NextDouble(); }
+                foreach (var d in Db.Enemies.Values)
+                    for (int w = 1; w <= c.waves; w++)
+                    {
+                        var e = new BattleSim(new RunState(c, new List<string>(Db.StarterDeck), 1) { wave = w }, true).SpawnTest(d, new UnityEngine.Vector2(0, 9f));
+                        bool boss = d.type == EnemyType.Elite || d.type == EnemyType.Boss || d.type == EnemyType.RaidBoss; var k = c.scales[w - 1];
+                        float hp = d.hp * c.enemyHp * (boss ? k.hpScaleBoss : k.hpScaleMon), atk = d.atk * c.enemyAtk * (boss ? k.atkScaleBoss : k.atkScaleMon);
+                        if (Math.Abs(e.maxHp - hp) > 0.001f * hp || Math.Abs(e.Atk - atk) > 0.001f * atk || Math.Abs(e.Amr - d.amr * c.enemyAmr) > 0.01f) exact = false;
+                    }
+            }
+            StatConfig.Reapply();
+            Check("battle: a monster has the stats of enemies.csv x campaigns.csv x the scale of its wave", exact);
+        }
         foreach (var c in Db.Camps)
         {
             int last = 0;
@@ -36,7 +54,7 @@ public static class RulesTest
                 var groups = Db.WaveGroups(c, w); int count = 0, big = 0;
                 foreach (var g in groups) foreach (var d in g) { count++; if (d.type != EnemyType.Normal) big++; }
                 Check("waves: at least 2 groups and 5 enemies", groups.Count >= 2 && count >= 5);
-                Check("waves: one elite or boss exactly on its waves", big == (Db.TypeOfWave(c, w) == WaveType.Normal ? 0 : 1));
+                Check("waves: elites and bosses exactly on their waves", (big > 0) == (Db.TypeOfWave(c, w) != WaveType.Normal));
                 if (w == c.waves) Check("waves: the last wave is bigger than the first", count > last * 2);
                 if (w == 1) last = count;
 
@@ -69,6 +87,144 @@ public static class RulesTest
         }
     }
     static bool Near(float a, float b) => Math.Abs(a - b) < 0.6f;
+
+    /// The type column: raid bosses are bosses, objects stand still and are not needed for the win.
+    static void Types()
+    {
+        var goblin = Db.Enemy("mon_thorn_goblin"); var camp = Db.Camp(1); var plan = camp.plan;
+        try
+        {
+            goblin.type = EnemyType.Object;
+            camp.plan = new List<List<List<EnemyDef>>> { new List<List<EnemyDef>> { new List<EnemyDef> { goblin, goblin, Db.Enemy("mon_thorn_archer") }, new List<EnemyDef> { goblin, Db.Enemy("mon_thorn_archer") } } };
+            var run = NewRun("H_BOW", 4); run.deckSave[0].level = 40; run.wallHp = 1000000;
+            var sim = new BattleSim(run); bool still = true; var from = new Dictionary<Unit, UnityEngine.Vector2>();
+            sim.onSpawn = u => { if (!u.isHero && u.IsObject) { from[u] = u.pos; u.maxHp = u.hp = 1e7f; } };
+            for (int i = 0; i < 6000 && !sim.finished; i++) { sim.Step(0.05f); foreach (var o in from) still &= o.Key.pos == o.Value; }
+            Check("types: a wave is won with its objects still standing", sim.finished && sim.won && sim.totalEnemies == 2 && sim.killed == 2 && from.Count == 3 && Db.TypeOfWave(camp, 1) == WaveType.Normal);
+            Check("types: objects never move and count in no wave type", still);
+            goblin.type = EnemyType.RaidBoss;
+            Check("types: a raid boss makes a boss wave and is a boss in battle", Db.TypeOfWave(camp, 1) == WaveType.Boss && new BattleSim(NewRun("H_BOW", 4), true).SpawnTest(goblin, new UnityEngine.Vector2(0, 9f)).IsBoss);
+        }
+        finally { camp.plan = plan; StatConfig.Reapply(); }
+        Check("types: every monster has its type and group from enemies.csv", goblin.type == EnemyType.Normal && new List<EnemyDef>(Db.Enemies.Values).TrueForAll(e => e.group != ""));
+    }
+
+    /// Sudden Death: more damage, hardly any shields and heals, no crowd control, for both sides and for what is already on the field.
+    static void SuddenDeath()
+    {
+        var R = Db.Rules; float keepS = 1f - R.suddenDeathShieldCut, keepH = 1f - R.suddenDeathHealCut;
+        var run = NewRun("H_KNIGHT", 5); var sim = new BattleSim(run, true); var h = sim.heroes[0]; h.baseAmr = 0;
+        var e = sim.SpawnTest(Db.Enemy("mon_thorn_goblin"), new UnityEngine.Vector2(0, 5)); e.baseAmr = 0; e.spawnT = 0;
+        foreach (var u in new[] { h, e }) { u.maxHp = u.hp = 10000f; sim.Shield(null, u, 100f, -1f); sim.Stun(u, 5f); sim.Slow(u, 0.5f, 5f); }
+        Check("sudden death: crowd control works before it", h.HardCc && e.HardCc && h.slowT > 0 && e.slowT > 0);
+        sim.StartSuddenDeath();
+        Check("sudden death: running stuns and slows end on both sides", !h.HardCc && !e.HardCc && h.slowT <= 0 && e.slowT <= 0);
+        Check("sudden death: standing shields shrink", Near(h.ShieldTotal, 100f * keepS) && Near(e.ShieldTotal, 100f * keepS));
+        foreach (var u in new[] { h, e })
+        {
+            sim.Stun(u, 5f); sim.Freeze(u, 5f); sim.Slow(u, 0.5f, 5f); sim.Knockback(u, UnityEngine.Vector2.up, 2f, 0.3f);
+            Check("sudden death: no new crowd control on either side", !u.HardCc && !u.Frozen && u.slowT <= 0 && u.kbT <= 0);
+            u.shields.Clear(); sim.Shield(null, u, 1000f, -1f);
+            Check("sudden death: new shields are cut", Near(u.ShieldTotal, 1000f * keepS));
+            u.shields.Clear(); sim.Damage(null, u, 100f, DmgKind.Skill);
+            Check("sudden death: damage is multiplied on both sides", Near(10000f - u.hp, 100f * R.suddenDeathDmgMult));
+            float hp = u.hp = 5000f; sim.Heal(null, u, 1000f);
+            Check("sudden death: heals are cut", Near(u.hp - hp, 1000f * keepH));
+        }
+        var late = sim.SpawnTest(Db.Enemy("mon_mire_shellback"), new UnityEngine.Vector2(2, 9));
+        Check("sudden death: monsters that come later bring small shields", Near(late.ShieldTotal, late.maxHp * late.enemy.spawnShieldPct * 0.5f * keepS));
+
+        // a battle nobody can win: it starts at suddenDeathTime and ends
+        run = NewRun("H_KNIGHT", 6); run.wallHp = 1000000; sim = new BattleSim(run); float at = -1f; sim.onSuddenDeath = () => at = sim.time;
+        sim.heroes[0].maxHp = sim.heroes[0].hp = 1e9f; sim.heroes[0].baseAtk = 0f; sim.onSpawn = u => { u.maxHp = u.hp = 1e9f; };
+        for (int i = 0; i < 6000 && !sim.finished; i++) sim.Step(0.05f);
+        Check("sudden death: starts at suddenDeathTime, and the battle ends", Math.Abs(at - R.suddenDeathTime) < 0.1f && sim.finished && sim.time < R.suddenDeathTime + R.suddenDeathRushAfter + 30f);
+    }
+
+    /// Many more heroes than fit around one target: they fill the ring around it, the rest waits, and nobody is thrown back and forth.
+    static void Crowd()
+    {
+        // a whole boss wave with 17 melee heroes
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var run = NewRun("H_BOW", seed); run.wave = 10;
+            for (int i = 0; i < 17; i++) run.PlaceNew(1 + i % 3, 3);
+            var sim = new BattleSim(run); float dt = 1f / 60f, seconds = 0f, top = 0f; int shakes = 0;
+            var last = new Dictionary<Unit, UnityEngine.Vector2>(); var way = new Dictionary<Unit, UnityEngine.Vector2>(); var turns = new Dictionary<Unit, List<float>>();
+            while (!sim.finished && sim.time < 60f)
+            {
+                sim.Step(dt);
+                foreach (var team in new[] { sim.heroes, sim.enemies })
+                    foreach (var u in team)
+                    {
+                        if (u.dead || u.spawnT > 0 || u.kbT > 0 || u.airT > 0 || u.casting != null || u.stealthT > 0) { last.Remove(u); way.Remove(u); continue; }
+                        if (u.IsBoss && u.entered) top = Math.Max(top, u.pos.y);
+                        seconds += dt;
+                        if (last.TryGetValue(u, out var p))
+                        {
+                            var v = (u.pos - p) / dt;
+                            if (v.magnitude > 0.25f)
+                            {
+                                if (way.TryGetValue(u, out var w) && UnityEngine.Vector2.Dot(v, w) < 0f)
+                                {   // three turns within 0.6 seconds are seen as shaking
+                                    if (!turns.TryGetValue(u, out var l)) turns[u] = l = new List<float>();
+                                    l.RemoveAll(x => x < sim.time - 0.6f); l.Add(sim.time);
+                                    if (l.Count >= 3) { shakes++; l.Clear(); }
+                                }
+                                way[u] = v;
+                            }
+                            else way.Remove(u);
+                        }
+                        last[u] = u.pos;
+                    }
+            }
+            Check("crowd: units do not shake when there is no room (less than once a minute each)", shakes / (seconds / 60f) < 1f);
+            Check("crowd: a boss is not shoved up under the top bar", top <= Db.SpawnY(Db.Enemy(run.camp.boss)) + 0.05f);
+        }
+        // one big monster that does not fall
+        var r = NewRun("H_KNIGHT", 7); for (int i = 0; i < 16; i++) r.PlaceNew(1 + i % 3, 1);
+        var s = new BattleSim(r, true); var big = s.SpawnTest(Db.Enemy("mon_thorn_shroom"), new UnityEngine.Vector2(0, 5f)); big.maxHp = big.hp = 1e9f; big.moveSpd = 0f; big.baseAtk = 0f; big.skillCdBase = 0f;
+        for (int i = 0; i < 900; i++) s.Step(1f / 60f);
+        int fight = 0, wait = 0, both = 0; float close = 9f;
+        foreach (var u in s.heroes)
+        {
+            if (u.foe == big) fight++; else if (u.waits) wait++;
+            foreach (var o in s.heroes) if (o != u && u.foe == big && o.foe == big) { both++; close = Math.Min(close, UnityEngine.Vector2.Distance(o.pos, u.pos)); }
+        }
+        Check("crowd: at least 10 melee heroes get at one elite (" + fight + " fight, " + wait + " wait)", fight >= 10 && fight + wait == 17);
+        Check("crowd: those who fight side by side can be told apart", both > 0 && close > 0.6f);
+    }
+
+    /// Missing or broken cells of the monster, scale and rule files are reported, and the game still runs.
+    static void BrokenConfig()
+    {
+        string real = StatConfig.HeadlessDir, dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sb_rules_" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var f in System.IO.Directory.GetFiles(real, "*.csv")) System.IO.File.Copy(f, System.IO.Path.Combine(dir, System.IO.Path.GetFileName(f)));
+        var con = Console.Out; Console.SetOut(System.IO.TextWriter.Null); StatConfig.HeadlessDir = dir;
+        int Try(string file, Func<string, string> change)
+        {
+            string p = System.IO.Path.Combine(dir, file + ".csv"), old = System.IO.File.ReadAllText(p), now = change(old);
+            if (now == null) System.IO.File.Delete(p); else System.IO.File.WriteAllText(p, now);
+            Db.Reload(); int n = StatConfig.Problems.Count; System.IO.File.WriteAllText(p, old); return now == old ? -1 : n;
+        }
+        try
+        {
+            int waves = 0; foreach (var c in Db.Camps) waves += c.waves;
+            Check("config files: a clean copy has no problems", Try("heroes", t => t + " ") == 0);
+            Check("config files: an unknown monster type is reported", Try("enemies", t => t.Replace(",ELITE,3000", ",MINIBOSS,3000")) == 1);
+            Check("config files: a monster without HP is reported", Try("enemies", t => t.Replace("Thorn Goblin,NORMAL,300,", "Thorn Goblin,NORMAL,,")) == 1 && Db.Enemy("mon_thorn_goblin").hp == 1f);
+            Check("config files: type names work in any case", Try("enemies", t => t.Replace("BOSS,20000", "raid boss,20000")) == 0 && Db.Enemy("mon_thorn_boar").type == EnemyType.RaidBoss);
+            Check("config files: a missing scale file is reported, every wave stays at 1", Try("wave_scale", t => null) == 1 + waves && Db.Camp(3).ScaleOf(5).hpScaleMon == 1f);
+            Check("config files: the four scales count, a wave too many is reported", Try("wave_scale", t => System.Text.RegularExpressions.Regex.Replace(t, "(?m)^1,2,[^\r\n]*", "1,2,1.5,1.6,2.5,2.6") + "1,99,1,1,1,1\n") == 1
+                && Db.Camp(1).ScaleOf(2).hpScaleMon == 1.5f && Db.Camp(1).ScaleOf(2).atkScaleMon == 1.6f && Db.Camp(1).ScaleOf(2).hpScaleBoss == 2.5f && Db.Camp(1).ScaleOf(2).atkScaleBoss == 2.6f && Db.Camp(1).ScaleOf(1).hpScaleMon == 1f);
+            Check("config files: a scale that is empty or 0 HP is reported", Try("wave_scale", t => System.Text.RegularExpressions.Regex.Replace(t, "(?m)^1,2,[^\r\n]*", "1,2,0,,1,1")) == 2);
+            Check("config files: missing battle rules are reported, battles still end", Try("battle_rules", t => null) == 7 && Db.Rules.suddenDeathTime > 0f);
+            Check("config files: the battle rules count", Try("battle_rules", t => t.Replace("suddenDeathTime,70", "suddenDeathTime,41").Replace("IgnoreCC,1", "IgnoreCC,0")) == 0 && Db.Rules.suddenDeathTime == 41f && !Db.Rules.suddenDeathIgnoreCC);
+        }
+        finally { StatConfig.HeadlessDir = real; Db.Reload(); Console.SetOut(con); System.IO.Directory.Delete(dir, true); }
+        Check("config: the CSV files have no problems", StatConfig.Problems.Count == 0);
+    }
 
     static void Traits()
     {
@@ -108,6 +264,40 @@ public static class RulesTest
     }
     static RunState NewRun(string hero, int seed) { var r = new RunState(Db.Camp(1), new List<string> { hero, "H_KNIGHT", "H_AXE", "H_BLADE", "H_MAGE" }, seed); r.wave = 1; r.PlaceNew(0); if (hero == "H_KNIGHT") r.deck[0] = Db.Hero(hero); return r; }
     /// Heroes join with cleared camps, at the rank of the team; the team always holds 5 different heroes.
+    /// Missing and broken level files are reported, and the game still gets levels it can run with.
+    static void BrokenLevels()
+    {
+        string real = StatConfig.HeadlessDir, dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sb_rules_" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var f in new[] { "heroes", "enemies", "campaigns", "waves", "wave_scale", "battle_rules" }) System.IO.File.Copy(real + "/" + f + ".csv", dir + "/" + f + ".csv");
+        var con = Console.Out; Console.SetOut(System.IO.TextWriter.Null); StatConfig.HeadlessDir = dir;
+        bool Try(string levels, string rules)
+        {
+            if (levels != null) System.IO.File.WriteAllText(dir + "/levels.csv", levels);
+            if (rules != null) System.IO.File.WriteAllText(dir + "/level_rules.csv", rules);
+            StatConfig.Reapply();
+            bool ok = Db.MaxLevel >= Db.MaxForm && Db.LevelXp[0] >= 1 && Db.SameHeroBonus >= 0 && Db.StatPerLevel >= 0f && Db.EvolveLevel[0] > 1 && Db.EvolveLevel[2] <= Db.MaxLevel;
+            for (int l = 2; l <= Db.MaxLevel; l++) ok &= Db.XpFor(l) > Db.XpFor(l - 1);
+            for (int i = 1; i < 3; i++) ok &= Db.EvolveLevel[i] > Db.EvolveLevel[i - 1];
+            for (int f = 1; f <= Db.MaxForm; f++) ok &= Db.FormMult[f] > 0f;
+            return ok;
+        }
+        const string Rules = "key,value\nsame_hero_bonus,2\nstat_per_level,0.5\nevolve_level_2,2\nevolve_level_3,4\nevolve_level_4,6\nevolve_stat_2,1.1\nevolve_stat_3,1.2\nevolve_stat_4,1.3\n";
+        try
+        {
+            Check("level files: both missing is reported, levels still work", Try(null, null) && StatConfig.Problems.Count > 0);
+            Check("level files: the numbers of the files count", Try("level,xp\n1,2\n2,5\n3,6\n4,9\n5,12\n6,20\n", Rules) && StatConfig.Problems.Count == 0 && Db.MaxLevel == 6 && Db.XpFor(6) == 20
+                && Db.SameHeroBonus == 2 && Db.Form(5) == 3 && Db.Form(6) == 4 && Math.Abs(Db.UnitMult(6) - 3.5f * 1.3f) < 0.001f);
+            Check("level files: ; between the cells and decimal commas work", Try("level;xp\n1;2\n2;5\n3;6\n4;9\n5;12\n6;20\n", Rules.Replace(',', ';').Replace("0.5", "0,5")) && StatConfig.Problems.Count == 0 && Db.StatPerLevel == 0.5f);
+            Check("level files: XP that falls, is empty or is no number is reported", Try("level,xp\n1,2\n2,1\n3,\n4,abc\n5,12.5\n6,20\n", Rules) && StatConfig.Problems.Count == 4 && Db.XpFor(6) == 20);
+            Check("level files: a gap and a double row are reported", Try("level,xp\n1,1\n2,2\n2,3\n4,5\n5,6\n6,7\n7,8\n", Rules) && StatConfig.Problems.Count >= 2 && Db.XpFor(2) == 3 && Db.MaxLevel == 6);
+            Check("level files: evolving in the wrong order or past the cap is reported", Try("level,xp\n1,1\n2,2\n3,3\n4,4\n5,5\n", Rules) && StatConfig.Problems.Count == 1);
+            Check("level files: a missing and an unknown rule are reported", Try("level,xp\n1,1\n2,2\n3,3\n4,4\n5,5\n6,6\n", Rules.Replace("same_hero_bonus", "twin_bonus")) && StatConfig.Problems.Count == 2 && Db.SameHeroBonus == 0);
+        }
+        finally { StatConfig.HeadlessDir = real; StatConfig.Reapply(); Console.SetOut(con); System.IO.Directory.Delete(dir, true); }
+        Check("config: the CSV files have no problems", StatConfig.Problems.Count == 0);
+    }
+
     static void Joining()
     {
         Save.Load();
@@ -246,6 +436,47 @@ public static class RulesTest
         }
     }
 
+    /// A line pays again when another symbol slid into it, even one of the same hero; the same three symbols never pay twice.
+    static void Repay()
+    {
+        SlotMachine Board(params int[] b)
+        {
+            var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); run.wave = 1; run.BeginWave();
+            run.slot.board = b; run.slot.hasBoard = true;
+            return run.slot;
+        }
+        string Lines(SlotStep st) { var l = new List<string>(); foreach (var h in st.hits) l.Add(h.line.ToString()); return string.Join(",", l.ToArray()); }
+
+        var slot = Board(0, 0, 2,  1, 0, 0,  0, 0, 2);
+        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Nudge(0)) == "1,4");
+        Check("repay: the hint sees that row 2 can pay again", slot.hintValid && slot.hintIndex == 0);
+        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Nudge(0)) == "4");
+        Check("repay: paid cells are dimmed", slot.marked[3] && slot.marked[4] && slot.marked[5] && !slot.marked[6]);
+        slot.Nudge(0);
+        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Nudge(0)) == "");
+
+        slot = Board(0, 1, 2,  0, 2, 1,  0, 1, 2);
+        slot.Nudge(1);
+        Check("repay: a full column pushed around does not pay again", Lines(slot.Nudge(0)) == "");
+    }
+
+    /// Crooked Fang: one swap per wave, offered again after every miss until it is used, fresh in the next wave.
+    static void Fang()
+    {
+        var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); run.wave = 1; run.BeginWave();
+        run.cards.Add(new CardInst { def = Db.Card("slot_crooked_fang") });
+        run.gold = 100000;
+        void Miss() { run.slot.forcedBoard = new[] { 0, 1, 2, 3, 4, 0, 1, 2, 3 }; run.slot.Spin(); }
+        Miss(); Check("fang: ready after a miss", run.fangReady);
+        Miss(); Check("fang: still ready after another miss when it was not used", run.fangReady);
+        run.slot.Fang(0);
+        Check("fang: the cell and the center trade places", run.slot.board[0] == 4 && run.slot.board[4] == 0 && !run.fangReady);
+        Miss(); Check("fang: only once per wave", !run.fangReady);
+        run.wave = 2; run.BeginWave(); run.gold = 100000;
+        Check("fang: not ready before the first miss of a wave", !run.fangReady);
+        Miss(); Check("fang: back in the next wave", run.fangReady);
+    }
+
     public static int Main()
     {
         StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";      // the tools run in Tools/dev/build
@@ -255,6 +486,12 @@ public static class RulesTest
             var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), seed);
             run.wave = 1; run.BeginWave();
             var slot = run.slot;
+            if (seed == 0)
+            {
+                int paid = 0, left = run.gold;
+                while (left >= Db.SpinCostAt(paid)) left -= Db.SpinCostAt(paid++);
+                Check("gold: the first wave pays for exactly 3 spins", paid == 3 && left == 0);
+            }
             Check("bomb: locked before camp 3", run.bombCharges == 0 && !run.BombUnlocked);
             if (seed < 300)
             {
@@ -315,7 +552,7 @@ public static class RulesTest
                 if (!run.CanAbsorb(v, t)) break;
                 int f = t.Form; bool ev = run.Absorb(v, t);
                 Check("absorb: frees a place", run.units.Count == cnt - 1);
-                Check("absorb: takes over the XP (+1 for a twin)", t.xp == Math.Min(Db.XpFor(Db.MaxLevel), xp + v.xp + (same ? 1 : 0)));
+                Check("absorb: takes over the XP (+ the bonus for a twin)", t.xp == Math.Min(Db.XpFor(Db.MaxLevel), xp + v.xp + (same ? Db.SameHeroBonus : 0)));
                 Check("absorb: reports an evolution", ev == (t.Form > f));
                 forms = t.Form;
             }
@@ -323,11 +560,11 @@ public static class RulesTest
             int picks = 0; while (t.NeedsPick) { var o = run.PickOptions(t); Check("evolve: 2 different skills to choose from", o.Length == 2 && o[0].id != o[1].id); run.Pick(t, seed % 2); picks++; }
             Check("evolve: picks = form - 1", picks == t.Form - 1 && run.SkillsOf(t).Count == picks);
         }
-        foreach (var m in new[] { new[] { 5, 4 }, new[] { 10, 8 }, new[] { 15, 15 }, new[] { 20, 25 } })
+        for (int l = 2; l <= Db.MaxLevel; l++)
         {
-            var tr = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); var hero = tr.PlaceNew(0); int fed = 0;
-            while (hero.level < m[0]) { tr.Absorb(tr.PlaceNew(0), hero); fed++; }
-            Check("levels: level " + m[0] + " takes " + m[1] + " twins", fed == m[1] && hero.level == m[0]);
+            var tr = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); var hero = tr.PlaceNew(0); int fed = 0, twin = Db.XpFor(1) + Db.SameHeroBonus;
+            while (hero.level < l) { tr.Absorb(tr.PlaceNew(0), hero); fed++; }
+            Check("levels: twins needed follow levels.csv and the twin bonus", fed == (Db.XpFor(l) - Db.XpFor(1) + twin - 1) / twin);
         }
         foreach (var c in new[] { new[] { 7, 2, 0 }, new[] { 2, 7, 1 }, new[] { 4, 4, 1 }, new[] { 1, 1, 1 } })   // level dragged, level dropped on, who stays
         {
@@ -339,7 +576,7 @@ public static class RulesTest
         }
         for (int l = 1; l <= Db.MaxLevel; l++)
         {
-            Check("levels: forms change at 5, 10, 15", Db.Form(l) == (l >= 15 ? 4 : l >= 10 ? 3 : l >= 5 ? 2 : 1));
+            Check("levels: forms change at the levels of level_rules.csv", Db.Form(l) == (l >= Db.EvolveLevel[2] ? 4 : l >= Db.EvolveLevel[1] ? 3 : l >= Db.EvolveLevel[0] ? 2 : 1));
             Check("levels: xp table round-trips", Db.LevelOf(Db.XpFor(l)) == l && (l == 1 || Db.LevelOf(Db.XpFor(l) - 1) == l - 1));
         }
         Check("roster: 10 heroes, 5 from the start, one more after each of camps 1-5", Db.Heroes.Count == 10 && Db.StarterDeck.Count == 5);
@@ -357,11 +594,18 @@ public static class RulesTest
             foreach (var id in ids) Check("camps: every camp has its own monsters and boss", Db.Enemies.ContainsKey(id) && seen.Add(id));
             Check("camps: boss is a boss", Db.Enemy(c.boss).type == EnemyType.Boss);
         }
+        Repay();
+        Fang();
         Traits();
         ShieldBash();
         PowerShot();
         Areas();
         Waves();
+        Types();
+        SuddenDeath();
+        Crowd();
+        BrokenLevels();
+        BrokenConfig();
         Joining();
         Essence();
         foreach (var k in n) Console.WriteLine((bad.ContainsKey(k.Key) ? "FAIL " + bad[k.Key] + "/" : "ok   ") + k.Value + "  " + k.Key);

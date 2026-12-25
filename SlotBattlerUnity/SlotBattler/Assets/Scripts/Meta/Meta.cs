@@ -206,7 +206,7 @@ namespace SB
             new QuestDef { id = "d_run", desc = "Play 1 Campaign battle", stat = "run", target = 1, points = 20, reward = new Reward("gold", 200) },
             new QuestDef { id = "d_wave", desc = "Clear 10 waves", stat = "wave", target = 10, points = 20, reward = new Reward("token_up", 3) },
             new QuestDef { id = "d_spin", desc = "Spin the slot machine 30 times", stat = "spin", target = 30, points = 20, reward = new Reward("gold", 300) },
-            new QuestDef { id = "d_merge", desc = "Absorb 8 heroes in battle", stat = "merge", target = 8, points = 20, reward = new Reward("token_up", 3) },
+            new QuestDef { id = "d_merge", desc = "Sacrifice 8 heroes in battle", stat = "merge", target = 8, points = 20, reward = new Reward("token_up", 3) },
             new QuestDef { id = "d_level", desc = "Raise the rank of a hero", stat = "levelup", target = 1, points = 10, reward = new Reward("diamond", 20) },
             new QuestDef { id = "d_summon", desc = "Summon a hero once", stat = "summon", target = 1, points = 10, reward = new Reward("diamond", 20) },
             new QuestDef { id = "d_patrol", desc = "Claim Patrol rewards once", stat = "patrol", target = 1, points = 10, reward = new Reward("gold", 150) },
@@ -230,7 +230,7 @@ namespace SB
             foreach (int n in new[] { 100, 500, 2000, 5000 })
                 l.Add(new QuestDef { id = "a_kill" + n, desc = "Defeat " + n + " enemies", stat = "kill", target = n, reward = new Reward("gold", n * 2) });
             foreach (int n in new[] { 20, 100, 300 })
-                l.Add(new QuestDef { id = "a_merge" + n, desc = "Absorb " + n + " heroes in battle", stat = "merge", target = n, reward = new Reward("token_up", n / 5) });
+                l.Add(new QuestDef { id = "a_merge" + n, desc = "Sacrifice " + n + " heroes in battle", stat = "merge", target = n, reward = new Reward("token_up", n / 5) });
             foreach (int n in new[] { 5, 10, 20 })
                 l.Add(new QuestDef { id = "a_lv" + n, desc = "Get a hero to rank " + n, stat = "max_level", target = n, reward = new Reward("token_break", n) });
             foreach (int n in new[] { 5, 20 })

@@ -22,7 +22,7 @@ namespace SB
             }
             return Time.realtimeSinceStartup - botOverlayAt >= seconds;
         }
-        bool botMoved;
+        bool botMoved, botLesson; float botLessonT;
         AutoPlay botAp;      // set while AutoPlay drives the run (screenshots of slot effects)
 
         Vector2 BotScreen(Vector2 world) => Game.I.cam.WorldToScreenPoint(world + new Vector2(0, 0.6f));
@@ -47,6 +47,34 @@ namespace SB
         {
             speedBtn.onClick.Invoke();
             return Save.D.speed2 && BattleScale == 2f * Game.DevSpeed && speedBtn.LabelOf().text == "x2";
+        }
+
+        /// The WIN WAVE and WIN CAMP cheats of the pause menu, on camp 1. True when the check is over.
+        int botCheat;
+        public bool BotCheatCheck(AutoPlay ap)
+        {
+            void Check(string what, bool ok) { ap.Log(what + ": " + (ok ? "ok" : "FAILED phase=" + phase + " wave=" + run.wave + " cleared=" + run.wavesCleared + " gold=" + run.goldEarned)); if (!ok) AutoPlay.Errors++; }
+            void Press(string label)
+            {
+                foreach (var b in Popup.open[Popup.open.Count - 1].panel.GetComponentsInChildren<UnityEngine.UI.Button>())
+                    if (b.LabelOf() && b.LabelOf().text == label) { b.onClick.Invoke(); return; }
+                Check("button " + label, false);
+            }
+            switch (botCheat)
+            {
+                case 0: if (phase != RunPhase.Ready) return false; run.PlaceNew(0); RefreshBoard(); StartBattle(); break;
+                case 1: if (phase != RunPhase.Battle || sim.AliveEnemies == 0) return false; OpenPause(); break;
+                case 2: ap.Shot("cheat_pause"); Press("WIN WAVE"); break;
+                case 3: if (phase == RunPhase.WaveEnd) return false; ap.Shot("cheat_win_wave"); Check("win wave", phase == RunPhase.Cards && run.wavesCleared == 1 && Time.timeScale == 1f); NextWave(); Destroy(overlay.gameObject); break;
+                case 4: OpenPause(); break;
+                case 5: ap.Shot("cheat_pause_ready"); Press("WIN CAMP"); break;
+                case 6:
+                    ap.Shot("cheat_win_camp");
+                    Check("win camp", phase == RunPhase.Result && run.wavesCleared == run.camp.waves && run.goldEarned == run.camp.totalGold && Save.D.campCleared == 1 && Popup.open.Count == 0 && Time.timeScale == 1f);
+                    return true;
+            }
+            botCheat++;
+            return false;
         }
 
         static bool botFastDone;
@@ -90,6 +118,23 @@ namespace SB
             return false;
         }
 
+        /// The reels are grey exactly from the start of a wave to its first spin.
+        void BotCheckGrey(AutoPlay ap)
+        {
+            if (!run.slot.hasBoard || bombMode) return;
+            bool want = run.spinsThisWave == 0;
+            foreach (var im in sym)
+                if ((im.material == Art.GreyUI) != want) { ap.Log("wave " + run.wave + ", spins " + run.spinsThisWave + ": reels " + (want ? "not grey" : "still grey") + " FAILED"); AutoPlay.Errors++; return; }
+        }
+
+        int botWaitWave; float botWaitT;
+        /// False until this wave's Ready phase has been on screen for some seconds.
+        bool BotWait(float sec)
+        {
+            if (botWaitWave != run.wave) { botWaitWave = run.wave; botWaitT = Time.realtimeSinceStartup; }
+            return Time.realtimeSinceStartup - botWaitT >= sec;
+        }
+
         /// The symbol with the most copies on the reels.
         int BotBombCell()
         {
@@ -109,6 +154,9 @@ namespace SB
                     string tag = "run" + run.camp.index;
                     if (!run.tutorial && !botFastDone && BotFastAbsorb(ap)) return;
                     if (run.wave == 1) ap.ShotOnce(tag + "_ready_start");
+                    if (run.wave == 2 && run.spinsThisWave == 0 && !BotWait(1.6f)) return;      // the panel is in place and the banner is gone
+                    if (run.wave == 2) ap.ShotOnce(tag + (run.spinsThisWave == 0 ? "_w2_reels_grey" : "_w2_reels_spun"));
+                    BotCheckGrey(ap);
                     if (run.units.Count == run.unitLimit) ap.ShotOnce(tag + "_at_limit"); else if (run.OverLimit) ap.ShotOnce(tag + "_over_limit");
                     if (AutoPlay.Quick && !run.tutorial && run.units.Count > 0)
                     {
@@ -123,6 +171,23 @@ namespace SB
                         }
                     }
                     if (bombMode) { cellBtn[BotBombCell()].onClick.Invoke(); return; }
+                    // the sacrifice lesson: look at it, and a tap on a hero must not open its sheet
+                    if (tutStep == TutMerge && Tutorial.Active && !botLesson)
+                    {
+                        if (botLessonT == 0f) botLessonT = Time.realtimeSinceStartup;
+                        float el = Time.realtimeSinceStartup - botLessonT;
+                        if (el > 0.5f) ap.ShotOnce(tag + "_lesson_a");
+                        if (el > 0.9f) ap.ShotOnce(tag + "_lesson_b");
+                        if (el < 1.8f) return;
+                        botLesson = true;
+                        int had = Popup.open.Count;
+                        Vector2 on = BotScreen(run.units[0].pos);
+                        BoardDown(on); BoardUp(on);
+                        bool quiet = Popup.open.Count == had && Tutorial.Active;
+                        ap.Log("sacrifice lesson at " + run.units.Count + "/" + run.unitLimit + ", tap on a hero opens nothing: " + (quiet ? "ok" : "FAILED")); if (!quiet) AutoPlay.Errors++;
+                        ap.ShotOnce(tag + "_lesson_c");
+                        return;
+                    }
                     // feed: twins at once, anybody when the field is full
                     if (run.units.Count > 1 && (tutStep == TutMerge || !Tutorial.Active))
                     {
@@ -132,7 +197,7 @@ namespace SB
                         if (top == null || top.level < 2) foreach (var p in run.units) if (p.level >= 10 && p.level < Db.MaxLevel && run.units.Count > 5) top = p;
                         if (top == null) top = run.units[0];
                         HeroPiece v = null;
-                        foreach (var p in run.units) if (p != top && p.deckIdx == top.deckIdx && run.units.Count > 3) v = p;
+                        foreach (var p in run.units) if (p != top && p.deckIdx == top.deckIdx && run.units.Count > 3 && Save.HasFlag("tut_sacrifice")) v = p;   // first fill the field once: the lesson starts there
                         if (v == null && (run.OverLimit || tutStep == TutMerge)) foreach (var p in run.units) if (p != top && (v == null || p.level < v.level)) v = p;
                         if (v != null && run.CanAbsorb(v, top))
                         {

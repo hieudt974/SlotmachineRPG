@@ -6,8 +6,10 @@ using UnityEngine;
 
 namespace SB
 {
-    /// Stats of heroes and monsters, read from the CSV files in Assets/Resources/Config (guide: STATS_CONFIG.md next to Assets).
-    /// The numbers written in Db.cs are only the fallback for a missing row or an empty / broken cell.
+    /// Stats of heroes and monsters, hero levels, the waves of the camps with their scaling and the battle rules, read from the CSV files in
+    /// Assets/Resources/Config (guide: STATS_CONFIG.md next to Assets).
+    /// Heroes and camps have fallback numbers in Db.cs for a missing row or an empty / broken cell. Monsters, scales, levels and battle rules have none:
+    /// what is missing is reported and gets a neutral value, so that the game still runs.
     public static class StatConfig
     {
         /// Folder of the CSV files for the headless tools (Tools/dev), which have no Resources. null in the game.
@@ -35,14 +37,104 @@ namespace SB
                 string id = r.Text("id");
                 if (!Db.Enemies.TryGetValue(id, out var e)) { r.Problem("unknown monster id '" + id + "'"); continue; }
                 if (!seen.Add(id)) r.Problem("'" + id + "' is listed twice, the last row counts");
-                r.Num("hp", ref e.hp, 1f); r.Num("atk", ref e.atk); r.Num("armor", ref e.amr);
-                r.Num("atk_speed", ref e.aspd, 1f); r.Num("range", ref e.range); r.Num("move_speed", ref e.speed);
-                r.Num("skill_cd", ref e.skillCd, e.skill != null ? 0.5f : 0f);
+                e.group = r.Text("group");
+                if (!TryType(r.Text("type"), out e.type)) r.Problem("type '" + r.Text("type") + "' must be " + string.Join(", ", TypeNames));
+                r.Need("hp", ref e.hp, 1f, 1e7f); r.Need("atk", ref e.atk, 0f, 1e7f); r.Need("armor", ref e.amr, 0f, 1e7f);
+                r.Need("atk_speed", ref e.aspd, 1f, 1e7f); r.Need("range", ref e.range, 0f, 1e7f); r.Need("move_speed", ref e.speed, 0f, 1e7f);
+                if (e.skill != null) r.Need("skill_cd", ref e.skillCd, 0.5f, 1e7f);
+                // empty = the monster does not have it
+                e.spawnShieldPct = e.knockbackChance = e.thorns = e.dodge = e.splash = 0f; e.ccRes = 1f;
                 r.Num("start_shield", ref e.spawnShieldPct); r.Num("knockback", ref e.knockbackChance, 0f, 1f);
                 r.Num("thorns", ref e.thorns); r.Num("dodge", ref e.dodge, 0f, 1f);
+                r.Num("cc_taken", ref e.ccRes, 0f, 1f); r.Num("splash", ref e.splash, 0f, 10f);
             }
             foreach (var id in Db.Enemies.Keys) if (!seen.Contains(id)) Report("enemies.csv: no row for " + id);
         }
+
+        /// The words of the type column, in the order of EnemyType.
+        public static readonly string[] TypeNames = { "NORMAL", "ELITE", "BOSS", "RAID_BOSS", "OBJECT" };
+        public static bool TryType(string s, out EnemyType t)
+        {
+            int i = Array.IndexOf(TypeNames, s.Trim().ToUpperInvariant().Replace(' ', '_'));
+            t = (EnemyType)Mathf.Max(0, i); return i >= 0;
+        }
+
+        /// levels.csv: the total XP of every level, as many levels as rows. level_rules.csv: one number per row.
+        /// The code has no numbers for these: what is missing or broken is reported and gets a neutral value, so that the game still runs.
+        internal static void ApplyLevels()
+        {
+            var rows = new SortedDictionary<int, Row>();
+            foreach (var r in Read("levels"))
+            {
+                if (!int.TryParse(r.Text("level"), out int l) || l < 1) { r.Problem("level '" + r.Text("level") + "' is not a number from 1"); continue; }
+                if (rows.ContainsKey(l)) r.Problem("level " + l + " is listed twice, the last row counts");
+                rows[l] = r;
+            }
+            var xp = new List<int>(); int last = 0;
+            foreach (var r in rows)
+            {
+                if (r.Key != xp.Count + 1) Report("levels.csv: no row for level " + (xp.Count + 1) + ", the later ones move up");
+                int v = last + 1;      // every level needs more than the one before
+                r.Value.Whole("xp", ref v, last + 1, MaxXp);
+                xp.Add(last = v);
+            }
+            if (xp.Count < Db.MaxForm) Report("levels.csv needs at least " + Db.MaxForm + " levels");
+            while (xp.Count < Db.MaxForm) xp.Add(++last);
+            Db.LevelXp = xp.ToArray();
+
+            var rules = new Rules("level_rules"); Row Rule(string key) => rules.Take(key);
+            int bonus = 0; Rule("same_hero_bonus")?.Whole("value", ref bonus, 0, MaxXp); Db.SameHeroBonus = bonus;
+            float per = 0f; Rule("stat_per_level")?.Need("value", ref per, 0f, MaxMult); Db.StatPerLevel = per;
+            var evolve = new int[Db.MaxForm - 1]; var mult = new float[Db.MaxForm + 1]; mult[1] = 1f; int from = 1;
+            for (int f = 2; f <= Db.MaxForm; f++)
+            {
+                int to = xp.Count - (Db.MaxForm - f), at = Mathf.Clamp((f - 1) * xp.Count / Db.MaxForm + 1, from + 1, to);      // each later form needs a level of its own
+                Rule("evolve_level_" + f)?.Whole("value", ref at, from + 1, to);
+                evolve[f - 2] = from = at;
+                mult[f] = mult[f - 1]; Rule("evolve_stat_" + f)?.Need("value", ref mult[f], 0.01f, MaxMult);
+            }
+            Db.EvolveLevel = evolve; Db.FormMult = mult;
+            rules.Done();
+        }
+
+        /// A file with one number per row: key, value, note.
+        class Rules
+        {
+            readonly string file; readonly Dictionary<string, Row> rows = new Dictionary<string, Row>();
+            public Rules(string file)
+            {
+                this.file = file;
+                foreach (var r in Read(file))
+                {
+                    string key = r.Text("key");
+                    if (rows.ContainsKey(key)) r.Problem("'" + key + "' is listed twice, the last row counts");
+                    rows[key] = r;
+                }
+            }
+            public Row Take(string key)
+            {
+                if (!rows.TryGetValue(key, out var r)) { Report(file + ".csv: no row for " + key); return null; }
+                rows.Remove(key); return r;
+            }
+            public void Done() { foreach (var r in rows) r.Value.Problem("unknown key '" + r.Key + "'"); }
+        }
+
+        /// battle_rules.csv: Sudden Death. A battle that is running keeps the rules it began with.
+        internal static void ApplyRules()
+        {
+            var b = new BattleRules(); var rules = new Rules("battle_rules"); int cc = 0;
+            rules.Take("suddenDeathTime")?.Need("value", ref b.suddenDeathTime, 0f, MaxRuleTime);
+            rules.Take("suddenDeathDmgMult")?.Need("value", ref b.suddenDeathDmgMult, 0f, MaxMult);
+            rules.Take("suddenDeathShieldCut")?.Need("value", ref b.suddenDeathShieldCut, 0f, 1f);
+            rules.Take("suddenDeathHealCut")?.Need("value", ref b.suddenDeathHealCut, 0f, 1f);
+            rules.Take("suddenDeathIgnoreCC")?.Whole("value", ref cc, 0, 1); b.suddenDeathIgnoreCC = cc == 1;
+            rules.Take("suddenDeathRushAfter")?.Need("value", ref b.suddenDeathRushAfter, 0f, MaxRuleTime);
+            rules.Done();
+            Db.Rules = b;
+        }
+        public const float MaxRuleTime = 600f;
+        public const int MaxXp = 100000;
+        public const float MaxMult = 1000f;
 
         internal static void ApplyCamps()
         {
@@ -57,6 +149,65 @@ namespace SB
             }
             foreach (var c in Db.Camps) if (!seen.Contains(c.index)) Report("campaigns.csv: no row for camp " + c.index);
         }
+
+        /// waves.csv: one row per group, "mon_a*3 + mon_b" in the column units. A camp without rows keeps the templates of Db.cs.
+        internal static void ApplyWaves()
+        {
+            var camps = new Dictionary<int, SortedDictionary<int, SortedDictionary<int, List<EnemyDef>>>>();
+            foreach (var r in Read("waves"))
+            {
+                if (!int.TryParse(r.Text("camp"), out int c) || c < 1 || c > Db.Camps.Count) { r.Problem("unknown camp '" + r.Text("camp") + "'"); continue; }
+                if (!int.TryParse(r.Text("wave"), out int w) || w < 1) { r.Problem("wave '" + r.Text("wave") + "' is not a number from 1"); continue; }
+                if (!int.TryParse(r.Text("turn"), out int t) || t < 1) { r.Problem("turn '" + r.Text("turn") + "' is not a number from 1"); continue; }
+                var g = new List<EnemyDef>();
+                foreach (var part in r.Text("units").Split('+'))
+                {
+                    string id = part.Trim(); int n = 1, star = id.IndexOf('*');
+                    if (id == "") continue;
+                    if (star >= 0) { if (!int.TryParse(id.Substring(star + 1).Trim(), out n) || n < 1 || n > 50) { r.Problem("'" + id + "': the count must be 1 to 50"); continue; } id = id.Substring(0, star).Trim(); }
+                    if (!Db.Enemies.TryGetValue(id, out var e)) { r.Problem("unknown monster id '" + id + "'"); continue; }
+                    for (int i = 0; i < n; i++) g.Add(e);
+                }
+                if (g.Count == 0) { r.Problem("no monsters in this turn"); continue; }
+                if (!camps.TryGetValue(c, out var waves)) camps[c] = waves = new SortedDictionary<int, SortedDictionary<int, List<EnemyDef>>>();
+                if (!waves.TryGetValue(w, out var turns)) waves[w] = turns = new SortedDictionary<int, List<EnemyDef>>();
+                if (turns.ContainsKey(t)) r.Problem("camp " + c + " wave " + w + " turn " + t + " is listed twice, the last row counts");
+                turns[t] = g;
+            }
+            foreach (var c in Db.Camps)
+            {
+                if (!camps.TryGetValue(c.index, out var waves)) { Report("waves.csv: no row for camp " + c.index); continue; }
+                var plan = new List<List<List<EnemyDef>>>();
+                foreach (var w in waves)
+                {
+                    if (w.Key != plan.Count + 1) Report("waves.csv: camp " + c.index + " has no wave " + (plan.Count + 1) + ", the later ones move up");
+                    plan.Add(new List<List<EnemyDef>>(w.Value.Values));
+                }
+                c.plan = plan; c.waves = plan.Count;
+            }
+        }
+
+        /// wave_scale.csv: one row per wave of waves.csv with the four multipliers of that wave.
+        internal static void ApplyScales()
+        {
+            var seen = new HashSet<string>();
+            foreach (var c in Db.Camps) { c.scales = new List<WaveScale>(); for (int w = 0; w < c.waves; w++) c.scales.Add(new WaveScale()); }
+            foreach (var r in Read("wave_scale"))
+            {
+                if (!int.TryParse(r.Text("camp"), out int c) || c < 1 || c > Db.Camps.Count) { r.Problem("unknown camp '" + r.Text("camp") + "'"); continue; }
+                var scales = Db.Camps[c - 1].scales;
+                if (!int.TryParse(r.Text("wave"), out int w) || w < 1 || w > scales.Count) { r.Problem("camp " + c + " has no wave '" + r.Text("wave") + "'"); continue; }
+                if (!seen.Add(c + "/" + w)) r.Problem("camp " + c + " wave " + w + " is listed twice, the last row counts");
+                var s = scales[w - 1];
+                r.Need("hpScaleMon", ref s.hpScaleMon, MinHpScale, MaxMult); r.Need("atkScaleMon", ref s.atkScaleMon, 0f, MaxMult);
+                r.Need("hpScaleBoss", ref s.hpScaleBoss, MinHpScale, MaxMult); r.Need("atkScaleBoss", ref s.atkScaleBoss, 0f, MaxMult);
+            }
+            foreach (var c in Db.Camps) for (int w = 1; w <= c.waves; w++) if (!seen.Contains(c.index + "/" + w)) Report("wave_scale.csv: no row for camp " + c.index + " wave " + w);
+        }
+        public const float MinHpScale = 0.01f;
+
+        /// Editor, while the game runs: put the numbers of the changed files into the loaded definitions. Units on the field keep theirs, the next wave has the new ones.
+        public static void Reapply() { ApplyUnits(); ApplyLevels(); ApplyCamps(); ApplyWaves(); ApplyScales(); ApplyRules(); Db.CampGold(); }
 
         static void Report(string s)
         {
@@ -80,6 +231,13 @@ namespace SB
                 if (!float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float x)) Problem(col + " '" + s + "' is not a number");
                 else if (!(x >= min && x <= max)) Problem(col + " " + s + " must be between " + min.ToString(CultureInfo.InvariantCulture) + " and " + max.ToString(CultureInfo.InvariantCulture));
                 else v = x;
+            }
+            /// The same for a cell that must not be empty.
+            public void Need(string col, ref float v, float min, float max) { if (Text(col) == "") Problem(col + " is empty"); else Num(col, ref v, min, max); }
+            public void Whole(string col, ref int v, int min, int max)
+            {
+                float x = v; Need(col, ref x, min, max);
+                if (x != Mathf.Floor(x)) Problem(col + " " + Text(col) + " must be a whole number"); else v = (int)x;
             }
         }
 
@@ -106,9 +264,9 @@ namespace SB
                 if (cols == null)
                 {
                     sep = lines[i].IndexOf(';') >= 0 ? ';' : lines[i].IndexOf('\t') >= 0 ? '\t' : ',';
-                    cols = new Dictionary<string, int>();
+                    cols = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     var head = Cells(lines[i], sep);
-                    for (int k = 0; k < head.Length; k++) cols[head[k].ToLowerInvariant()] = k;
+                    for (int k = 0; k < head.Length; k++) cols[head[k]] = k;
                     continue;
                 }
                 rows.Add(new Row { file = name, line = i + 1, commaDecimals = sep != ',', cells = Cells(lines[i], sep), cols = cols });

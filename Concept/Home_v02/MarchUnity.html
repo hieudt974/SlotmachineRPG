@@ -1,0 +1,14 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home V3 · Unity</title><style>
+body{background:#121323;color:#fff5db;font:16px system-ui;max-width:1450px;margin:auto;padding:24px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px}
+img{width:100%;image-rendering:pixelated}div{aspect-ratio:540/785;overflow:hidden;border-radius:9px}div img{margin-top:-13.889%}a{color:#ffd56e;text-decoration:none}p{color:#c1c4de}h2{font-size:18px}
+</style><h1>Home V3 · Unity</h1><p>Ảnh render trang Campaign. Chọn ảnh để xem kích thước gốc. Hai thanh giao diện chung nằm ngoài vùng kiểm tra.</p>
+<main></main><h2>10 hero · 4 cấp tiến hóa</h2><img style="max-width:900px" src="WalkRoster.gif" alt="Hoạt ảnh bước chân và bay">
+<script>
+const list=document.querySelector("main")
+;["Redthorn Glade","Glowmire","Sunken Sands","Red Rock Hills","Howling Woods","Bandit Hideout","Giant’s Fortress"].forEach((name,i)=>{
+const path="MarchUnity"+(i+1)+".png"
+list.insertAdjacentHTML("beforeend",'<a href="'+path+'"><h2>0'+(i+1)+'　'+name+'</h2><div><img src="'+path+'" alt="'+name+'"></div></a>')
+})
+</script></html>

@@ -18,7 +18,7 @@ namespace SB
         public class Result
         {
             public bool won; public int waves; public int wallHp; public float battleTime; public int heroDeaths; public int pieces, maxLevel, sumLevel;
-            public float[] waveTime, waveHurt, waveDead, wavePower, creepHit, bigHit; public int overtimes; public float longest; public int[] waveWall;
+            public float[] waveTime, waveHurt, waveDead, wavePower, creepHit, bigHit; public int suddenDeaths; public float longest; public int[] waveWall;
             public int spins, hitSpins, heroes, nudgeHeroes, maxMiss, natural, pity, card, sold;
             public int essEarned, essLeft, rerolls, offers, bought;
         }
@@ -44,7 +44,7 @@ namespace SB
                 int guard = 0;
                 while (!sim.finished && guard++ < 6000) sim.Step(0.05f);
                 res.battleTime += sim.time;
-                if (sim.overtime) res.overtimes++;
+                if (sim.suddenDeath) res.suddenDeaths++;
                 res.longest = Mathf.Max(res.longest, sim.time);
                 // share of an average hero's HP that one plain hit takes
                 float mean = 0, amr = 0; foreach (var h in sim.heroes) if (!h.summon) { mean += h.maxHp / sim.HeroCount; amr += h.Amr / sim.HeroCount; }
@@ -302,7 +302,7 @@ namespace SB
                 if (r.won) wins++;
                 spins += r.spins; hitSpins += r.hitSpins; heroes += r.heroes; nh += r.nudgeHeroes; maxMiss = Mathf.Max(maxMiss, r.maxMiss); nat += r.natural; pity += r.pity; card += r.card; sold += r.sold; ee += r.essEarned; el += r.essLeft; rr += r.rerolls; of += r.offers; bo += r.bought;
                 waves += r.waves; wall += r.wallHp; deaths += r.heroDeaths; time += r.battleTime; pieces += r.pieces; tier += r.maxLevel; suml += r.sumLevel;
-                ot += r.overtimes; longest = Mathf.Max(longest, r.longest);
+                ot += r.suddenDeaths; longest = Mathf.Max(longest, r.longest);
                 for (int w = 0; w < c.waves; w++) if (r.waveTime[w] > 0) { ch[w] += r.creepHit[w]; bh[w] += r.bigHit[w]; wt[w] += r.waveTime[w]; ww[w] += r.waveWall[w]; wh[w] += r.waveHurt[w]; wd[w] += r.waveDead[w]; wp[w] += r.wavePower[w]; cnt[w]++; }
             }
             var sb = new StringBuilder();
@@ -321,7 +321,7 @@ namespace SB
                 sb.Append("\n");
             }
             Row("seconds per wave", wt, 1f); Row("wall after it", ww, 1f); Row("hero HP lost %", wh, 100f); Row("heroes fallen %", wd, 100f); Row("creep hit % of HP", ch, 100f); Row("elite/boss hit %", bh, 100f); Row("team power", wp, 1f);
-            sb.AppendFormat("    longest battle {0:0}s, battles in overtime {1:0.0}%\n", longest, 100f * ot / wv);
+            sb.AppendFormat("    longest battle {0:0}s, battles in Sudden Death {1:0.0}%\n", longest, 100f * ot / wv);
             sb.Append("\n");
             return sb.ToString();
         }

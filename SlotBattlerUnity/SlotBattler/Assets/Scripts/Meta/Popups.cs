@@ -266,10 +266,16 @@ namespace SB
     // =====================================================================================
     public static class RewardPopup
     {
-        /// Shows rewards that were just granted.
+        /// Shows rewards that were granted in this frame. They fly to their counters when the popup closes (RewardFly).
         public static void Show(string title, IList<Reward> rewards, Action onClose = null)
         {
-            Open(title, rewards, onClose, null, true);
+            var home = Game.I.home;
+            if (home && rewards != null)
+            {
+                foreach (var r in rewards) home.HoldReward(r);
+                home.UpdateTopBar();
+            }
+            Open(title, rewards, () => { if (rewards != null) RewardFly.PlayRow(home, rewards); if (onClose != null) onClose(); }, null, true);
         }
 
         /// Shows what a chest contains without granting anything.
@@ -361,7 +367,12 @@ namespace SB
         {
             bool hasGift = gift != null && gift.Count > 0;
             var p = new Popup("NEW FEATURE", 900, hasGift ? 900 : 780, field: FieldSkin.InCamp);
-            p.onClose = onClose;
+            var chips = new List<RectTransform>();
+            p.onClose = () =>
+            {
+                for (int i = 0; i < chips.Count; i++) RewardFly.Play(Game.I.home, gift[i], chips[i].TransformPoint(chips[i].rect.center));
+                if (onClose != null) onClose();
+            };
             var body = p.body;
             var frame = UI.Panel(body, "panel_inset", false, "icon").TC(0, 20, 200, 200);
             var ic = UI.Icon(frame.transform, Icon(feature), 128);
@@ -376,7 +387,8 @@ namespace SB
                 cap.wrap = false;
                 cap.RT().sizeDelta = new Vector2(cap.PreferredWidth() + 10f, 64f);
                 items.Add(cap.RT());
-                foreach (var r in gift) items.Add(MetaUi.Chip(body, Meta.RewardIcon(r), "x" + UI.Num(r.amount), Color.white, 4, 64f));
+                foreach (var r in gift) chips.Add(MetaUi.Chip(body, Meta.RewardIcon(r), "x" + UI.Num(r.amount), Color.white, 4, 64f));
+                items.AddRange(chips);
                 MetaUi.Row(items, 20f, 0.5f, 0f, 0f, 190f);
             }
             UI.Btn(body, "btn_green", "GREAT!", p.Close).BC(0, 10, 360, 120);
@@ -427,15 +439,14 @@ namespace SB
             UI.Label(top.transform, c.ruleName != null ? c.ruleName + ": <#fff1cf>" + c.ruleDesc + "</>" : "Open field: <#fff1cf>no special rule.</>", 3, Pal.Yellow, TextAnchor.UpperLeft, true, true).TL(136, 26, 770, 90);
             UI.Label(top.transform, c.tip, 3, Pal.Cream, TextAnchor.UpperLeft, false, true).TL(136, 124, 770, 92);
             y += 258f;
-            var ids = new List<string>(c.slots); ids.AddRange(c.elites); if (c.boss != null) ids.Add(c.boss);
-            foreach (var id in ids)
+            foreach (var id in Db.Roster(c))
             {
                 var e = Db.Enemy(id);
                 var tr = e.Traits();
                 float h = Mathf.Max(176f, 78f + 76f * Mathf.Max(1, tr.Count));
                 var row = UI.Panel(content, "panel_inset", false, "row").TL(0, y, 940, h);
                 MetaUi.Portrait(row.transform, e.sprite, 156f, true).Pin(0f, 0.5f, 104f - MetaUi.UnitSize(e.sprite, 156f) / 2f, 0f);
-                UI.Label(row.transform, e.name + (e.type == EnemyType.Boss ? "  <#e0705c>BOSS</>" : e.type == EnemyType.Elite ? "  <#e0705c>ELITE</>" : ""), 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(210, 14, 700, 48);
+                UI.Label(row.transform, e.name + (e.type == EnemyType.RaidBoss ? "  <#e0705c>RAID BOSS</>" : e.IsBoss ? "  <#e0705c>BOSS</>" : e.type == EnemyType.Elite ? "  <#e0705c>ELITE</>" : ""), 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(210, 14, 700, 48);
                 if (tr.Count == 0) UI.Label(row.transform, e.melee ? "Fights up close." : "Shoots from range " + e.range.ToString("0.#") + ".", 2, Pal.Light, TextAnchor.MiddleLeft, false, true).TL(210, 72, 700, 50);
                 for (int i = 0; i < tr.Count; i++)
                 {

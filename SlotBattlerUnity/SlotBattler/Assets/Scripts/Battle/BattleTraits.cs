@@ -299,7 +299,7 @@ namespace SB
         /// A monster that was not part of the wave joins the fight.
         void Reinforce(string id, Vector2 pos)
         {
-            totalEnemies++;
+            if (Db.Enemy(id).type != EnemyType.Object) totalEnemies++;
             later.Add(() => SpawnEnemy(new SpawnEvent { time = time, def = Db.Enemy(id), pos = pos }));
         }
 
@@ -364,7 +364,7 @@ namespace SB
                         Damage(u, v, dmg, DmgKind.Skill); OnHeroHit(u, v);
                         if (v.dead) return;
                         if (u.Has("barbed")) { AddDot(u, v, "bleed", u.Atk * 0.12f, 4f, 4); v.vulnT = 4f; v.vulnPct = Mathf.Max(v.vulnPct, 0.15f); }
-                        if (v.enemy.type != EnemyType.Boss) { v.airFrom = v.pos; v.airTo = u.pos + side * 1.2f; v.airT = v.airMax = 0.35f; v.casting = null; v.strike = null; }
+                        if (!v.IsBoss && v.moveSpd > 0 && !IgnoreCC) { v.airFrom = v.pos; v.airTo = u.pos + side * 1.2f; v.airT = v.airMax = 0.35f; v.casting = null; v.strike = null; }
                         Stun(v, 1.5f);
                     }).scale = 1.3f);
                     return true;

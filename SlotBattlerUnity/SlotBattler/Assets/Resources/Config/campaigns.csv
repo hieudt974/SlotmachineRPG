@@ -1,8 +1,8 @@
 camp,name,enemy_hp,enemy_atk,enemy_armor,hero_hp,hero_atk,hero_armor
 1,Redthorn Glade,1,1,1,1,1,1
-2,Glowmire,1.5,1.5,1,1.5,1.5,1
-3,Sunken Sands,2,2,1,2,2,1
-4,Red Rock Hills,2.5,2.5,1,2.5,2.5,1
-5,Howling Woods,3,3,1,3,3,1
-6,Bandit Hideout,4,4,1,4,4,1
-7,Giant's Fortress,5,5,1,5,5,1
+2,Glowmire,1.32,1.32,1,1,1,1
+3,Sunken Sands,1.96,1.96,1,1,1,1
+4,Red Rock Hills,2.6,2.6,1,1,1,1
+5,Howling Woods,3.24,3.24,1,1,1,1
+6,Bandit Hideout,3.88,3.88,1,1,1,1
+7,Giant's Fortress,4.2,4.2,1,1,1,1

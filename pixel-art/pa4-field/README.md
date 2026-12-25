@@ -22,3 +22,7 @@ python ArtSource/verify_assets.py
 ```
 
 Lệnh đầu dựng bản đối chiếu trong `out` và cập nhật các bảng xem trước. Khi muốn cài bản mới, chạy thêm `python pixel-art/pa4-field/build.py --install` trước khi kiểm tra và để Unity nhập các PNG mới. Giữ nguyên tệp .meta của sprite hiện có.
+
+`guide.py` vẽ joker dẫn tutorial (bình thường, chớp mắt, nói), bong bóng thoại và đuôi thoại từ `slot_joker.png`. Chạy với `--install` để cài vào game.
+
+`offers()` trong `build.py` vẽ thẻ roguelike (`offer_*`): giấy da, cột màu độ hiếm sau icon và giá, nhãn, ngọc 1–4 và ô nhỏ hai bên sân. `card_*` chỉ còn dùng cho hero và soul. Cột rộng hơn vùng màu 9 đơn vị (bóng và viền phải), nên icon và giá căn giữa theo vùng màu, xem `RarityColumn` trong `RunFlow.cs`.

@@ -509,7 +509,7 @@ namespace SB
             if (t == null) return false;
             float dist = Vector2.Distance(u.pos, t.pos);
             Vector2 dir = dist > 0.01f ? (t.pos - u.pos) / dist : Vector2.down;
-            bool boss = u.enemy.type == EnemyType.Boss;
+            bool boss = u.IsBoss;
             switch (u.enemy.skill)
             {
                 case "stomp": case "boss_stomp":
@@ -585,7 +585,7 @@ namespace SB
 
         void ResolveEnemyCast(Unit u, string id)
         {
-            bool boss = u.enemy.type == EnemyType.Boss;
+            bool boss = u.IsBoss;
             if (ResolveEnemyLater(u, id)) return;
             switch (id)
             {

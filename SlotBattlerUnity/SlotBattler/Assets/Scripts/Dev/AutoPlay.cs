@@ -136,6 +136,7 @@ namespace SB
             var g = Game.I;
             if (clearStage > 0) { ClearDataStep(g); return; }
             if (BattleSandbox.I) { if (BattleSandbox.I.BotStep(this)) Finish("sandbox done"); return; }
+            if (SlotSandbox.I) { if (SlotSandbox.I.BotStep(this)) Finish("slot test done"); return; }
             var tut = FindFirstObjectByType<TutorialOverlay>();
             if (tut)
             {
@@ -224,7 +225,8 @@ namespace SB
                     foreach (var f in Meta.Features) all &= Meta.Unlocked(f);
                     Log("unlock all features: " + (all ? "ok" : "FAILED")); if (!all) Errors++;
                     Shot("unlock_campaign"); Popup.CloseAll(); g.home.OnTab(HomeScreen.TabQuests); break;
-                case 13: Shot("unlock_quests"); Finish("done"); break;
+                case 13: Shot("unlock_quests"); Save.D.energy = Db.EnergyMax; g.home.Fight(1); break;
+                case 14: if (g.run && g.run.BotCheatCheck(this)) Finish("done"); return;
             }
             clearStage++;
         }

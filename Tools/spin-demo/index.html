@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="art/gem.png"><title>Slot Battler · Thử nhịp quay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100f20;color:#fff7e4;font:16px Arial,sans-serif;min-height:100svh;display:grid;place-items:center;padding:28px 16px;isolation:isolate}
+body:before,body:after{content:"";position:fixed;inset:0;z-index:-1;image-rendering:pixelated}
+body:before{background:url(art/bg_darkwood.png) center 36%/100% max(180vh,120vw);opacity:.54}
+body:after{background:linear-gradient(90deg,#0d092a22,#100d24b8 28% 72%,#0d092a22),linear-gradient(#10082788,transparent 48%,#0b091bbe)}
+main{width:min(834px,100%)}
+header,section,.row,button{display:flex;align-items:center}
+header,.row{justify-content:space-between}
+header{margin-bottom:26px}
+canvas,img{image-rendering:pixelated}
+#title{width:min(330px,68%);height:auto}
+button{font:inherit;font-weight:bold;color:inherit;background:#272442;cursor:pointer;justify-content:center;border:2px solid #534c72;border-radius:7px;transition:background .12s}
+button:hover:enabled{background:#443962}
+button:active:enabled{translate:0 2px}
+button:disabled{cursor:default}
+#sound{width:44px;height:42px;box-shadow:0 3px #100d21}
+section{gap:46px;justify-content:center}
+.machine{width:min(444px,100%);flex-shrink:0;text-align:center}
+#board{width:100%;display:block;filter:drop-shadow(0 10px 0 #09081780)}
+#spin{position:relative;margin:14px auto 0;width:92%;height:64px;border:3px solid #341b29;background:linear-gradient(#ffdf61 0 10%,#ffbc37 10% 80%,#f69a24 80%);color:#472134;box-shadow:0 5px #aa5025,0 8px #26162a,inset 0 0 0 3px #ffe379;font-size:23px;letter-spacing:2px;font-weight:1000;gap:12px}
+#spin:hover:enabled{filter:brightness(1.12)}
+#spin:disabled{filter:saturate(.5);translate:0 4px}
+aside{width:100%;max-width:420px}
+h2{font-size:13px;letter-spacing:2px;margin:0 0 14px;color:#f7cd77}
+#choices{display:grid;gap:9px}
+.choice{justify-content:flex-start;text-align:left;gap:15px;padding:11px 14px;background:#211e39f5;border-color:#454163;box-shadow:0 3px #100e21}
+.choice[aria-pressed=true]{border-color:#ffc954;background:#473044;color:#ffda73}
+.choice:after{content:"";margin-left:auto;width:9px;height:9px;border:2px solid #716989;transform:rotate(45deg)}
+.choice[aria-pressed=true]:after{background:#ffce5b;border-color:#fff4a8}
+small{display:block;font-size:13px;font-weight:400;color:#c2bdd8;margin-top:5px}
+.grid{display:grid;grid-template-columns:repeat(3,9px);gap:3px}
+i{height:9px;background:#534f72;border-radius:1px}
+i.on{background:var(--tone);box-shadow:inset 0 2px #ffffff55}
+.row{margin:24px 0 11px;font-weight:bold;font-size:14px}
+#replay{border:0;font-size:14px;color:#cfc2ff;background:none;gap:5px;padding:5px}
+#replay:disabled{opacity:.45}
+.modes{display:flex;background:#131127;padding:4px;border-radius:7px}
+.modes button{width:50%;height:38px;font-size:14px;background:transparent;border:0;color:#b7afcf}
+.modes [aria-pressed=true]{background:#534584;color:white}
+@media(max-width:810px){section{gap:22px}.machine{width:50%}.choice{padding:9px;gap:10px}}
+@media(max-width:700px){main{max-width:410px}section{flex-direction:column;gap:32px}.machine{width:min(100%,52svh)}header{margin-bottom:14px}#spin{height:52px;margin-top:6px}body{padding-top:14px}body:before{background-size:cover}}
+</style>
+<main>
+<header><canvas id="title" width="131" height="11" aria-label="Slot Battler"></canvas>
+<button id="sound" aria-label="Bật hoặc tắt âm thanh" aria-pressed="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="#ffe3a0"><path d="M2 9h4l6-5v16l-6-5H2z"/><path id="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14" stroke="#ffe3a0" stroke-width="2" fill="none"/></svg></button></header>
+<section>
+<div class="machine"><canvas id="board" width="222" height="230" aria-label="Bảng quay 3 nhân 3"></canvas>
+<button id="spin"><svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M21 2v9h-9l3.6-3.6A6 6 0 1 0 18 14h4A10 10 0 1 1 18.5 4.5z"/></svg><span>QUAY</span></button></div>
+<aside><h2>KỊCH BẢN QUAY</h2><div id="choices"></div>
+<div class="row">Nhịp quay<button id="replay" disabled>↻ &nbsp;Quay lại cùng kết quả</button></div>
+<div class="modes"><button aria-pressed="false">Hiện tại</button><button aria-pressed="true">Nhịp mới</button></div>
+</aside>
+</section>
+<div aria-live="polite" id="live" style="position:absolute;clip-path:inset(100%)"></div>
+</main>
+<script src="spin.js"></script>
+</html>
+

@@ -1,0 +1,9 @@
+key,value,note
+same_hero_bonus,1,extra XP for absorbing the same hero
+stat_per_level,0.3,HP and ATK per level above 1 (0.3 = +30% of the base)
+evolve_level_2,5,level at which form 2 begins
+evolve_level_3,10,level at which form 3 begins
+evolve_level_4,15,level at which form 4 begins
+evolve_stat_2,1.25,HP and ATK multiplier of form 2
+evolve_stat_3,1.6,HP and ATK multiplier of form 3
+evolve_stat_4,2.1,HP and ATK multiplier of form 4

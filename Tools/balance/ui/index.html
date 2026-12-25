@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balance Dashboard</title>
+<link rel="icon" href="/art/Icons/skull_boss.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Balance</h1>
+  <nav id="pages" aria-label="Trang"></nav>
+  <nav id="camps" aria-label="Campaign"></nav>
+  <div class="tools">
+    <button id="undo" data-act="undo" class="icon" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác">↶</button>
+    <button id="redo" data-act="redo" class="icon" title="Làm lại (Ctrl+Y)" aria-label="Làm lại">↷</button>
+    <span id="sync" role="status"></span>
+  </div>
+</header>
+<div id="notes"></div>
+<main>
+  <section id="waves" aria-label="Danh sách wave"></section>
+  <section id="stage">
+    <div id="turns" role="tablist" aria-label="Lượt spawn"></div>
+    <div id="mapbox"><div id="map"></div></div>
+  </section>
+  <aside>
+    <div id="tabs" role="tablist"></div>
+    <div id="panel"></div>
+  </aside>
+</main>
+<div id="monsters" class="page" hidden></div>
+<div id="rules" class="page" hidden></div>
+<div id="levels" class="page" hidden></div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="alert" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
