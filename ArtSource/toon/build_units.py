@@ -30,7 +30,7 @@ def main():
         def grp(svgs, k, r=reach): G.append(dict(name=n, svgs=svgs, k=k, reach=r)); return G[-1]
         ik = (.13 if boss else .32 * min(1.25, u.get("scale", 1))) * KI; noshadow = u if boss else {**u, "noshadow": 1}
         j = dict(n=n, u=u, ppu=ppu, KI=KI, clips={c: len(v) for c, v in cs.items()}, main=grp([draw(u, p) for v in cs.values() for p in v], k), body=grp([draw({**bare(u), "noshadow": 1}, Pose())], k), icon=grp([draw(noshadow, p) for p in cs["idle"]], ik))
-        if n.startswith("hero_"): j["face"] = grp([clip(R(-420, -480, 940, 452, 0), draw({**bare(u), "feet": None, "noshadow": 1, "behind": None}, Pose()))], 1.5); j["walk"] = [(g(draw({**u, "noshadow": 1}, replace(p, back=True)), 168, 252, .967), 336, 288) for p in cs["walk"]]
+        if n.startswith("hero_"): j["face"] = grp([clip(R(-420, -480, 940, 452, 0), draw({**bare(u), "feet": None, "noshadow": 1, "behind": None}, Pose()))], 1.5); j["walk"] = [(g(draw({**u, "noshadow": 1}, replace(p, back=True)), 216, 252, .967), 432, 288) for p in cs["walk"]]
         jobs.append(j)
     render_tight(G, workers=3 if shard else 5); W = [c for j in jobs for c in j.get("walk", ())]; wi = iter(render(W, workers=3)) if W else None
     print(len(names), "units drawn in %.0fs" % (time.time() - t0)); items = {}
@@ -43,7 +43,7 @@ def main():
         save(st, ART / f"Units/{n}_icon.png")
         it = dict(id=n, big=bool(u.get("big")), fw=fw, fh=fh, cols=1, ppu=j["ppu"], scale=1.0, pivotX=ox / fw, pivotY=1 - oy / fh, topPx=round(bd["at"][1] - b[1]), halfWidthPx=round((b[2] - b[0]) * .42), icon=side // KI, iconK=KI,
                   iconBox=[(a0 - px) // KI, (b0 - py) // KI, -(-(a1 - px) // KI), -(-(b1 - py) // KI)], iconFoot=[(ic["at"][0] - px) / KI, (ic["at"][1] - py) / KI], rects=rects)
-        if u.get("front"): it["front"] = True
+        if u.get("boss"): it["front"] = True
         at = 0
         for c, v in j["clips"].items(): it[c] = dict(start=at, count=v, fps={"idle": 7, "walk": 9 if u.get("boss") else 13}.get(c, 0)); at += v
         if u.get("boss"): it["skill"].update(hit=u["skill"][2], ms=u["skill"][3])
@@ -52,8 +52,8 @@ def main():
             f = j["face"]["ims"][0]; f = f.crop(f.getbbox())
             for size, path, mg in ((144, f"Units/{n}_face.png", 3),) + (((162, f"Slot/{n[:-3]}.png", 6),) if n.endswith("_f1") else ()):
                 s = min((size - 2 * mg) / f.width, (size - mg) / f.height, 1.0); q = f.resize((round(f.width * s), round(f.height * s)), Image.LANCZOS); o = Image.new("RGBA", (size, size)); o.paste(q, ((size - q.width) // 2, size - q.height)); save(pad4(o), ART / path)
-            w = Image.new("RGBA", (336 * 8, 288))
-            for q in range(8): w.paste(next(wi), (q * 336, 0))
+            w = Image.new("RGBA", (432 * 8, 288))
+            for q in range(8): w.paste(next(wi), (q * 432, 0))
             save(w, ART / f"Home/Walk/{n}.png")
     if shard: (TMP / f"units_{shard[0]}.json").write_text(json.dumps(items), encoding="utf8")
     else: merge([items])

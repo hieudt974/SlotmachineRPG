@@ -79,7 +79,7 @@ namespace SB
     internal static class SubBar
     {
         public const float H = HomeScreen.TabBarH;
-        public static readonly Color Backing = new Color32(39, 44, 85, 255);
+        public static readonly Color Backing = new Color32(54, 61, 124, 255);
 
         /// safeBottom: canvas units the gesture bar takes, the bar reaches down behind it.
         public static RectTransform Make(Transform parent, float safeBottom)

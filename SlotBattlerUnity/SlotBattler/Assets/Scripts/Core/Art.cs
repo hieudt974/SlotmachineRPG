@@ -216,6 +216,18 @@ namespace SB
             }
         }
 
+        static Sprite roundBar;
+        /// White bar with round ends for the world: draw it sliced and set its size.
+        public static Sprite RoundBar
+        {
+            get
+            {
+                if (roundBar) return roundBar;
+                var t = Tex("UI/round_white"); float b = Mathf.Min(7 * K, t.width / 2 - 1);
+                return roundBar = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 240f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            }
+        }
+
         /// 1x1 world unit white square, pivot centre.
         public static Sprite WhiteSprite => whiteSprite ? whiteSprite : (whiteSprite = Sprite.Create(White, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f));
         public static Sprite WhiteUI => whiteUI ? whiteUI : (whiteUI = Sprite.Create(White, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f));

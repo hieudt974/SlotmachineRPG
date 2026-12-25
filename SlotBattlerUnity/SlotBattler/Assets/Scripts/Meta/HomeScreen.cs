@@ -616,7 +616,7 @@ namespace SB
                 shadow.texture = Art.Tex("Props/shadow");
                 shadow.color = new Color(1f, 1f, 1f, 0.3f);
                 shadow.raycastTarget = false;
-                var hero = UI.Rect(root, "walk").TC(0, -42 * zoom, 56 * zoom, 48 * zoom).gameObject.AddComponent<RawImage>();
+                var hero = UI.Rect(root, "walk").TC(0, -42 * zoom, 72 * zoom, 48 * zoom).gameObject.AddComponent<RawImage>();
                 hero.texture = Art.Tex("Home/Walk/" + ids[i]);
                 hero.raycastTarget = false;
                 hero.uvRect = new Rect(0, 0, 1f / 8, 1);

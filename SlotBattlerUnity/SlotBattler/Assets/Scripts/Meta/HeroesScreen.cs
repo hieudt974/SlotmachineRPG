@@ -175,8 +175,8 @@ namespace SB
 
         static void Edge(Transform t, float w, float h, Color c)
         {
-            UI.Solid(t, c).Px(0, 0, w, 3); UI.Solid(t, c).Px(0, h - 3f, w, 3);
-            UI.Solid(t, c).Px(0, 0, 3, h); UI.Solid(t, c).Px(w - 3f, 0, 3, h);
+            var im = UI.Panel(t, "ring_white", false, "edge").Px(-2, -2, w + 4, h + 4);
+            im.color = c;
         }
     }
 

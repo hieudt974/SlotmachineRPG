@@ -273,9 +273,9 @@ namespace SB
 
         SpriteRenderer Bar(string name, Color c, float w, float h, int order)
         {
-            var sr = Child(name, Art.WhiteSprite, order);
+            var sr = Child(name, Art.RoundBar, order);
             sr.color = c;
-            sr.transform.localScale = new Vector3(w, h, 1);
+            sr.drawMode = SpriteDrawMode.Sliced; sr.size = new Vector2(w, h);
             return sr;
         }
 
@@ -387,7 +387,7 @@ namespace SB
         static void SetBar(SpriteRenderer sr, float k, float w)
         {
             k = Mathf.Clamp01(k);
-            var s = sr.transform.localScale; s.x = w * k; sr.transform.localScale = s;
+            sr.size = new Vector2(w * k, sr.size.y);
             var p = sr.transform.localPosition; p.x = -w * (1 - k) * 0.5f; sr.transform.localPosition = p;
         }
 

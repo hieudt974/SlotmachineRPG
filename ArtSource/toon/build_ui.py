@@ -9,7 +9,7 @@ from heroes import crown
 
 part = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else {"ui", "icons", "home", "meta"}
 OUT = []                                      # (svg in texels, w, h, path)
-NAVY, NAVY2, WELL, LINE = "#3b4278", "#4a5394", "#272c55", "#171a36"
+NAVY, NAVY2, WELL, LINE = "#4a55a4", "#6a77cc", "#2b3166", "#1a1c3c"
 def add(path, w, h, svg, k=K): OUT.append((g(svg, 0, 0, k), round(w * k), round(h * k), path))
 def both(name, w, h, svg, dirs=("UI/", "UI/Field/")):
     for d in dirs: add(f"{d}{name}.png", w, h, svg)
@@ -33,13 +33,14 @@ def corners(c, o, ticks=False):
 
 if "ui" in part:
     for n, c in dict(btn_blue="#3f9bf5", btn_green="#5bc93f", btn_grey="#7c86ab", btn_red="#f0504a", btn_yellow="#ffb52e").items(): both(n, 48, 48, button(c))
-    both("panel_dark", 48, 48, panel(NAVY, NAVY2)); both("panel_inset", 48, 48, panel(WELL, "#1f2347", r=9, lip="#30366a")); both("panel_wood", 48, 48, panel("#7a4fd0", "#9a72ea", lip="#6640b4")); both("panel_parchment", 48, 48, panel("#fff4dc", "#ffffff", lip="#ecd6ab"))
-    both("tooltip", 48, 48, panel("#fff4dc" if False else "#2e3466", "#5964a8", r=9)); both("tab_off", 48, 48, panel("#30366a", "#3d447f", r=9)); both("tab_on", 48, 48, panel("#5a66c0", "#8f9bf0", r=9, lip="#4a55a8")); both("skill_row", 48, 48, panel(NAVY, "#8f9bf0", lip="#333a6c"))
+    both("panel_dark", 48, 48, panel(NAVY, NAVY2)); both("panel_inset", 48, 48, panel(WELL, "#1f2347", r=9, lip="#363d7c")); both("panel_wood", 48, 48, panel("#7a4fd0", "#9a72ea", lip="#6640b4")); both("panel_parchment", 48, 48, panel("#fff4dc", "#ffffff", lip="#ecd6ab"))
+    both("tooltip", 48, 48, panel("#fff4dc" if False else "#343b78", "#6a77cc", r=9)); both("tab_off", 48, 48, panel("#39418a", "#4a55a4", r=9)); both("tab_on", 48, 48, panel("#6f7ee8", "#a5b2ff", r=9, lip="#5a68c8")); both("skill_row", 48, 48, panel(NAVY, "#8f9bf0", lip="#3f4990"))
     both("bar_bg", 24, 24, rr(0, 0, 24, 24, 7, INK) + rr(1.8, 1.8, 20.4, 20.4, 5.4, "#3a3f6c")); both("bar_fill_white", 16, 16, rr(0, 0, 16, 16, 4.6, "#d6d6dc") + rr(0, 0, 16, 11, 4.6, "#ffffff"), ("UI/",))
+    both("ring_white", 48, 48, L(R(3, 3, 42, 42, 9), INK, 5.6) + L(R(3, 3, 42, 42, 9), "#ffffff", 3.2), ("UI/",))
     both("round_white", 24, 24, rr(0, 0, 24, 24, 6, "#ffffff"), ("UI/",))
     both("badge_red", 16, 16, F(E(8, 8, 7.8), INK) + F(E(8, 8, 6.4), "#ff3b3b") + F(E(6, 5.4, 1.9, 1.4), "#fff", .8) + L("M8,5 V8.6", "#fff", 2.3) + F(E(8, 11.6, 1.25), "#fff"))
     for n in ("common", "rare", "epic", "legendary"):
-        c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#333a6c"))
+        c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#3f4990"))
     for n in ("common", "uncommon", "rare", "legendary"):
         c, d = RAR[n]; f = "UI/Field/offer_"
         add(f + n + ".png", 48, 48, panel("#fff4dc", c, lip="#ecd6ab")); add(f + f"col_{n}.png", 48, 48, F("M9,0 H48 V48 H9 Q0,48 0,39 V9 Q0,0 9,0Z", c) + F("M42,0 H45 V48 H42Z", dark(c, .75)) + F("M45,0 H48 V48 H45Z", LINE))
@@ -81,7 +82,7 @@ if "home" in part:
                leaf="".join(g(S(C((0, 0), (-9, -16), (0, -34), (9, -16)), GOLD, GOLD_D, 6, (-2, -3)), 14 - abs(i - 2) * 9, 34 - i * 17, 1, 62 - i * 14) for i in range(5)))
     for i, n in enumerate(names): s += g(sub.get(n) or Q.I[n], i % 6 * 200 + 100, i // 6 * 200 + 100, 1.86)
     def plate(c, edge, lip, x, w=200, h=200, r=50): return g(rr(0, 0, w, h, r, INK) + rr(9, 9, w - 18, h - 18, r - 8, lip) + rr(9, 9, w - 18, h - 32, r - 8, edge) + rr(16, 16, w - 32, h - 46, r - 14, c), x, 620)
-    s += plate("#5a66c0", "#8f9bf0", "#3d478f", 10) + plate(NAVY, NAVY2, "#2a2f58", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
+    s += plate("#6f7ee8", "#a5b2ff", "#4a55a4", 10) + plate(NAVY, NAVY2, "#363d7c", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
     OUT.append((s, 1280, 1280, "UI/home_atlas.png"))
 if "meta" in part:
     sheets = []; x = y = 0; cells = ""

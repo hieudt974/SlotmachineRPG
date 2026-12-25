@@ -6,7 +6,7 @@ namespace SB.EditorTools
     /// Import settings for everything under Assets/Resources/Art and Audio.
     public class ArtImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 5;   // bump to force a re-import of all art with these settings
+        public override uint GetVersion() => 4;   // a bump re-imports every texture of the project (7000 of third parties). For the art alone run ArtSource/toon/touch_meta.py
 
         void OnPreprocessTexture()
         {

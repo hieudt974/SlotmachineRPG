@@ -48,6 +48,8 @@ namespace SB.EditorTools
                 PlayerSettings.SetApplicationIdentifier(android, "com.slotbattler.dev");
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             EditorUserBuildSettings.buildAppBundle = false;
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/icon.png");      // drawn by ArtSource/toon/build_icon.py
+            if (icon) PlayerSettings.SetIcons(android, new[] { icon }, IconKind.Any);
 
             var outPath = Environment.GetEnvironmentVariable("SB_APK_OUT");
             if (string.IsNullOrEmpty(outPath)) outPath = Path.GetFullPath("Builds/SlotBattler.apk");

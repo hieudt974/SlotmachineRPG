@@ -151,11 +151,12 @@ namespace SB
         {
             var tint = MetaArt.Tint(d);
             p.Nine(HeroesPage.Frame(d), x - 52, 147, 104, 101);
-            p.Rect(x - 44, 155, 88, 85, tint, 0.32f);
+            p.Rect(x - 47, 152, 94, 88, tint, 0.55f);
             p.Ell(x, 232, 32, 6, tint, 0.7f); p.Ell(x, 231, 16, 4, Shadow, 0.38f);
             var u = Art.Unit(d.Sprite(1 + Save.GetHero(d.id).star / 4));
             var pic = PxCanvas.Of(u.icon[Mathf.FloorToInt(t * u.idleFps) % u.icon.Length]);
-            p.Spr(pic, x - pic.cw / 2f, 232 - pic.ch);
+            float k = Mathf.Min(1f, 62f / (u.iconContent.height * pic.ch), 84f / (u.iconContent.width * pic.cw));      // clear of the caption
+            p.Spr(pic, x - (u.iconContent.center.x) * pic.cw * k, 233 - u.iconFoot.y * pic.ch * k, k);
             p.Text(caption, x, 168, 13.5f, c, 1);
             p.Text(d.name, x, 264, 17, Color.white, 1);
         }
