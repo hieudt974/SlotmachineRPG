@@ -581,8 +581,8 @@ namespace SB
         }
 
         static readonly Vector2[] feet = {
-            new Vector2(0, 990), new Vector2(-280, 1042), new Vector2(280, 1042),
-            new Vector2(-136, 1206), new Vector2(136, 1206)
+            new Vector2(0, 985), new Vector2(-290, 1050), new Vector2(290, 1050),
+            new Vector2(-150, 1196), new Vector2(150, 1196)
         };
 
         static void Party(HomeScreen home, RectTransform box, float offsetY)
@@ -601,12 +601,12 @@ namespace SB
             hit.gameObject.AddComponent<Button>().onClick.AddListener(() => home.OnTab(HomeScreen.TabHeroes));
             // Star rank is persistent. Run evolution resets every battle.
             var ids = new string[count];
-            int zoom = 9;
+            int zoom = 7;
             for (int i = 0; i < count; i++)
             {
                 int form = 1 + (Save.GetHero(deck[i])?.star ?? 0) / 4;
                 ids[i] = Db.Hero(deck[i]).Sprite(form);
-                if (form >= 4) zoom = 8;      // wings and antlers need room
+                if (form >= 4) zoom = 6;      // wings and antlers need room
             }
             for (int i = 0; i < count; i++)
             {

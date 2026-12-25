@@ -44,7 +44,7 @@ namespace SB
             // before -> after
             var stageBox = UI.Panel(body, "panel_inset", false, "stage").TC(0, 10, 940, 430);
             int pxA = Art.Unit(def.Sprite(form - 1)).iconPx, pxB = Art.Unit(def.Sprite(form)).iconPx;
-            float zoom = Mathf.Max(3, Mathf.FloorToInt(410f / Mathf.Max(pxA, pxB)));   // same pixel size on both sides
+            float zoom = 470f / Mathf.Max(pxA, pxB);   // the same scale on both sides
             var old = MetaUi.Portrait(stageBox.transform, def.Sprite(form - 1), pxA * zoom, true);
             old.Pin(0.5f, 0f, -255f, 14f); old.color = new Color(1f, 1f, 1f, 0.5f);
             UI.Icon(stageBox.transform, "arrow_up", 84).C(-10, -20, 84, 84).transform.localRotation = Quaternion.Euler(0, 0, -90);

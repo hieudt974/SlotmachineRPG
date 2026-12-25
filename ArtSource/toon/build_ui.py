@@ -65,7 +65,7 @@ if "icons" in part:
     for n, s in Q.I.items():
         size = dict(chest_closed=40, chest_open=40, hand=40, key_summon=40, soul=40, bag=40, patrol=32).get(n, 28); v = g(s, 50, 50, .93)
         if n.startswith("flag_"): add(f"Icons/Field/{n}.png", 20, 24, g(s, 10, 12.4, .225)); continue
-        for d in (("Icons/Field/",) if n.startswith("kind_") else ("Icons/", "Icons/Field/")): add(f"{d}{n}.png", size, size, g(v, 0, 0, size / 100))
+        for d in (("Icons/Field/",) if n.startswith("kind_") else ("Icons/", "Icons/Field/")): add(f"{d}{n}.png", size, size, g(g(Q.I["key_summon"], 50, 50, .93) if (d, n) == ("Icons/Field/", "bag") else v, 0, 0, size / 100))      # the camp skin shows a key where the others show a purse
     own = Q.skill_owner()
     for n, f in Q.SK.items():
         s = g(clip(R(-49, -49, 98, 98, 20), Q.tile(Q.HC[own[n]]) + g(f(), 0, 0, .82)) + L(R(-46, -46, 92, 92, 17), INK, 7), 20, 20, .4)

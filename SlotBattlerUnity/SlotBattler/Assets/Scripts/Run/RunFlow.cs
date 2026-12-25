@@ -191,7 +191,7 @@ namespace SB
             overlay.gameObject.AddComponent<FieldSkin>();
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.8f), true, "dim").Fill();
             var panel = UI.Panel(overlay, "panel_parchment", true, "panel");
-            panel.C(0, 0, 900, 980);
+            panel.C(0, 0, 900, 1030);
             var band = UI.Img(panel.transform, FieldSkin.Panel(won ? "victory" : "defeat"), false, "band");
             band.TC(0, -50, 760, 140);
             UI.Label(band.transform, won ? "VICTORY!" : "DEFEAT", 6, Color.white, TextAnchor.MiddleCenter, true, true).Fill(10, 14, 10, 6);
