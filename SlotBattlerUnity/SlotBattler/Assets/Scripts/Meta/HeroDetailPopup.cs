@@ -302,38 +302,10 @@ namespace SB
 
         static void DrawPaper(PxCanvas c)
         {
-            int h = Mathf.FloorToInt(c.H);
-            Color umber = new Color32(115, 61, 34, 255);
-            Color honey = new Color32(211, 143, 65, 255);
-            Color light = new Color32(255, 245, 192, 255);
-            // Uneven, darkened edges and short fibres on the parchment.
-            c.Rect(6, 6, 142, h - 12, honey, 0.16f);
-            for (int y = 8; y < h - 8; y += 6)
-            {
-                int len = Mathf.Min(6, h - 8 - y);
-                c.Rect(6, y, 2 + Mathf.Floor(PxCanvas.Rnd(y) * 5), len, umber, 0.19f);
-                int w = 3 + Mathf.FloorToInt(PxCanvas.Rnd(y + 43) * 5);
-                c.Rect(148 - w, y, w, len, honey, 0.38f);
-            }
-            for (int i = 0; i < h / 2; i++)
-            {
-                float x = 9 + Mathf.Floor(PxCanvas.Rnd(i + 33) * 130);
-                float y = 10 + Mathf.Floor(PxCanvas.Rnd(i + 193) * (h - 22));
-                c.Rect(x, y, 2 + i % 5, 1 + i % 2, i % 3 == 0 ? light : umber, i % 3 == 0 ? 0.55f : 0.11f);
-            }
-            // Stepped brass corners with inset rivets.
-            for (int i = 0; i < 4; i++)
-            {
-                bool right = i % 2 != 0, bottom = i >= 2;
-                int x = right ? 145 : 3, y = bottom ? h - 9 : 3;
-                c.Rect(right ? 132 : 3, bottom ? h - 7 : 3, 19, 4, umber);
-                c.Rect(right ? 147 : 3, bottom ? h - 22 : 3, 4, 19, umber);
-                c.Rect(right ? 133 : 4, bottom ? h - 6 : 4, 17, 2, honey);
-                c.Rect(right ? 148 : 4, bottom ? h - 21 : 4, 2, 17, honey);
-                c.Rect(x, y, 6, 6, umber);
-                c.Rect(x + 1, y + 1, 4, 4, honey);
-                c.Rect(x + 1, y + 1, 3, 2, light);
-            }
+            // a faint pattern of dots so the sheet is not one flat colour
+            Color warm = new Color32(236, 205, 150, 255);
+            for (int y = 0; 16 + y * 14 < c.H - 12; y++)
+                for (int x = 0; x < 10; x++) c.Ell(12 + x * 14 + (y % 2) * 7, 16 + y * 14, 1.5f, 1.5f, warm, 0.45f);
         }
 
         void DrawStage(PxCanvas c)
@@ -346,7 +318,7 @@ namespace SB
             for (int i = 0; i < 16; i++)
             {
                 float q = (t * (0.10f + PxCanvas.Rnd(i) * 0.1f) + PxCanvas.Rnd(i + 9)) % 1f, s = i % 3 == 0 ? 2 : 1;
-                c.Rect(160 + PxCanvas.Rnd(i + 3) * 192, y + 38 - q * 240, s, s, MetaArt.Shade(tint, 0.5f), Mathf.Sin(q * Mathf.PI) * 0.8f);
+                c.Ell(160 + PxCanvas.Rnd(i + 3) * 192, y + 38 - q * 240, s, s, MetaArt.Shade(tint, 0.5f), Mathf.Sin(q * Mathf.PI) * 0.8f);
             }
             for (int f = 1; f <= Db.MaxForm; f++)
             {

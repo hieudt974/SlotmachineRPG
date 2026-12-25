@@ -16,7 +16,7 @@ namespace SB
         {
             string key = "Field/" + name;
             if (!Art.Has("UI/" + key)) return Art.UI(name);
-            int border = name == "bar_bg" ? 4 : name.StartsWith("slot_") || name == "badge_red" ? 0 : 9;
+            int border = name == "bar_bg" ? 8 : name.StartsWith("slot_") || name == "badge_red" ? 0 : 12;
             return Art.UI(key, border);
         }
 

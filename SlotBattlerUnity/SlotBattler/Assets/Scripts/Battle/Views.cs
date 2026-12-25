@@ -113,7 +113,7 @@ namespace SB
             return a;
         }
 
-        /// Floating number / word in the world (drawn on the canvas so the pixel font stays crisp).
+        /// Floating number / word in the world (drawn on the canvas so the letters stay crisp).
         public static void Text(Vector2 world, string text, Color color, int scale = 3, float rise = 90f)
         {
             if (!Game.I) return;
@@ -123,11 +123,12 @@ namespace SB
             rt.sizeDelta = new Vector2(400, 60);
             Vector2 start = Game.I.WorldToCanvas(world) + new Vector2(Random.Range(-18f, 18f), 0);
             rt.anchoredPosition = start;
+            rt.localRotation = Quaternion.Euler(0, 0, Random.Range(-9f, 9f));
             Tw.To(l, 0.7f, k =>
             {
                 rt.anchoredPosition = start + new Vector2(0, rise * Tw.OutCubic(k));
                 var c = color; c.a = k < 0.6f ? 1f : 1f - (k - 0.6f) / 0.4f; l.color = c;
-                float s = k < 0.15f ? Mathf.Lerp(1.5f, 1f, k / 0.15f) : 1f;
+                float s = k < 0.1f ? Mathf.Lerp(0.5f, 1.45f, k / 0.1f) : k < 0.24f ? Mathf.Lerp(1.45f, 1f, (k - 0.1f) / 0.14f) : 1f;
                 rt.localScale = new Vector3(s, s, 1);
             }, null, () => Object.Destroy(l.gameObject), false);
         }
@@ -162,6 +163,10 @@ namespace SB
         const float HeldLift = 0.45f, HeldScale = 0.2f;
         float held;                  // 0 = on the ground, 1 = in the player's hand
         float landT = 1f;            // squash after a drop, runs 0..1
+        float hitT;                  // squash of a hit, seconds left
+        float popT;                  // time since the unit appeared
+        float spin;                  // which way a fallen unit tumbles
+        const float HitSquash = 0.2f, DieTime = 0.5f;
         float ringScale;
         SpriteRenderer ghost;        // faint copy left where the dragged hero came from
         Color outline;
@@ -301,7 +306,7 @@ namespace SB
             {
                 digits[i].enabled = i < n;
                 if (i < n) digits[i].Set(Art.World("Props/num_" + (n == 2 && i == 0 ? l / 10 : l % 10)));
-                digits[i].transform.localPosition = new Vector3(n == 2 ? (i == 0 ? -0.075f : 0.075f) : 0f, BadgeY, 0);
+                digits[i].transform.localPosition = new Vector3(n == 2 ? (i == 0 ? -0.085f : 0.085f) : 0f, BadgeY, 0);
             }
             plate.transform.localPosition = new Vector3(0, BadgeY, 0);
             LayoutBars();
@@ -444,12 +449,23 @@ namespace SB
                 deathT += dt;
                 SetBarsVisible(false); SetBadge(false);
                 TickMarks(null);
-                float k = Mathf.Clamp01(deathT / 0.35f);
-                body.color = new Color(1, 1, 1, 1 - k);
-                body.transform.localScale = Vector3.one * baseScale * (1f - 0.3f * k);
+                float k = Mathf.Clamp01(deathT / DieTime);
+                body.color = new Color(1, 1, 1, 1 - Mathf.Clamp01((k - 0.6f) / 0.4f));
+                if (u.IsBig)
+                {   // too heavy to fly: flattened like a pancake
+                    float q = Tw.OutBack(k);
+                    body.transform.localScale = new Vector3(baseScale * (1f + 0.45f * q), baseScale * Mathf.Max(0.05f, 1f - 0.85f * q), 1f);
+                }
+                else
+                {   // knocked off its feet, it tumbles away
+                    if (spin == 0f) spin = body.flipX ? 1f : -1f;
+                    body.transform.localPosition = new Vector3(spin * 1.5f * k, 1.9f * Mathf.Sin(k * Mathf.PI * 0.8f), 0);
+                    body.transform.localRotation = Quaternion.Euler(0, 0, -spin * 620f * k);
+                    body.transform.localScale = Vector3.one * baseScale * (1f - 0.35f * k);
+                }
                 shadow.color = new Color(1, 1, 1, ShadowA * (1 - k));
-                SetFlash(1 - k, Color.white);
-                return deathT < 0.4f;
+                SetFlash(Mathf.Clamp01(1f - k * 4f), Color.white);
+                return deathT < DieTime + 0.05f;
             }
             SetPos(u.pos);
             if (!u.Frozen) body.sprite = BattleFrame(u);
@@ -459,6 +475,13 @@ namespace SB
             body.color = new Color(1, 1, 1, a);
             float lift = u.airT <= 0 ? 0f : u.airMax > 0 ? 2.6f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u.airT / u.airMax)) : 0.6f;
             body.transform.localPosition = new Vector3(0, lift, 0) + (Vector3)(u.Bashing ? u.aimDir * BashStep(u.SwingT) : Vector2.zero);
+            // a blow squashes the body, a new unit pops up
+            if (u.hitFlash > 0 && hitT <= 0f) hitT = HitSquash;
+            if (hitT > 0f) hitT -= dt;
+            if (u.spawnT <= 0) popT += dt;
+            float sq = hitT > 0f ? (art.skill != null ? 0.03f : u.IsBig ? 0.06f : 0.15f) * Mathf.Sin(hitT / HitSquash * Mathf.PI) : 0f;
+            float pop = isHero && !u.summon ? 1f : popT <= 0f ? 0.7f : popT < 0.28f ? Mathf.LerpUnclamped(0.7f, 1f, Tw.OutBack(popT / 0.28f)) : 1f;
+            body.transform.localScale = new Vector3(baseScale * pop * (1f + sq), baseScale * pop * (1f - sq), 1f);
             if (u.hitFlash > 0) SetFlash(art.skill != null ? 0.035f : u.IsBig ? 0.25f : 0.5f, Color.white);      // elites and bosses are hit all the time: a strong flash would leave them white
             else if (mark != null && u.casting == null) SetFlash(art.skill != null ? mark.a * 0.4f : mark.a, mark.tint);
             else if (u.casting != null && !u.isHero) SetFlash(art.skill != null ? 0.05f + 0.05f * Mathf.Sin(animT * 20f) : 0.25f + 0.2f * Mathf.Sin(animT * 20f), Pal.Red);      // a boss shows its wind-up, the tint only helps (colours are linear: 0.1 already shows as a third)
@@ -516,6 +539,9 @@ namespace SB
             unit = null; deathT = 0; revealed = false;
             body.color = Color.white; shadow.color = new Color(1, 1, 1, ShadowA);
             body.transform.localPosition = Vector3.zero;
+            body.transform.localRotation = Quaternion.identity;
+            body.transform.localScale = Vector3.one * baseScale;
+            hitT = 0f; spin = 0f;
             body.flipX = false;
             SetFlash(0, Color.white);
             SetBarsVisible(false); SetBadge(true);
@@ -676,10 +702,10 @@ namespace SB
                     {
                         sr.Set(def.frames[0]);
                         var a = go.AddComponent<FxAnim>(); a.def = def; a.sr = sr; a.loop = true;
-                        float len = def.frames[0].rect.width / Art.VFX_PPU, thick = def.frames[0].rect.height / Art.VFX_PPU;
+                        float len = def.frames[0].bounds.size.x, thick = def.frames[0].bounds.size.y;
                         go.transform.localScale = new Vector3(z.length / (len * (1f - def.frames[0].pivot.x / def.frames[0].rect.width)), z.width / (thick * BeamFill), 1);
                     }
-                    else { sr.Set(Art.World("Props/white", 0f, 0.5f)); sr.color = Pal.Cyan; go.transform.localScale = new Vector3(z.length * Art.PPU / 4f, z.width * Art.PPU / 4f, 1); }
+                    else { sr.Set(Art.World("Props/white", 0f, 0.5f)); sr.color = Pal.Cyan; var wb = sr.sprite.bounds.size; go.transform.localScale = new Vector3(z.length / wb.x, z.width / wb.y, 1); }
                     go.transform.rotation = Quaternion.Euler(0, 0, z.angle);
                 }
                 else if (z.kind == ZoneKind.Spark) go = SparkGo(z);
@@ -725,7 +751,7 @@ namespace SB
         static Sprite PowerArrow(float flown)
         {
             var name = flown > 4.1f ? "arrow_power_long" : flown > 2.4f ? "arrow_power_mid" : "arrow_power";
-            return Art.World("Props/" + name, 1f - 12f / Art.Tex("Props/" + name).width, 0.5f);
+            return Art.World("Props/" + name, 1f - 12f * Art.K / Art.Tex("Props/" + name).width, 0.5f);
         }
 
         static Vector3 ZonePos(Zone z)

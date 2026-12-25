@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace SB.EditorTools
 {
-    /// Pixel-art import settings for everything under Assets/Resources/Art and Audio.
+    /// Import settings for everything under Assets/Resources/Art and Audio.
     public class ArtImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 4;   // bump to force a re-import of all art with these settings
+        public override uint GetVersion() => 5;   // bump to force a re-import of all art with these settings
 
         void OnPreprocessTexture()
         {
@@ -15,13 +15,25 @@ namespace SB.EditorTools
             ti.textureType = TextureImporterType.Default;
             ti.textureShape = TextureImporterShape.Texture2D;
             ti.npotScale = TextureImporterNPOTScale.None;
-            ti.mipmapEnabled = false;
-            ti.filterMode = FilterMode.Point;
+            string p = assetPath.Replace('\\', '/');
+            // drawn smaller than they are now and then: mipmaps keep the outlines smooth
+            ti.mipmapEnabled = p.Contains("/Art/Icons/") || p.Contains("/Art/Cards/") || p.Contains("/Art/Skills/") || p.Contains("/Art/Slot/") || p.Contains("/Art/Units/") || p.Contains("/Art/UI/home_atlas") || p.Contains("/Art/Home/Walk/");
+            ti.filterMode = FilterMode.Bilinear;
             ti.wrapMode = TextureWrapMode.Clamp;
             ti.alphaIsTransparency = true;
             ti.sRGBTexture = true;
-            ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.maxTextureSize = 4096;
+            // Small frames and panels stay raw: their flat edges show every artefact. The rest has sides that divide by 4 (kit.pad4).
+            bool raw = p.Contains("/Art/UI/") || p.Contains("/Art/Font/") || p.Contains("/Art/Props/");
+            ti.textureCompression = raw ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed;
+            if (!raw)
+                foreach (var platform in new[] { "Android", "iPhone" })
+                {
+                    var ps = ti.GetPlatformTextureSettings(platform);
+                    ps.overridden = true; ps.maxTextureSize = 4096; ps.compressionQuality = 50;
+                    ps.format = TextureImporterFormat.ASTC_6x6;
+                    ti.SetPlatformTextureSettings(ps);
+                }
             ti.isReadable = false;
             if (assetPath.Replace('\\', '/').Contains("/Art/Font/"))
             {

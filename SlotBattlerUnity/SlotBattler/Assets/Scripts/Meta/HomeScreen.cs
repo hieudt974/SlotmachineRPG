@@ -500,16 +500,11 @@ namespace SB
             string vista = "Home/March/" + def.theme + " 1";
             if (Art.Has(vista))
             {
-                // Square vista across the full width of the 540 x 960 design, 8 rows down so the crest covers its bottom corner. The page shows rows 75..860.
+                // Square vista across the full width of the 540 x 960 design, 8 rows down so the crest covers its lower edge. The page shows rows 75..860.
                 bg.texture = Art.Tex(vista);
                 bg.uvRect = new Rect(0, 1 - 852f / 540, 1, 785f / 540);
             }
-            else
-            {
-                bg.texture = Art.Tex("Home/" + def.theme);
-                bg.uvRect = new Rect(.12f, .265f, .76f, .61f);
-                bg.color = new Color32(235, 227, 221, 255);
-            }
+            else Debug.LogError("Missing backdrop Art/" + vista + ".png: run ArtSource/toon/build_bg.py home");
             var road = UI.Rect(page, "march").Fill();
             road.gameObject.AddComponent<RectMask2D>();
             UI.Rect(road, "terrain").Fill().gameObject.AddComponent<HomeMarch>().Bind(def.theme);
@@ -535,7 +530,7 @@ namespace SB
                 var clip = UI.Rect(bar.transform, "remaining").Fill();
                 clip.anchorMin = new Vector2(progress, 0);
                 clip.gameObject.AddComponent<RectMask2D>();
-                HomeUI.Image(clip, "wave").RC(0, 0, 528, 72).color = new Color32(192, 145, 167, 255);
+                HomeUI.Image(clip, "wave").RC(0, 0, 528, 72).color = new Color32(98, 104, 150, 255);
             }
             HomeUI.Label(bar.transform, "Wave " + best + "/" + def.waves, 36).Fill(32, 4, 32, 0);
 
@@ -586,7 +581,7 @@ namespace SB
         }
 
         static readonly Vector2[] feet = {
-            new Vector2(0, 1000), new Vector2(-280, 1042), new Vector2(280, 1042),
+            new Vector2(0, 990), new Vector2(-280, 1042), new Vector2(280, 1042),
             new Vector2(-136, 1206), new Vector2(136, 1206)
         };
 
@@ -611,21 +606,20 @@ namespace SB
             {
                 int form = 1 + (Save.GetHero(deck[i])?.star ?? 0) / 4;
                 ids[i] = Db.Hero(deck[i]).Sprite(form);
-                if (form >= 4) zoom = 6;
-                else if (form >= 3) zoom = Mathf.Min(zoom, 8);
+                if (form >= 4) zoom = 8;      // wings and antlers need room
             }
             for (int i = 0; i < count; i++)
             {
                 var pos = feet[i];
                 var root = UI.Rect(box, ids[i]).TC(pos.x, pos.y + offsetY, 0, 0);
-                var shadow = UI.Rect(root, "shadow").TC(0, -10, 18 * zoom, 4 * zoom).gameObject.AddComponent<RawImage>();
-                shadow.texture = Art.Tex("Home/shadow");
+                var shadow = UI.Rect(root, "shadow").TC(0, -14, 20 * zoom, 5 * zoom).gameObject.AddComponent<RawImage>();
+                shadow.texture = Art.Tex("Props/shadow");
+                shadow.color = new Color(1f, 1f, 1f, 0.3f);
                 shadow.raycastTarget = false;
                 var hero = UI.Rect(root, "walk").TC(0, -42 * zoom, 56 * zoom, 48 * zoom).gameObject.AddComponent<RawImage>();
                 hero.texture = Art.Tex("Home/Walk/" + ids[i]);
                 hero.raycastTarget = false;
                 hero.uvRect = new Rect(0, 0, 1f / 8, 1);
-                hero.transform.localScale = new Vector3(0.8f, 1, 1);   // slimmer, so the heroes read taller
                 home.partyImages[i] = hero;
             }
         }

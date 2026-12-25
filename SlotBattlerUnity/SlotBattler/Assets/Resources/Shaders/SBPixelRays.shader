@@ -1,4 +1,4 @@
-// Rotating rays on the 360-wide pixel grid: hard ramp steps with a dithered rim. uv = grid position, y down.
+// Rotating cartoon rays: flat wedges that get lighter towards the middle. uv = grid position (360 wide), y down.
 Shader "SB/PixelRays"
 {
     Properties
@@ -31,15 +31,19 @@ Shader "SB/PixelRays"
             float4 _C0, _C1, _C2, _C3, _C4, _Ray;
             float _Rad;
             v2f vert(appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color; return o; }
-            float Bayer2(float2 a) { a = floor(a); return frac(a.x * 0.5 + a.y * a.y * 0.75); }
-            float Bayer4(float2 a) { return Bayer2(a * 0.5) * 0.25 + Bayer2(a); }
+            float4 Ramp(float k)
+            {
+                return k < 1 ? lerp(_C0, _C1, saturate(k)) : k < 2 ? lerp(_C1, _C2, k - 1) : k < 3 ? lerp(_C2, _C3, k - 2) : lerp(_C3, _C4, saturate(k - 3));
+            }
             fixed4 frag(v2f i) : SV_Target
             {
-                float2 g = floor(i.uv), v = g - _Ray.xy;
-                float d = length(v) / _Rad + (Bayer4(g) + 0.03125 - 0.5) * 0.22;
+                float2 v = i.uv - _Ray.xy;
+                float r = length(v), d = r / _Rad;
                 float a = frac((atan2(v.y, v.x + 0.0001) / 6.2831853 + _Ray.w) * _Ray.z);
-                float k = (d < 0.3 ? 3 : d < 0.58 ? 2 : d < 0.95 ? 1 : 0) + (a < 0.5 ? 1 : 0);
-                float4 c = k < 0.5 ? _C0 : k < 1.5 ? _C1 : k < 2.5 ? _C2 : k < 3.5 ? _C3 : _C4;
+                // the edge of a wedge is about one grid pixel soft at every distance
+                float soft = clamp(_Ray.z / (6.2831853 * max(r, 1)), 0.001, 0.25);
+                float ray = smoothstep(0.0, soft, a) * (1 - smoothstep(0.5, 0.5 + soft, a));
+                float4 c = Ramp(3.2 * saturate(1 - d) + ray);
                 return fixed4(c.rgb, i.color.a);
             }
             ENDCG

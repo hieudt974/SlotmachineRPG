@@ -5,46 +5,26 @@ using UnityEngine.UI;
 
 namespace SB
 {
-    // Atlas coordinates are measured from the upper left. Slice the frames so that
-    // their corner studs keep the same proportions on wide and square buttons.
+    // One atlas (ArtSource/toon/build_ui.py home): icon cells of 200 px, 6 in a row, sliced plates below them. y from the top.
     internal static class HomeUI
     {
         static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
-        static readonly Color Ink = new Color32(39, 15, 18, 255);
+        static readonly Color Ink = new Color32(27, 20, 40, 255);
         static Font font;
 
         static HomeUI()
         {
             var tex = Art.Tex("UI/home_atlas");
-            tex.filterMode = FilterMode.Bilinear;
             void Add(string id, int x, int y, int w, int h, int border = 0)
             {
                 var rect = new Rect(x, tex.height - y - h, w, h);
                 sprites[id] = Sprite.Create(tex, rect, Vector2.one * .5f, 150, 0,
                     SpriteMeshType.FullRect, Vector4.one * border);
             }
-            Add("energy", 116, 30, 168, 200);
-            Add("gold", 378, 35, 189, 194);
-            Add("diamond", 665, 45, 206, 180);
-            Add("gear", 954, 34, 198, 194);
-            Add("calendar", 104, 259, 191, 187);
-            Add("skull_boss", 393, 259, 168, 194);
-            Add("chest_closed", 658, 270, 208, 167);
-            Add("patrol", 961, 254, 193, 192);
-            Add("key", 108, 481, 185, 186);
-            Add("helmet", 386, 477, 190, 201);
-            Add("swords", 663, 489, 201, 184);
-            Add("scroll", 959, 488, 192, 186);
-            Add("check", 131, 718, 165, 139);
-            Add("arrow", 400, 709, 170, 151);
-            Add("dot", 687, 719, 139, 140);
-            Add("leaf", 944, 697, 183, 177);
-            Add("frame", 18, 884, 399, 163, 53);
-            Add("inset", 423, 884, 405, 163, 46);
-            Add("camp", 832, 884, 406, 163, 51);
-            Add("blue", 16, 1063, 423, 174);
-            Add("wave", 443, 1092, 418, 131, 63);
-            Add("yellow", 863, 1092, 379, 131, 58);
+            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot", "leaf" };
+            for (int i = 0; i < icons.Length; i++) Add(icons[i], i % 6 * 200, i / 6 * 200, 200, 200);
+            string[] plates = { "frame", "inset", "camp", "wave", "blue", "yellow" };      // blue: the big BATTLE button (it is yellow now)
+            for (int i = 0; i < plates.Length; i++) Add(plates[i], 10 + i * 210, 620, 200, 200, 62);
         }
 
         public static Sprite Plate(bool active) => sprites[active ? "frame" : "inset"];
@@ -53,7 +33,7 @@ namespace SB
         {
             var image = UI.Img(parent, sprites[id], block, id);
             if (image.sprite.border != Vector4.zero) image.type = UnityEngine.UI.Image.Type.Sliced;
-            else image.preserveAspect = id != "blue";
+            else image.preserveAspect = true;
             return image;
         }
 
@@ -62,7 +42,6 @@ namespace SB
             var button = UI.Btn(parent, "panel_dark", null, click);
             var image = (Image)button.targetGraphic;
             image.sprite = sprites[id];
-            if (id == "blue") image.type = UnityEngine.UI.Image.Type.Simple;
             return button;
         }
 
@@ -72,7 +51,7 @@ namespace SB
         public static Text Label(Transform parent, string value, int size, Color? color = null,
             TextAnchor alignment = TextAnchor.MiddleCenter)
         {
-            if (!font) font = Resources.Load<Font>("Art/Font/DejaVuSerifCondensed-Bold");
+            if (!font) font = Resources.Load<Font>("Art/Font/ToonFont-Black");
             var label = UI.Rect(parent, "label").gameObject.AddComponent<Text>();
             label.font = font;
             label.fontSize = label.resizeTextMaxSize = size;
@@ -82,7 +61,7 @@ namespace SB
             label.color = color ?? new Color32(255, 246, 224, 255);
             label.raycastTarget = false;
             label.text = value;
-            // A second, smaller pass closes gaps along the thin serifs of large titles.
+            // A second, smaller pass closes the gaps of large titles.
             if (size >= 50)
             {
                 var inner = label.gameObject.AddComponent<Outline>();
@@ -91,7 +70,7 @@ namespace SB
             }
             var outline = label.gameObject.AddComponent<Outline>();
             outline.effectColor = Ink;
-            outline.effectDistance = new Vector2(size * .046f, -size * .052f);
+            outline.effectDistance = new Vector2(size * .062f, -size * .078f);
             return label;
         }
     }
@@ -100,7 +79,7 @@ namespace SB
     internal static class SubBar
     {
         public const float H = HomeScreen.TabBarH;
-        public static readonly Color Backing = new Color32(42, 22, 29, 255);
+        public static readonly Color Backing = new Color32(39, 44, 85, 255);
 
         /// safeBottom: canvas units the gesture bar takes, the bar reaches down behind it.
         public static RectTransform Make(Transform parent, float safeBottom)

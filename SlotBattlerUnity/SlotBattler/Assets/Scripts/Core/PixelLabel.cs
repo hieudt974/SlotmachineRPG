@@ -7,7 +7,7 @@ namespace SB
     public class PixelFont
     {
         public struct Glyph { public int x, y, w, h, xo, yo, adv; }
-        /// Canvas units per font pixel for a label of scale 1 (Pixelta capitals are 22 font pixels tall).
+        /// Canvas units per font pixel for a label of scale 1 (capitals are 20 font pixels tall).
         public const float Unit = 0.44f;
         public Texture2D tex;
         public int ascent, descent, lineHeight;
@@ -52,7 +52,7 @@ namespace SB
         }
     }
 
-    /// Bitmap-font text (Pixelta) for uGUI. Supports '\n', word wrap and inline colour tags:
+    /// Bitmap-font text for uGUI (atlas: ArtSource/toon/font/bake_font.py). Supports '\n', word wrap and inline colour tags:
     /// "&lt;#fee761&gt;text&lt;/&gt;".
     [RequireComponent(typeof(CanvasRenderer))]
     public class PixelLabel : MaskableGraphic
@@ -63,7 +63,7 @@ namespace SB
         public bool wrap = true;
         public bool bold;
         public bool outline;
-        public Color outlineColor = new Color32(24, 20, 37, 255);
+        public Color outlineColor = new Color32(27, 20, 40, 255);
         public int lineGap = 0;
 
         struct G { public PixelFont.Glyph g; public int x; public Color32 col; }
@@ -147,8 +147,9 @@ namespace SB
 
         static readonly Vector2[] OutlineDirs =
         {
-            new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1),
-            new Vector2(-0.7f, -0.7f), new Vector2(0.7f, -0.7f), new Vector2(-0.7f, 0.7f), new Vector2(0.7f, 0.7f),
+            // thicker below: the letters stand on their own shadow
+            new Vector2(0, -1.9f), new Vector2(-0.75f, -1.5f), new Vector2(0.75f, -1.5f), new Vector2(-1, -0.4f), new Vector2(1, -0.4f),
+            new Vector2(-0.8f, 0.6f), new Vector2(0.8f, 0.6f), new Vector2(0, 1),
         };
 
         protected override void OnPopulateMesh(VertexHelper vh)
@@ -177,7 +178,7 @@ namespace SB
             float k = font.texels;
             float tw = font.tex.width / k, th = font.tex.height / k;   // atlas size in font pixels
             Color32 oc = outlineColor; oc.a = (byte)(oc.a * color.a);
-            float ot = Mathf.Max(2f, scale);                           // outline thickness in canvas units
+            float ot = Mathf.Max(2.4f, scale * 1.15f);                           // outline thickness in canvas units
             int passes = outline ? OutlineDirs.Length + 1 : 1;
             const float m = 1f;                                        // quad margin in font pixels (keeps edge anti-aliasing)
             for (int p = 0; p < passes; p++)

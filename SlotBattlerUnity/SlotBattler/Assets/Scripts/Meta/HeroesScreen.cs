@@ -31,7 +31,6 @@ namespace SB
             if (!string.IsNullOrEmpty(home.tutStep)) { TeamPage.IsOpen = false; filter = null; }
             if (TeamPage.IsOpen) { TeamPage.Build(home, box, gh); return; }
 
-            UI.Solid(page, Pal.Ink).Fill().transform.SetAsFirstSibling();
             var head = UI.Panel(box, "panel_wood", false, "team").Px(2, 1, 356, 42);
             UI.Label(head.transform, "YOUR TEAM", 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).Px(10, 6, 93, 28);
             UI.Icon(head.transform, "swords", 48).Px(105, 12, 16, 16);
@@ -49,8 +48,7 @@ namespace SB
                 reel.name = "teamReel";
                 var t = reel.transform;
                 var tint = MetaArt.Tint(d);
-                UI.Solid(t, MetaArt.Shade(tint, -0.48f)).Px(5, 5, 58, reelH - 42);
-                UI.Solid(t, MetaArt.Shade(tint, -0.32f)).Px(5, 5, 58, (reelH - 42) / 2);
+                Ground(t, tint, 5, 5, 58, reelH - 42);
                 var hero = MetaUi.Portrait(t, d.Sprite(1 + (s?.star ?? 0) / 4), 174, true);
                 float size = hero.RT().sizeDelta.x;
                 hero.C(0, 48, size, size);
@@ -141,16 +139,14 @@ namespace SB
             var t = b.transform;
             float bw = w - 12f, bh = ch - 43f;
             var tint = MetaArt.Tint(d);
-            UI.Solid(t, MetaArt.Shade(tint, -0.35f)).Px(6, 6, bw, bh);
-            UI.Solid(t, MetaArt.Shade(tint, -0.52f)).Px(6, 6 + Mathf.Round(bh * 0.55f), bw, bh - Mathf.Round(bh * 0.55f));
+            Ground(t, s != null ? tint : Pal.Steel, 6, 6, bw, bh);
             float faceSize = Mathf.Min(64, bh);
             var bust = UI.Img(t, Art.Face(d.Sprite(1 + (s?.star ?? 0) / 4)))
                 .Px(Mathf.Floor((w - faceSize) / 2), 6 + bh - faceSize, faceSize, faceSize);
-            UI.Solid(t, Pal.Ink).Px(6, 6 + bh, bw, 1);
             float ny = 6f + bh;
             if (s == null)
             {
-                bust.color = new Color(0.1f, 0.12f, 0.22f, 1f);
+                bust.color = new Color(0.13f, 0.14f, 0.3f, 1f);
                 UI.Icon(t, "lock", 84).Px((w - 28f) / 2f, 6 + (bh - 28f) / 2f, 28, 28);
                 UI.Label(t, d.name, 3, Pal.Grey, TextAnchor.MiddleCenter, true, true).Px(4, ny + 2f, w - 8f, 16);
                 UI.Label(t, "Clear Camp " + d.unlock, 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(4, ny + 17f, w - 8f, 13);
@@ -166,6 +162,15 @@ namespace SB
             if (pick && d.id == TeamPage.InId) Edge(t, w, ch, Color.white);
             if (!pick && Upgradable(s)) UpArrow(t, w - 20f, 6f + bh - 16f);
             return b;
+        }
+
+        /// The coloured ground behind a hero: bright, with a spot of light and a darker floor.
+        static void Ground(Transform t, Color tint, float x, float y, float w, float h)
+        {
+            var g = UI.Round(t, tint, "ground").Px(x, y, w, h);
+            g.gameObject.AddComponent<Mask>();
+            UI.Solid(g.transform, MetaArt.Shade(tint, -0.22f)).Px(0, Mathf.Round(h * 0.72f), w, h - Mathf.Round(h * 0.72f));
+            UI.Img(g.transform, Art.World("Props/shadow")).Px(w * 0.1f, h * 0.68f, w * 0.8f, w * 0.26f).color = new Color(1f, 1f, 1f, 0.3f);
         }
 
         static void Edge(Transform t, float w, float h, Color c)

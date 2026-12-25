@@ -20,6 +20,8 @@ namespace SB
         public float fps;
         public bool loop;
         public float pivotX = 0.5f, pivotY = 0.5f, radius;
+        public int k = 1;               // texels per logical pixel
+        public int[] rects;             // 6 per frame: x, y, w, h in the sheet (y from the top), ox, oy in the fw x fh cell
     }
 
     [System.Serializable]
@@ -67,7 +69,8 @@ namespace SB
     {
         public string id;
         public bool big, front;
-        public int fw, fh, cols, icon;
+        public int fw, fh, cols, icon, iconK = 1;
+        public int[] rects;             // like VfxItem.rects
         public int[] iconBox;
         public float[] iconFoot;
         public float ppu = 16f, scale = 1f, pivotX = 0.5f, pivotY = 0f, topPx, halfWidthPx;
@@ -77,14 +80,30 @@ namespace SB
     [System.Serializable]
     class UnitManifest { public UnitItem[] items; }
 
-    /// Loads pixel art from Resources/Art and slices it at runtime. Missing files fall back to
+    /// Loads the art from Resources/Art and slices it at runtime. Missing files fall back to
     /// generated placeholders so the game always runs.
     public static class Art
     {
-        /// One art pixel is 3 canvas units everywhere: 80 canvas units = 1 tile, so world art has 80 / 3 pixels per tile.
-        /// The effect sheets are drawn at 16 px per tile and scaled down by Fx to the same pixel size.
-        public const float PPU = 80f / 3f, VFX_PPU = 16f;
-        public const float UI_PPU = 100f / 3f;
+        /// Sizes in code are logical pixels: 1 is 3 canvas units, 80 canvas units are 1 tile. The files hold K texels for each of them
+        /// (ArtSource/toon/kit.py has the same number), so a texture is sharp on a screen 1080 wide.
+        public const int K = 3;
+        const float LogicalPPU = 80f / 3f, LogicalUI = 100f / 3f;
+        public const float PPU = LogicalPPU * K, UI_PPU = LogicalUI * K;
+        /// Logical pixels per tile of the effect sheets.
+        public const float VFX_PPU = 16f;
+
+        static readonly Dictionary<Texture, float> density = new Dictionary<Texture, float>();
+        /// Texels per logical pixel of a texture. K unless its sheet says otherwise.
+        public static float Density(Texture t) => t && density.TryGetValue(t, out var d) ? d : K;
+        public static void SetDensity(Texture t, float d) { if (t) density[t] = d; }
+
+        /// Frame i of a packed sheet. Frames are trimmed, the pivot stays where it was in the full cell.
+        static Sprite Packed(Texture2D t, int[] r, int i, int fw, int fh, float pivotX, float pivotY, float ppu)
+        {
+            int o = i * 6; float w = r[o + 2], h = r[o + 3];
+            var pivot = new Vector2((pivotX * fw - r[o + 4]) / w, (pivotY * fh - (fh - r[o + 5] - h)) / h);
+            return Sprite.Create(t, new Rect(r[o], t.height - r[o + 1] - h, w, h), pivot, ppu, 0, SpriteMeshType.FullRect);
+        }
 
         static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>();
@@ -95,11 +114,10 @@ namespace SB
         static Sprite whiteSprite, whiteUI;
         static Material spriteMat;
 
-        /// Nine-slice borders (px). Everything not listed here uses 9.
+        /// Nine-slice borders (logical px). Everything not listed here uses 12.
         static readonly Dictionary<string, int> borders = new Dictionary<string, int>
         {
-            { "bar_bg", 4 }, { "bar_fill_white", 1 }, { "card_common", 11 }, { "card_rare", 11 }, { "card_epic", 11 }, { "card_legendary", 11 },
-            { "panel_dark", 11 }, { "panel_wood", 11 }, { "badge_red", 0 }, { "slot_frame", 0 }, { "slot_lever_up", 0 }, { "slot_lever_down", 0 },
+            { "bar_bg", 8 }, { "bar_fill_white", 5 }, { "round_white", 7 }, { "badge_red", 0 }, { "slot_frame", 0 }, { "slot_lever_up", 0 }, { "slot_lever_down", 0 },
             { "slot_joker", 0 }, { "slot_arrow", 0 }, { "slot_cell", 0 }, { "slot_cell_hit", 0 }, { "slot_cell_bomb", 0 },
         };
 
@@ -166,13 +184,18 @@ namespace SB
             get
             {
                 if (teamRing) return teamRing;
-                const int w = 32, h = 14;
-                var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "team_ring", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                const int w = 32 * K, h = 14 * K;
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "team_ring", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
                 var px = new Color32[w * h];
-                bool In(int x, int y, float m) { float a = (x + 0.5f - w * 0.5f) / (w * 0.5f - m), b = (y + 0.5f - h * 0.5f) / (h * 0.5f - m); return a * a + b * b <= 1f; }
+                // how far (x, y) lies inside the ellipse that is m texels smaller, in texels, 0..1 for a soft edge
+                float In(int x, int y, float m)
+                {
+                    float rx = w * 0.5f - m, ry = h * 0.5f - m, a = (x + 0.5f - w * 0.5f) / rx, b = (y + 0.5f - h * 0.5f) / ry;
+                    return Mathf.Clamp01((1f - Mathf.Sqrt(a * a + b * b)) * ry);
+                }
                 for (int y = 0; y < h; y++)
                     for (int x = 0; x < w; x++)
-                        px[y * w + x] = !In(x, y, 0f) ? new Color32(255, 255, 255, 0) : new Color32(255, 255, 255, (byte)(In(x, y, 1.6f) ? 70 : 230));
+                        px[y * w + x] = new Color32(255, 255, 255, (byte)(In(x, y, 1f) * Mathf.Lerp(235f, 64f, In(x, y, 5f))));
                 t.SetPixels32(px); t.Apply();
                 return teamRing = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), PPU, 0, SpriteMeshType.FullRect);
             }
@@ -222,7 +245,7 @@ namespace SB
             if (!texCache.TryGetValue(path, out var t))
             {
                 t = Resources.Load<Texture2D>("Art/" + path);
-                if (t) { t.filterMode = FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
+                if (t) { t.filterMode = FilterMode.Bilinear; t.wrapMode = TextureWrapMode.Clamp; }
                 texCache[path] = t;
             }
             return t;
@@ -251,8 +274,8 @@ namespace SB
             if (!spriteCache.TryGetValue(k, out var s))
             {
                 var t = Tex("UI/" + name);
-                if (border < 0) border = borders.TryGetValue(name, out var b) ? b : 9;
-                border = Mathf.Min(border, Mathf.Min(t.width, t.height) / 2 - 1);
+                if (border < 0) border = borders.TryGetValue(name, out var b) ? b : 12;
+                border = Mathf.Min(border * K, Mathf.Min(t.width, t.height) / 2 - 1);
                 if (border < 0) border = 0;
                 s = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect,
                     new Vector4(border, border, border, border));
@@ -276,12 +299,11 @@ namespace SB
         public static Sprite Icon(string name) => Flat("Icons/" + name);
         public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
         public static Sprite Skill(string id) => Flat("Skills/" + id);
-        /// Slot symbol of a hero (54 x 54): a simplified head, the same for all four forms. Drawn in ArtSource/stylea/misc.py
-        /// (SYMBOLS), every new hero needs one.
+        /// Slot symbol of a hero (54 x 54): the head, the same for all four forms. Drawn by ArtSource/toon/build_units.py.
         public static Sprite Symbol(HeroDef d)
         {
             if (Has("Slot/" + d.art)) return Flat("Slot/" + d.art);
-            Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: add the hero to SYMBOLS in ArtSource/stylea/misc.py");
+            Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: run ArtSource/toon/build_units.py");
             return Face(d.sprite);
         }
         /// Head and shoulders of a hero form (48 x 48): small portraits.
@@ -290,7 +312,7 @@ namespace SB
 
         static Dictionary<string, UnitItem> unitManifest;
 
-        /// Animated unit art, listed in Resources/Art/units.json (built by ArtSource/stylea/build_units.py). Every hero form
+        /// Animated unit art, listed in Resources/Art/units.json (built by ArtSource/toon/build_units.py). Every hero form
         /// is a unit of its own (hero_knight_f1 .. f4). A missing unit falls back to a coloured block.
         public static UnitArt Unit(string id)
         {
@@ -316,15 +338,17 @@ namespace SB
                     for (int i = 0; i < s.Length; i++)
                     {
                         int k = a.start + Mathf.Min(i, Mathf.Max(0, a.count - 1));
+                        if (u.rects != null && u.rects.Length >= k * 6 + 6) { s[i] = Packed(t, u.rects, k, u.fw, u.fh, u.pivotX, u.pivotY, u.ppu); continue; }
                         int cx = k % u.cols, cy = k / u.cols;
                         s[i] = Sprite.Create(t, new Rect(cx * u.fw, t.height - (cy + 1) * u.fh, u.fw, u.fh), new Vector2(u.pivotX, u.pivotY), u.ppu, 0, SpriteMeshType.FullRect);
                     }
                     return s;
                 }
-                int n = Mathf.Max(1, icon.width / Mathf.Max(1, u.icon));
+                int side = u.icon * u.iconK, n = Mathf.Max(1, icon.width / Mathf.Max(1, side));
                 var ic = new Sprite[n];
+                SetDensity(icon, u.iconK);
                 for (int i = 0; i < n; i++)
-                    ic[i] = Sprite.Create(icon, new Rect(i * u.icon, 0, u.icon, icon.height), new Vector2(0.5f, 0.5f), UI_PPU, 0, SpriteMeshType.FullRect);
+                    ic[i] = Sprite.Create(icon, new Rect(i * side, 0, side, icon.height), new Vector2(0.5f, 0.5f), LogicalUI * u.iconK, 0, SpriteMeshType.FullRect);
                 ua = new UnitArt
                 {
                     idle = Run(u.idle), walk = Run(u.walk), attack = Run(u.attack), icon = ic,
@@ -428,15 +452,17 @@ namespace SB
                         {
                             var t = RawTex("Vfx/" + it.file);
                             if (!t || it.fw <= 0 || it.fh <= 0) continue;
-                            int cols = Mathf.Max(1, it.cols);
+                            int cols = Mathf.Max(1, it.cols), k = Mathf.Max(1, it.k);
+                            SetDensity(t, k);
                             var d = new VfxDef { key = it.key, fps = it.fps > 0 ? it.fps : 15f, loop = it.loop, radius = it.radius };
                             var list = new List<Sprite>();
                             for (int i = 0; i < it.frames; i++)
                             {
+                                if (it.rects != null && it.rects.Length >= i * 6 + 6) { list.Add(Packed(t, it.rects, i, it.fw, it.fh, it.pivotX, it.pivotY, VFX_PPU * k)); continue; }
                                 int cx = i % cols, cy = i / cols;
                                 float x = cx * it.fw, y = t.height - (cy + 1) * it.fh;
                                 if (x + it.fw > t.width || y < 0) break;
-                                list.Add(Sprite.Create(t, new Rect(x, y, it.fw, it.fh), new Vector2(it.pivotX, it.pivotY), VFX_PPU, 0, SpriteMeshType.FullRect));
+                                list.Add(Sprite.Create(t, new Rect(x, y, it.fw, it.fh), new Vector2(it.pivotX, it.pivotY), VFX_PPU * k, 0, SpriteMeshType.FullRect));
                             }
                             if (list.Count == 0) continue;
                             d.frames = list.ToArray();
@@ -455,27 +481,27 @@ namespace SB
         }
     }
 
-    /// Shared palette: the ramps of ArtSource/redthorn/forge.py.
+    /// Shared palette of the toon style.
     public static class Pal
     {
-        public static readonly Color Ink = Art.Hex("141728");
-        public static readonly Color Navy = Art.Hex("1d223c");
-        public static readonly Color Slate = Art.Hex("3d4870");
-        public static readonly Color Steel = Art.Hex("5b6687");
-        public static readonly Color Grey = Art.Hex("8b96b8");
-        public static readonly Color Light = Art.Hex("c3cde4");
+        public static readonly Color Ink = Art.Hex("1b1d3a");
+        public static readonly Color Navy = Art.Hex("272c55");
+        public static readonly Color Slate = Art.Hex("4a5394");
+        public static readonly Color Steel = Art.Hex("6f7bb0");
+        public static readonly Color Grey = Art.Hex("a3aed4");
+        public static readonly Color Light = Art.Hex("d3dcf5");
         public static readonly Color White = Color.white;
-        public static readonly Color Cream = Art.Hex("f4e5c0");
-        public static readonly Color Gold = Art.Hex("f2b23a");
-        public static readonly Color Yellow = Art.Hex("ffd76e");
-        public static readonly Color Orange = Art.Hex("ee7a35");
-        public static readonly Color Red = Art.Hex("e2504f");
+        public static readonly Color Cream = Art.Hex("fff4dc");
+        public static readonly Color Gold = Art.Hex("ffb52e");
+        public static readonly Color Yellow = Art.Hex("ffe14a");
+        public static readonly Color Orange = Art.Hex("ff9b3d");
+        public static readonly Color Red = Art.Hex("ff4a4a");
         public static readonly Color DarkRed = Art.Hex("8c2f3d");
-        public static readonly Color Green = Art.Hex("6fc457");
+        public static readonly Color Green = Art.Hex("6fdc4a");
         public static readonly Color DarkGreen = Art.Hex("2f7a4a");
-        public static readonly Color Blue = Art.Hex("3f74cf");
-        public static readonly Color Cyan = Art.Hex("6fd0f5");
-        public static readonly Color Purple = Art.Hex("a56be0");
+        public static readonly Color Blue = Art.Hex("3f9bf5");
+        public static readonly Color Cyan = Art.Hex("6fe0ff");
+        public static readonly Color Purple = Art.Hex("b05cf0");
         public static readonly Color Violet = Art.Hex("5a3d8c");
         public static readonly Color Brown = Art.Hex("6b4238");
         public static readonly Color Essence = Art.Hex("f5a8ff");

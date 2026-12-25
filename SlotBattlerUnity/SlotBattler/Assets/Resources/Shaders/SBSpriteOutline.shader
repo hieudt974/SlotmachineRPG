@@ -1,6 +1,5 @@
-// The hero in the player's hand: SB/Sprite plus an outline two art pixels wide. The ground shadow painted into the
-// unit sheets is left out, because the hero is off the ground. A texel of a unit sheet is 2 art pixels wide, and the frames
-// keep one empty texel around the drawing.
+// The hero in the player's hand: SB/Sprite plus an outline 6 texels wide. The ground shadow painted into the unit sheets is
+// left out, because the hero is off the ground. The frames of heroes keep 7 empty texels around the drawing (build_units.py).
 Shader "SB/SpriteOutline"
 {
     Properties
@@ -38,14 +37,14 @@ Shader "SB/SpriteOutline"
                 o.color = v.color * _Color;
                 return o;
             }
-            fixed Solid(float2 uv, float x, float y) { return step(0.75, tex2D(_MainTex, uv + float2(x, y) * _MainTex_TexelSize.xy / 2).a); }
+            fixed Solid(float2 uv, float x, float y) { return smoothstep(0.55, 0.85, tex2Dlod(_MainTex, float4(uv + float2(x, y) * _MainTex_TexelSize.xy, 0, 0)).a); }
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv);
-                fixed body = step(0.75, c.a);
-                fixed near = Solid(i.uv, 1, 0) + Solid(i.uv, -1, 0) + Solid(i.uv, 0, 1) + Solid(i.uv, 0, -1)
-                           + Solid(i.uv, 1, 1) + Solid(i.uv, -1, 1) + Solid(i.uv, 1, -1) + Solid(i.uv, -1, -1)
-                           + Solid(i.uv, 2, 0) + Solid(i.uv, -2, 0) + Solid(i.uv, 0, 2) + Solid(i.uv, 0, -2);
+                fixed body = smoothstep(0.55, 0.85, c.a);
+                fixed near = Solid(i.uv, 6, 0) + Solid(i.uv, -6, 0) + Solid(i.uv, 0, 6) + Solid(i.uv, 0, -6)
+                           + Solid(i.uv, 4.2, 4.2) + Solid(i.uv, -4.2, 4.2) + Solid(i.uv, 4.2, -4.2) + Solid(i.uv, -4.2, -4.2)
+                           + Solid(i.uv, 3, 0) + Solid(i.uv, -3, 0) + Solid(i.uv, 0, 3) + Solid(i.uv, 0, -3);
                 c *= i.color;
                 c.rgb = lerp(c.rgb, _Flash.rgb, _Flash.a);
                 c = lerp(fixed4(_Outline.rgb, _Outline.a * i.color.a * saturate(near)), c, body);

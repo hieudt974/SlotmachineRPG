@@ -27,9 +27,10 @@ namespace SB
     public static class MetaScene
     {
         public static readonly Color Flash = Art.Hex("fff1b8");
-        static readonly Color Shadow = Art.Hex("0c1022"), Paper = Art.Hex("efe0bb"), Cloth = Art.Hex("7a2738"), Copper = Art.Hex("b8742a"), Lamp = Art.Hex("7a4a1c"), Warm = Art.Hex("ffb44a");
-        static readonly Color[] Drape = { Art.Hex("51264f"), Art.Hex("63305a"), Art.Hex("3f1d42"), Art.Hex("2c2350"), Art.Hex("362c60"), Art.Hex("221a40") };
-        static readonly Color Plank = Art.Hex("5e3a35"), PlankHi = Art.Hex("8a5a45"), PlankLo = Art.Hex("3f2629"), Rug = Art.Hex("a93a42"), RugLo = Art.Hex("8c2f3d"), Awning = Art.Hex("b93f45");
+        static readonly Color Shadow = Art.Hex("0c1022"), Paper = Art.Hex("fff4dc"), Cloth = Art.Hex("8f1c3a"), Copper = Art.Hex("d9801a"), Lamp = Art.Hex("8a4b1c"), Warm = Art.Hex("ffb44a");
+        static readonly Color[] Drape = { Art.Hex("c23a6a"), Art.Hex("d64c7c"), Art.Hex("9c2a58"), Art.Hex("5a3fb0"), Art.Hex("6d50c8"), Art.Hex("46309a") };
+        static readonly Color Plank = Art.Hex("a3633a"), PlankHi = Art.Hex("c98a50"), PlankLo = Art.Hex("6b3a22"), Rug = Art.Hex("e23c4a"), RugLo = Art.Hex("c02a40"), Awning = Art.Hex("f0504a");
+        static readonly Color PlankMid = Art.Hex("96582f");
         static float Seg(float t, float a, float b) => PxCanvas.Seg(t, a, b);
         static float Rnd(float i) => PxCanvas.Rnd(i);
         const float Tau = Mathf.PI * 2f, Reach = 118f;
@@ -51,8 +52,7 @@ namespace SB
             var pic = PxCanvas.Of(unit.icon[frame]);
             Rect bounds = unit.iconContent;
             float fit = Mathf.Min(Mathf.Min(220f, reach * 2f) / bounds.width, height / bounds.height) / unit.iconPx;
-            // Style A icons have three source pixels per art pixel.
-            float scale = Mathf.Max(1, Mathf.FloorToInt(fit * 3f + 0.001f)) / 3f;
+            float scale = fit;
             float side = unit.iconPx * scale;
             // a long weapon stays clear of the arrows beside the stage
             x = Mathf.Clamp(x, x - reach + (unit.iconFoot.x - bounds.xMin) * side, x + reach - (bounds.xMax - unit.iconFoot.x) * side);
@@ -75,16 +75,17 @@ namespace SB
             for (int i = 0; 422 + i * 18 < end; i++)
             {
                 float y = 422 + i * 18;
-                p.Rect(0, y, 360, 17, i % 2 == 1 ? Plank : Pal.Brown); p.Rect(0, y, 360, 2, PlankHi);
+                p.Rect(0, y, 360, 17, i % 2 == 1 ? Plank : PlankMid); p.Rect(0, y, 360, 2, PlankHi);
                 for (int j = 0; j < 4; j++) p.Rect((j * 97 + i * 53) % 360, y + 2, 1, 15, PlankLo);
             }
             p.Rect(0, 418, 360, 4, Pal.Ink);
-            for (int y = 0; 424 + y < end; y += 2)
+            void Strip(float inset, float ya, float yb, Color c)
             {
-                float w = 88 + Mathf.Floor(y * 0.42f);
-                p.Rect(180 - w, 424 + y, w * 2, 2, Cloth); p.Rect(180 - w, 424 + y, 5, 2, Pal.Gold); p.Rect(175 + w, 424 + y, 5, 2, Pal.Gold);
-                p.Rect(188 - w, 424 + y, w * 2 - 16, 2, y % 28 < 3 ? RugLo : Rug);
+                float wa = 88 + (ya - 424) * 0.42f - inset, wb = 88 + (yb - 424) * 0.42f - inset;
+                p.Poly(c, 1f, new Vector2(180 - wa, ya), new Vector2(180 + wa, ya), new Vector2(180 + wb, yb), new Vector2(180 - wb, yb));
             }
+            Strip(-2, 424, end, Pal.Ink); Strip(0, 424, end, Pal.Gold); Strip(6, 424, end, Cloth); Strip(8, 424, end, Rug);
+            for (float y = 438; y < end; y += 28) Strip(8, y, Mathf.Min(end, y + 4), RugLo);
             p.Ell(180, 424, 170, 24, Warm, 0.10f); p.Ell(180, 420, 134, 12, Shadow, 0.5f);
             p.Pop();
         }
@@ -207,14 +208,14 @@ namespace SB
             for (int i = 0; i < 34; i++)
             {
                 float q = (r * (0.25f + Rnd(i) * 0.35f) + Rnd(i + 60)) % 1f, z = i % 5 == 0 ? 3 : i % 2 + 1;
-                p.Rect(Rnd(i + 11) * 360, 620 - q * 600, z, z, c[3 + i % 3], Mathf.Sin(q * Mathf.PI) * (on > 0f ? 0.9f : 0.4f));
+                p.Ell(Rnd(i + 11) * 360, 620 - q * 600, z, z, c[3 + i % 3], Mathf.Sin(q * Mathf.PI) * (on > 0f ? 0.9f : 0.4f));
             }
             // 408 = height of the light above its foot: on a tall phone it hangs from the top edge
             if (gold && u > 0f) p.Fx("jackpot_pillar", X, Mathf.Min(Y + 6, y0 + 408), u * 0.9f + 0.55f, 2f, 0.55f);
             Pedestal(p, X, Y, c[3], 96);
             if (grand && r < 2.3f) p.Fx("summon_circle_" + tier.key, X, Y + 2, r * 1.57f);
             if (r < BeamAt + 0.1f)
-                for (int i = 0; i < 24; i++) { float q = (r * 1.3f + Rnd(i)) % 1f, a = Rnd(i + 7) * Tau, e = (1f - q) * 170; p.Rect(X + Mathf.Cos(a) * e, Y - 90 + Mathf.Sin(a) * e, 2, 2, c[4], q); }
+                for (int i = 0; i < 24; i++) { float q = (r * 1.3f + Rnd(i)) % 1f, a = Rnd(i + 7) * Tau, e = (1f - q) * 170; p.Ell(X + Mathf.Cos(a) * e, Y - 90 + Mathf.Sin(a) * e, 2, 2, c[4], q); }
             if (r >= BeamAt)
             {
                 float w = u < 0f ? Tw.OutCubic(Seg(r, BeamAt, BeamAt + 0.16f)) * 74 : 74 * (1f - Tw.OutCubic(Seg(u, 0f, 0.3f)));

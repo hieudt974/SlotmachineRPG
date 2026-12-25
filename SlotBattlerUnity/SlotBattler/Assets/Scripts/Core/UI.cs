@@ -164,6 +164,14 @@ namespace SB
             return im;
         }
 
+        /// A plain block with round corners, for the coloured ground of cards.
+        public static Image Round(Transform parent, Color c, string name = "round")
+        {
+            var im = Img(parent, Art.UI("round_white"), false, name);
+            im.type = Image.Type.Sliced; im.color = c;
+            return im;
+        }
+
         public static PixelLabel Label(Transform parent, string text, int scale = 3, Color? color = null, TextAnchor align = TextAnchor.MiddleCenter, bool bold = false, bool outline = false)
         {
             var rt = Rect(parent, "label");
@@ -213,7 +221,8 @@ namespace SB
         {
             var bg = Panel(parent, "bar_bg", false, "bar");
             root = bg.RT();
-            var f = Img(bg.transform, Art.WhiteUI, false, "fill");
+            var f = Img(bg.transform, Art.UI("bar_fill_white"), false, "fill");
+            f.type = Image.Type.Sliced;
             f.color = fill;
             var rt = f.RT();
             rt.anchorMin = new Vector2(0, 0); rt.anchorMax = new Vector2(1, 1);

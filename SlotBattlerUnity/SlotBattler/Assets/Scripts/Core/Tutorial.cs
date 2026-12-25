@@ -124,7 +124,7 @@ namespace SB
         {
             face = UI.Img(self, FieldSkin.Panel("guide_joker"), false, "joker");
             joker = face.RT();
-            joker.sizeDelta = face.sprite.rect.size * zoom;
+            joker.sizeDelta = face.sprite.rect.size * (zoom / (float)Art.K);
             var tk = UI.Img(joker, FieldSkin.Panel("guide_ticks"), false, "ticks");
             ticks = tk.RT(); ticks.TL(4, -2 * zoom, 28 * zoom, 24 * zoom);
 

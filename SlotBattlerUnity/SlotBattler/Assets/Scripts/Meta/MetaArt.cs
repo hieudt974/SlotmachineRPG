@@ -15,15 +15,16 @@ namespace SB
         public float fps, px, py;      // pivot in the cell, y from the top
         public float tipX, tipY;       // weapon tip of an idle sheet
         public bool loop;
+        public int k;                  // texels per logical pixel, 0 = Art.K. All other numbers here are logical
+        public int K => k > 0 ? k : Art.K;
         public MetaFrame[] frames;
     }
 
     [System.Serializable] class MetaManifest { public MetaSheet[] sheets; }
 
     /// Art of the hero and summon screens: Resources/Art/Meta, listed in Art/meta_art.json
-    /// (both written by Concept/HeroGacha_PA4_v01/src/export_unity.py).
-    ///   idle/knight    128 px tall idle, 6 frames        hi/knight_1..4   showcase cut of each form, drawn at 2x
-    ///   bust/knight    head and shoulders, 84 x 64       s/gold           small 14 px icons
+    /// (written by ArtSource/toon: build_ui.py meta, then build_vfx.py meta).
+    ///   machine   the Jester's slot machine      summon_circle_*, jackpot_*   the light show      s/gold   small 14 px icons
     public static class MetaArt
     {
         static Dictionary<string, MetaSheet> sheets;
@@ -47,7 +48,7 @@ namespace SB
         {
             if (tex.TryGetValue(file, out var t) && t) return t;
             t = Resources.Load<Texture2D>("Art/Meta/" + file);
-            if (t) { t.filterMode = FilterMode.Point; t.wrapMode = TextureWrapMode.Clamp; }
+            if (t) { t.filterMode = FilterMode.Bilinear; t.wrapMode = TextureWrapMode.Clamp; }
             else Debug.LogError("MetaArt: missing Art/Meta/" + file);
             tex[file] = t;
             return t;
@@ -84,8 +85,8 @@ namespace SB
                 default: return Pal.Steel;
             }
         }
-        static readonly Color Blue = Art.Hex("3f74cf"), Green = Art.Hex("4c9a4a"), Amber = Art.Hex("e0a83a"), Rust = Art.Hex("c46a35"), Crimson = Art.Hex("b8483f"),
-            Purple = Art.Hex("7f55bd"), Teal = Art.Hex("2f8f95"), Jade = Art.Hex("3f9a6a"), Magenta = Art.Hex("a0479a");
+        static readonly Color Blue = Art.Hex("4a9af5"), Green = Art.Hex("5bc04a"), Amber = Art.Hex("ffbe3a"), Rust = Art.Hex("f08a3a"), Crimson = Art.Hex("ee5a4a"),
+            Purple = Art.Hex("9a66e8"), Teal = Art.Hex("35b0b8"), Jade = Art.Hex("40b880"), Magenta = Art.Hex("d860c0");
 
         static readonly Color ShadeDark = new Color(14f / 255f, 16f / 255f, 32f / 255f), ShadeLight = new Color(1f, 241f / 255f, 200f / 255f);
         /// k below 0 goes towards night blue, above 0 towards warm white.
@@ -106,7 +107,8 @@ namespace SB
             if (!crops.TryGetValue(k, out var sp) || !sp)
             {
                 var t = Tex(s.file);
-                sp = Sprite.Create(t, new Rect(f.x + x0 - f.ox, t.height - (f.y + y1 - f.oy), x1 - x0, y1 - y0), new Vector2(0.5f, 0.5f), Art.UI_PPU, 0, SpriteMeshType.FullRect);
+                int q = s.K;
+                sp = Sprite.Create(t, new Rect((f.x + x0 - f.ox) * q, t.height - (f.y + y1 - f.oy) * q, (x1 - x0) * q, (y1 - y0) * q), new Vector2(0.5f, 0.5f), 100f / 3f * q, 0, SpriteMeshType.FullRect);
                 crops[k] = sp;
             }
             im.sprite = sp;

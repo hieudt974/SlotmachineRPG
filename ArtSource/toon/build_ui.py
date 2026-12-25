@@ -1,0 +1,111 @@
+"""UI kit, icons, skill tiles, slot cards, slot machine, gacha machine, home atlas.
+python build_ui.py [ui,icons,home,meta]      sizes are logical pixels (3 canvas units), files hold K texels per logical pixel
+"""
+import json, sys
+import icons as Q
+from kit import *
+from weapons import *
+from heroes import crown
+
+part = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else {"ui", "icons", "home", "meta"}
+OUT = []                                      # (svg in texels, w, h, path)
+NAVY, NAVY2, WELL, LINE = "#3b4278", "#4a5394", "#272c55", "#171a36"
+def add(path, w, h, svg, k=K): OUT.append((g(svg, 0, 0, k), round(w * k), round(h * k), path))
+def both(name, w, h, svg, dirs=("UI/", "UI/Field/")):
+    for d in dirs: add(f"{d}{name}.png", w, h, svg)
+def rr(x, y, w, h, r, c): return F(R(x, y, w, h, r), c)
+RAR = dict(common=("#9aa3bd", "#5b6480"), uncommon=("#4aa6f2", "#1b5e9e"), rare=("#b05cf0", "#6a22a0"), legendary=("#ffb52e", "#b8600c"), epic=("#b05cf0", "#6a22a0"))
+
+
+# ------------------------------------------------------------------ frames, 48 x 48 with a border of 12
+def button(c, w=48, h=48, r=10): return rr(0, 0, w, h, r, INK) + rr(2.6, 2.6, w - 5.2, h - 5.2, r - 2.4, dark(c, .66)) + rr(2.6, 2.6, w - 5.2, h - 9.6, r - 2.4, c) + rr(5.4, 4.8, w - 10.8, 3, 1.5, lite(c, .6))
+def panel(c, edge, w=48, h=48, r=10, lip=None, o=LINE): return rr(0, 0, w, h, r, o) + rr(2.4, 2.4, w - 4.8, h - 4.8, r - 2, edge) + rr(4.4, 4.4, w - 8.8, h - 8.8, r - 3.6, c) + (rr(4.4, h - 8.4, w - 8.8, 4, 1.6, lip) if lip else "")
+def ribbon(c, w=254, h=46):
+    tail = S(P((3, 14), (40, 14), (40, 44), (3, 44), (15, 29)), dark(c, .72), INK, 2.6, (0, 0)); return tail + g(tail, w, 0, 1, 0, True) + S(P((24, 36), (40, 44), (40, 36)), dark(c, .45), INK, 2.2, (0, 0)) + g(S(P((24, 36), (40, 44), (40, 36)), dark(c, .45), INK, 2.2, (0, 0)), w, 0, 1, 0, True) + rr(22, 1, w - 44, 37, 8, INK) + rr(24.6, 3.6, w - 49.2, 31.8, 6, dark(c, .7)) + rr(24.6, 3.6, w - 49.2, 27.5, 6, c) + rr(30, 6, w - 60, 2.6, 1.3, lite(c, .55))
+def lever(down):
+    base = rr(5, 48, 34, 58, 9, INK) + rr(7.6, 50.6, 28.8, 52.8, 7, "#7f8fc0") + rr(7.6, 50.6, 28.8, 46, 7, "#a3b2de") + rr(16.5, 57, 11, 36, 5.5, INK) + "".join(F(E(x, y, 1.7), "#4a5684") for x in (11.6, 32.4) for y in (55, 98))
+    y0, y1 = 75, 98 if down else 15; ball = S(E(22, y1, 11.5), "#ff4a4a", RED_D, 2.8, (-2, -2.6)) + F(E(18, y1 - 4.4, 3, 2.3), "#fff", .85)
+    return base + L(f"M22,{y0} V{y1}", INK, 9) + L(f"M22,{y0} V{y1}", "#dfe7f5", 4.4) + ball
+def cell(c, edge): return rr(.8, .8, 46.4, 46.4, 7, dark(c, .62)) + rr(2.2, 2.2, 43.6, 43.6, 6, edge) + rr(3.8, 3.8, 40.4, 38.6, 5, c) + F(E(24, 23, 15.5), lite(c, .5), .75)
+def corners(c, o, ticks=False):
+    d = "M3,14 V8 Q3,3 8,3 H14 M34,3 H40 Q45,3 45,8 V14 M45,34 V40 Q45,45 40,45 H34 M14,45 H8 Q3,45 3,40 V34"; t = "M24,3 V8 M24,45 V40 M3,24 H8 M45,24 H40" if ticks else ""
+    return L(d + t, o, 5.6) + L(d + t, c, 3.2)
+
+if "ui" in part:
+    for n, c in dict(btn_blue="#3f9bf5", btn_green="#5bc93f", btn_grey="#7c86ab", btn_red="#f0504a", btn_yellow="#ffb52e").items(): both(n, 48, 48, button(c))
+    both("panel_dark", 48, 48, panel(NAVY, NAVY2)); both("panel_inset", 48, 48, panel(WELL, "#1f2347", r=9, lip="#30366a")); both("panel_wood", 48, 48, panel("#7a4fd0", "#9a72ea", lip="#6640b4")); both("panel_parchment", 48, 48, panel("#fff4dc", "#ffffff", lip="#ecd6ab"))
+    both("tooltip", 48, 48, panel("#fff4dc" if False else "#2e3466", "#5964a8", r=9)); both("tab_off", 48, 48, panel("#30366a", "#3d447f", r=9)); both("tab_on", 48, 48, panel("#5a66c0", "#8f9bf0", r=9, lip="#4a55a8")); both("skill_row", 48, 48, panel(NAVY, "#8f9bf0", lip="#333a6c"))
+    both("bar_bg", 24, 24, rr(0, 0, 24, 24, 7, INK) + rr(1.8, 1.8, 20.4, 20.4, 5.4, "#3a3f6c")); both("bar_fill_white", 16, 16, rr(0, 0, 16, 16, 4.6, "#d6d6dc") + rr(0, 0, 16, 11, 4.6, "#ffffff"), ("UI/",))
+    both("round_white", 24, 24, rr(0, 0, 24, 24, 6, "#ffffff"), ("UI/",))
+    both("badge_red", 16, 16, F(E(8, 8, 7.8), INK) + F(E(8, 8, 6.4), "#ff3b3b") + F(E(6, 5.4, 1.9, 1.4), "#fff", .8) + L("M8,5 V8.6", "#fff", 2.3) + F(E(8, 11.6, 1.25), "#fff"))
+    for n in ("common", "rare", "epic", "legendary"):
+        c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#333a6c"))
+    for n in ("common", "uncommon", "rare", "legendary"):
+        c, d = RAR[n]; f = "UI/Field/offer_"
+        add(f + n + ".png", 48, 48, panel("#fff4dc", c, lip="#ecd6ab")); add(f + f"col_{n}.png", 48, 48, F("M9,0 H48 V48 H9 Q0,48 0,39 V9 Q0,0 9,0Z", c) + F("M42,0 H45 V48 H42Z", dark(c, .75)) + F("M45,0 H48 V48 H45Z", LINE))
+        add(f + f"tag_{n}.png", 48, 48, button(c, r=9)); add(f + f"tile_{n}.png", 48, 48, panel(WELL, c, r=10)); add(f + f"gem_{n}.png", 11, 11, S(P((5.5, .9), (10.1, 5.5), (5.5, 10.1), (.9, 5.5)), c, d, 1.3, (-.8, -1)) + F(E(4.1, 4.1, .9), "#fff"))
+    add("UI/Field/offer_gem_none.png", 11, 11, S(P((5.5, .9), (10.1, 5.5), (5.5, 10.1), (.9, 5.5)), "#e3d3ae", "#b8a47c", 1.3, (0, 0)))
+    add("UI/Field/victory.png", 254, 46, ribbon("#ffa92e")); add("UI/Field/defeat.png", 254, 46, ribbon("#7c86ab")); add("UI/Field/wave_pin.png", 12, 12, F(E(6, 6, 5.8), INK) + F(E(6, 6, 4.4), "#c9c9d2") + F(E(5.7, 5.4, 3.7), "#fff"))
+    # guide: the Jester and his balloon
+    add("UI/Field/guide_bubble.png", 48, 48, rr(0, 0, 48, 48, 13, INK) + rr(2.6, 2.6, 42.8, 42.8, 11, "#dcd6ee") + rr(2.6, 2.6, 42.8, 39.4, 11, "#fffdf8")); add("UI/Field/guide_tail.png", 20, 18, F(P((8, 0), (20, 0), (0, 18)), INK) + F(P((10.4, -1), (17.6, -1), (4.4, 12.6)), "#fffdf8"))
+    add("UI/Field/guide_ticks.png", 28, 24, "".join(L(d, INK, 5.6) + L(d, GOLD, 2.8) for d in ("M4,19 L12,22", "M7,7 L16,15", "M20,3 L22,12")))
+    for n, e, t in (("", "n", False), ("_blink", "blink", False), ("_talk", "n", True)): add(f"UI/Field/guide_joker{n}.png", 76, 72, g(Q.JOKERFACE(e, t), 38, 44, .37))
+    # slot machine
+    both("slot_cell", 48, 48, cell("#fff0cf", "#ffffff")); both("slot_cell_bomb", 48, 48, cell("#ff9a80", "#ffd0c0")); both("slot_cell_hit", 48, 48, cell("#ffe15a", "#fffbd8"))
+    both("slot_joker", 48, 48, g(Q.JOKERFACE(), 24, 30, .235)); both("slot_arrow", 24, 20, S(P((8, 1.6), (16, 1.6), (16, 7), (22, 7), (12, 18.4), (2, 7), (8, 7)), "#fff", INK, 2.6, (0, -1.6), "#c9d6f2"), ("UI/", "UI/Field/")); add("UI/slot_bomb.png", 24, 24, g(Q.I["bomb"], 12, 12, .23))
+    for n, c, o, t in (("swap", "#5affc8", "#0f5a4a", False), ("target", "#ff5f5a", RED_D, True), ("win", "#ffd23f", GOLD_D, False)): add(f"UI/Field/slot_{n}.png", 48, 48, corners(c, o, t))
+    both("slot_lever_up", 44, 110, lever(False)); both("slot_lever_down", 44, 110, lever(True))
+    fr = "M8,0 H182 Q190,0 190,8 V182 Q190,190 182,190 H8 Q0,190 0,182 V8 Q0,0 8,0Z M20,20 V170 H170 V20Z"
+    def ring(d0, r0, d1, r1, c): return f'<path fill-rule="evenodd" fill="{c}" d="{R(d0, d0, 190 - 2 * d0, 190 - 2 * d0, r0)} {R(d1, d1, 190 - 2 * d1, 190 - 2 * d1, r1)}"/>'
+    bulbs = "".join(F(E(x, y, 3.9), GOLD_D) + F(E(x, y, 2.7), c) + F(E(x - .8, y - .9, .9), "#fff") for i, (x, y) in enumerate([(27 + 17 * k, q) for k in range(9) for q in (10.6, 179.4)] + [(q, 27 + 17 * k) for k in range(9) for q in (10.6, 179.4)]) for c in (("#fff3b0", "#ffcf3f")[(i // 2) % 2],))
+    frame = ring(1, 15, 20, 8, INK) + ring(3.6, 13, 17.6, 9, "#c7303c") + ring(3.6, 13, 6.4, 11, "#ff7a6a") + ring(15.4, 9, 18, 8, GOLD) + bulbs + S(star(5, 17, 8, cx=95, cy=13), GOLD, GOLD_D, 3, (-2, -2.6))
+    both("slot_frame", 190, 190, frame)
+if "icons" in part:
+    for n, s in Q.I.items():
+        size = dict(chest_closed=40, chest_open=40, hand=40, key_summon=40, soul=40, bag=40, patrol=32).get(n, 28); v = g(s, 50, 50, .93)
+        if n.startswith("flag_"): add(f"Icons/Field/{n}.png", 20, 24, g(s, 10, 12.4, .225)); continue
+        for d in (("Icons/Field/",) if n.startswith("kind_") else ("Icons/", "Icons/Field/")): add(f"{d}{n}.png", size, size, g(v, 0, 0, size / 100))
+    own = Q.skill_owner()
+    for n, f in Q.SK.items():
+        s = g(clip(R(-49, -49, 98, 98, 20), Q.tile(Q.HC[own[n]]) + g(f(), 0, 0, .82)) + L(R(-46, -46, 92, 92, 17), INK, 7), 20, 20, .4)
+        for d in ("Skills/", "Skills/Field/"): add(f"{d}{n}.png", 40, 40, s)
+    for n, f in Q.CD.items():
+        s = f()
+        if n == "slot_greedy_tail": s = g(__import__("foes").foxtail(Q.rig_pose()), 34, 34, .84) + g(Q.I["gold"], -20, 26, .42)
+        for d in ("Cards/", "Cards/Field/"): add(f"{d}{n}.png", 40, 40, g(s, 20, 20, .37))
+        if n != "card_generic": add(f"Cards/Field/small_{n}.png", 20, 20, g(s, 10, 10, .185), 6)
+if "home" in part:
+    # one atlas of 1280 x 1280; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
+    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot leaf".split(); s = ""
+    sub = dict(key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + F(E(-10, -13, 9, 7), "#fff", .8) + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"),
+               leaf="".join(g(S(C((0, 0), (-9, -16), (0, -34), (9, -16)), GOLD, GOLD_D, 6, (-2, -3)), 14 - abs(i - 2) * 9, 34 - i * 17, 1, 62 - i * 14) for i in range(5)))
+    for i, n in enumerate(names): s += g(sub.get(n) or Q.I[n], i % 6 * 200 + 100, i // 6 * 200 + 100, 1.86)
+    def plate(c, edge, lip, x, w=200, h=200, r=50): return g(rr(0, 0, w, h, r, INK) + rr(9, 9, w - 18, h - 18, r - 8, lip) + rr(9, 9, w - 18, h - 32, r - 8, edge) + rr(16, 16, w - 32, h - 46, r - 14, c), x, 620)
+    s += plate("#5a66c0", "#8f9bf0", "#3d478f", 10) + plate(NAVY, NAVY2, "#2a2f58", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
+    OUT.append((s, 1280, 1280, "UI/home_atlas.png"))
+if "meta" in part:
+    sheets = []; x = y = 0; cells = ""
+    for i, n in enumerate(Q.small_names):
+        cells += g(Q.I[n], i % 5 * 16 + 8, i // 5 * 16 + 8, .138); sheets.append(dict(name="s/" + n, file="small", fw=14, fh=14, fps=0, loop=False, px=0, py=0, frames=[dict(x=i % 5 * 16 + 1, y=i // 5 * 16 + 1, w=14, h=14, ox=0, oy=0)]))
+    add("Meta/small.png", 80, 64, cells)
+    # the Jester's machine, 236 x 322: arch of lamps, three reels at (38, 111) 52 x 74 every 54, lamps at y 206, mouth at (118, 256)
+    red, rd = "#e23c4a", "#8a1428"
+    m = S(R(30, 292, 176, 24, 8), "#5a4ab8", "#1c1540", 3.4, (0, -5)) + S(R(44, 306, 30, 14, 5), GOLD, GOLD_D, 3, (0, -3)) + S(R(162, 306, 30, 14, 5), GOLD, GOLD_D, 3, (0, -3))
+    m += S("M14,104 C14,56 60,34 118,34 C176,34 222,56 222,104Z", "#5a3fc0", INK, 4, (0, 0), inner="".join(F(P((118, 110), (118 + 130 * math.cos(a), 110 + 130 * math.sin(a)), (118 + 130 * math.cos(a + .16), 110 + 130 * math.sin(a + .16))), "#7a5fe0") for a in [math.pi + k * .322 for k in range(10)])) + L("M14,104 C14,56 60,34 118,34 C176,34 222,56 222,104", INK, 12) + L("M14,104 C14,56 60,34 118,34 C176,34 222,56 222,104", GOLD, 6.4)
+    m += S(R(16, 98, 204, 200, 14), red, INK, 4, (-6, 0), rd, inner=F(R(16, 98, 204, 6, 0), "#ff8a80")) + "".join(S(P((x, y0 - 9), (x + 6, y0), (x, y0 + 9), (x - 6, y0)), c, "#3a1050", 2.2, (-1, -1.4)) for x in (27, 209) for y0, c in ((122, GOLD), (146, "#a66cf0"), (170, GOLD), (194, "#a66cf0"), (218, GOLD), (242, "#a66cf0"), (266, GOLD)))
+    m += rr(32, 105, 172, 86, 9, INK) + rr(34.4, 107.4, 167.2, 81.2, 7.4, GOLD) + rr(36, 109, 164, 78, 6, INK) + "".join(rr(38 + 54 * i, 111, 52, 74, 4, "#fff4dc") for i in range(3)) + "".join(S(E(x, y0, 5), GOLD, GOLD_D, 2.4, (-1, -1.4)) for x in (33, 203) for y0 in (106, 190))
+    m += rr(36, 197, 164, 18, 9, INK) + rr(38, 199, 160, 14, 7, "#4a1428") + "".join(F(E(46.5 + 16 * k, 206.5, 5), "#2a0a18") + F(E(46.5 + 16 * k, 206.5, 3.8), "#7c3048") for k in range(10))
+    m += S(R(42, 226, 26, 54, 7), "#8d9bc8", "#262c48", 3, (0, -4)) + F(E(55, 246, 5), INK) + F(P((52, 246), (58, 246), (60, 262), (50, 262)), INK) + S(R(168, 226, 26, 54, 7), "#8d9bc8", "#262c48", 3, (0, -4), inner="".join(F(R(172, q, 18, 3.4, 1.7), "#4a5684") for q in (236, 245, 254, 263)))
+    m += S("M78,284 V244 Q78,222 100,222 H136 Q158,222 158,244 V284Z", GOLD, GOLD_D, 3.4, (0, -4)) + S("M85,278 V247 Q85,229 102,229 H134 Q151,229 151,247 V278Z", "#24123c", INK, 3, (0, 0), inner="".join(F(P((x, 226), (x + 11, 226), (x + 5.5, 239)), "#fff") for x in range(85, 150, 11)) + "".join(F(P((x, 281), (x + 11, 281), (x + 5.5, 270)), "#fff") for x in range(85, 150, 11)))
+    m += g(Q.JOKERFACE(), 118, 29, .285)
+    add("Meta/gacha_machine.png", 236, 322, m); sheets.append(dict(name="machine", file="gacha_machine", fw=236, fh=322, fps=0, loop=False, px=0, py=0, frames=[dict(x=0, y=0, w=236, h=322, ox=0, oy=0)]))
+    (TMP).mkdir(exist_ok=True); (TMP / "meta_ui.json").write_text(json.dumps(sheets))
+
+seen = {}
+for s, w, h, p in OUT: seen.setdefault((s, w, h), []).append(p)
+ims = render(list(seen), workers=4)
+for (key, ps), im in zip(seen.items(), ims):
+    for p in ps: save(pad4(im), ART / p)
+print(len(OUT), "files,", len(ims), "drawings")
+if __name__ == "__main__" and "sheet" in sys.argv:
+    contact(ims, 14, 130, 130, sys.argv[-1], (108, 112, 160))

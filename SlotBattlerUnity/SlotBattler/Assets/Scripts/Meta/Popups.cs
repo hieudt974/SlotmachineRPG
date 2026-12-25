@@ -66,7 +66,7 @@ namespace SB
     // =====================================================================================
     public static class MetaUi
     {
-        public static readonly Color PageDim = new Color(0.07f, 0.06f, 0.13f, 0.6f);
+        public static readonly Color PageDim = new Color(0.07f, 0.06f, 0.2f, 0.18f);
         /// Tint for "not reached yet" icons (empty stars, empty slots): slate, readable on both navy and ink panels.
         public static readonly Color Dim = new Color(0.36f, 0.41f, 0.55f, 0.8f);
         public static readonly Color Shade = new Color(0.09f, 0.08f, 0.15f, 0.5f);
@@ -138,16 +138,14 @@ namespace SB
         /// The idle frames of a unit as UI sprites.
         public static Sprite[] IdleFrames(string spriteId) => Art.Unit(spriteId).icon;
 
-        /// Largest integer multiple of the unit's icon that fits in `box` canvas units; icons too big for a 2x
-        /// multiple fill the box instead.
+        /// Side of the unit's icon in `box` canvas units: it fills the box, but tiny units are not blown up.
         public static float UnitSize(string spriteId, float box)
         {
             int px = Mathf.Max(1, Art.Unit(spriteId).iconPx);
-            int m = Mathf.FloorToInt(box / px);
-            return m >= 2 ? px * m : box;
+            return Mathf.Min(box, px * 6f);
         }
 
-        /// Unit portrait sized to a crisp integer multiple that fits in `box`. Position it with Pin / PinTL.
+        /// Unit portrait that fits in `box`. Position it with Pin / PinTL.
         public static Image Portrait(Transform parent, string spriteId, float box, bool animate = false)
         {
             var im = UI.Img(parent, Art.UnitIcon(spriteId), false, "portrait");

@@ -75,7 +75,6 @@ namespace SB
             if (InId == null || Save.GetHero(InId) == null || (Meta.InTeam(InId) && !Swapping)) InId = FirstRested();
             if (InId == null) { IsOpen = false; home.Refresh(); return; }
             OutSlot = Mathf.Clamp(OutSlot, 0, Save.D.deck.Count - 1);
-            UI.Solid(box.parent, Pal.Ink).Fill().transform.SetAsFirstSibling();
             PxCanvas.Make(box, 0, 0, 360, 226, Draw);
 
             for (int i = 0; i < Save.D.deck.Count; i++)
@@ -95,13 +94,12 @@ namespace SB
         }
 
         // ---------------- the moving part ----------------
-        static readonly Color Paper = Art.Hex("efe0bb"), PaperDark = Art.Hex("b59c74"), PaperLow = Art.Hex("c9b288"), Rail = Art.Hex("b8742a"), RowBg = Art.Hex("262e52"), Shadow = Art.Hex("0c1022");
+        static readonly Color Paper = Art.Hex("fff4dc"), PaperDark = Art.Hex("e3cfa0"), PaperLow = Art.Hex("ecd9ae"), Rail = Art.Hex("d9801a"), RowBg = Art.Hex("272c55"), Shadow = Art.Hex("0c1022");
 
         static void Draw(PxCanvas p)
         {
             float now = PxCanvas.Now, sw = now - swapAt;
             var deck = Save.D.deck;
-            p.Rect(0, 0, 360, 226, Pal.Ink);
             p.Translate(0, -Top);
             p.Nine("panel_wood", 2, 47, 356, 92);
             p.Text("CHANGE TEAM", 14, 65, 14.5f, Pal.Yellow);

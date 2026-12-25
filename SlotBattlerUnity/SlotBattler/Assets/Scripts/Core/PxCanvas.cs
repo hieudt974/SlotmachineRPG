@@ -27,11 +27,11 @@ namespace SB
     {
         public Texture tex;
         public float u0, vTop, u1, vBottom;
-        public int ox, oy, w, h, cw, ch;
+        public float ox, oy, w, h, cw, ch;     // logical pixels
         public bool Ok => tex;
     }
 
-    /// Draws a moving picture on the game's pixel grid: 360 pixels wide, y down, 1 pixel = 3 canvas units. `draw` is called
+    /// Draws a moving picture on a grid of logical pixels: 360 pixels wide, y down, 1 pixel = 3 canvas units. `draw` is called
     /// for every frame and issues the picture back to front, like on a 2D canvas; neighbouring quads of one texture are merged into
     /// one mesh. Meant for scenes where nearly everything moves (reels, light, effects). Buttons and lists stay regular uGUI.
     public class PxCanvas : MonoBehaviour
@@ -218,7 +218,8 @@ namespace SB
             return Mathf.Lerp(1f - Mathf.Pow(1f - a, 2.2f), Mathf.Pow(a, 2.2f), lum);
         }
 
-        static float R(float v) => Mathf.Floor(v + 0.5f);
+        /// Snaps to whole canvas units.
+        static float R(float v) => Mathf.Floor(v * Px + 0.5f) / Px;
 
         public void Rect(float x, float y, float w, float h, Color c, float a = 1f)
         {
@@ -228,21 +229,56 @@ namespace SB
             Quad(l, x0, y0, x0 + R(w), y0 + R(h), 0f, 0f, 0f, 0f, c, ModeSolid);
         }
 
-        /// Pixel ellipse: one strip per run of equal rows.
+        const int EllN = 44;
+        static readonly Vector2[] circle = MakeCircle();
+        static Vector2[] MakeCircle() { var u = new Vector2[EllN]; for (int i = 0; i < EllN; i++) { float a = i * Mathf.PI * 2f / EllN; u[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); } return u; }
+
+        /// Ellipse with a soft rim of one canvas unit.
         public void Ell(float cx, float cy, float rx, float ry, Color c, float a = 1f)
         {
             c.a = Veil(c, a * st.a);
             if (c.a <= 0f || rx <= 0f || ry <= 0f) return;
             var l = (object)cur != null && cur.quads ? cur : Next(Art.White, false);
-            int n = Mathf.CeilToInt(ry);
-            float last = -1f, from = 0f;
-            for (int i = -n; i <= n; i++)
-            {
-                float q = (i + 0.5f) / ry, w = i == n || q * q >= 1f ? 0f : R(rx * Mathf.Sqrt(1f - q * q));
-                if (w == last) continue;
-                if (last > 0f) Quad(l, R(cx - last), R(cy) + from, R(cx - last) + last * 2f, R(cy) + i, 0f, 0f, 0f, 0f, c, ModeSolid);
-                last = w; from = i;
+            float X = (st.tx + cx * st.s) * Px, Y = -(st.ty + cy * st.s) * Px, ax = rx * st.s * Px, ay = ry * st.s * Px;
+            var v = UIVertex.simpleVert; v.color = c; v.uv1 = ModeSolid;
+            int b = l.verts.Count;
+            if (st.clip != null)
+            {   // clockwise on screen, like the clip polygons
+                tmpA.Clear();
+                for (int i = 0; i < EllN; i++) tmpA.Add(new ClipV { p = new Vector2(X + circle[i].x * ax, Y - circle[i].y * ay) });
+                CutTo(st.clip);
+                if (tmpA.Count < 3) return;
+                for (int i = 0; i < tmpA.Count; i++) { v.position = tmpA[i].p; l.verts.Add(v); }
+                for (int i = 2; i < tmpA.Count; i++) { l.tris.Add(b); l.tris.Add(b + i - 1); l.tris.Add(b + i); }
+                return;
             }
+            v.position = new Vector3(X, Y); l.verts.Add(v);
+            float ix = Mathf.Max(0f, ax - 0.6f), iy = Mathf.Max(0f, ay - 0.6f), ox = ax + 0.6f, oy = ay + 0.6f;
+            for (int i = 0; i < EllN; i++) { v.position = new Vector3(X + circle[i].x * ix, Y - circle[i].y * iy); l.verts.Add(v); }
+            var rim = c; rim.a = 0f; v.color = rim;
+            for (int i = 0; i < EllN; i++) { v.position = new Vector3(X + circle[i].x * ox, Y - circle[i].y * oy); l.verts.Add(v); }
+            for (int i = 0; i < EllN; i++)
+            {
+                int p = b + 1 + i, q = b + 1 + (i + 1) % EllN;
+                l.tris.Add(b); l.tris.Add(p); l.tris.Add(q);
+                l.tris.Add(p); l.tris.Add(p + EllN); l.tris.Add(q); l.tris.Add(q); l.tris.Add(p + EllN); l.tris.Add(q + EllN);
+            }
+        }
+
+        /// Convex shape in one colour, clockwise on screen.
+        public void Poly(Color c, float a, params Vector2[] pts)
+        {
+            c.a = Veil(c, a * st.a);
+            if (c.a <= 0f || pts.Length < 3) return;
+            var l = (object)cur != null && cur.quads ? cur : Next(Art.White, false);
+            tmpA.Clear();
+            foreach (var q in pts) tmpA.Add(new ClipV { p = new Vector2((st.tx + q.x * st.s) * Px, -(st.ty + q.y * st.s) * Px) });
+            if (st.clip != null) CutTo(st.clip);
+            if (tmpA.Count < 3) return;
+            var v = UIVertex.simpleVert; v.color = c; v.uv1 = ModeSolid;
+            int b = l.verts.Count;
+            for (int i = 0; i < tmpA.Count; i++) { v.position = tmpA[i].p; l.verts.Add(v); }
+            for (int i = 2; i < tmpA.Count; i++) { l.tris.Add(b); l.tris.Add(b + i - 1); l.tris.Add(b + i); }
         }
 
         // ---------------- sprites ----------------
@@ -251,11 +287,11 @@ namespace SB
         {
             if (!s) return default;
             if (spritePics.TryGetValue(s, out var p) && p.tex) return p;
-            var t = s.texture; var r = s.rect;
+            var t = s.texture; var r = s.rect; float d = Art.Density(t);
             p = new Pic
             {
                 tex = t, u0 = r.xMin / t.width, u1 = r.xMax / t.width, vTop = r.yMax / t.height, vBottom = r.yMin / t.height,
-                w = (int)r.width, h = (int)r.height, cw = (int)r.width, ch = (int)r.height,
+                w = r.width / d, h = r.height / d, cw = r.width / d, ch = r.height / d,
             };
             return spritePics[s] = p;
         }
@@ -267,7 +303,7 @@ namespace SB
             var f = s.frames[Mathf.Clamp(frame, 0, s.frames.Length - 1)];
             var t = MetaArt.Tex(s.file);
             if (!t) return default;
-            float iw = 1f / t.width, ih = 1f / t.height;
+            float iw = (float)s.K / t.width, ih = (float)s.K / t.height;
             return new Pic
             {
                 tex = t, u0 = f.x * iw, u1 = (f.x + f.w) * iw, vTop = 1f - f.y * ih, vBottom = 1f - (f.y + f.h) * ih,
@@ -291,11 +327,11 @@ namespace SB
             => Spr(p, x - p.cw * (kx < 0f ? k : kx) / 2f, y - p.ch * k / 2f, k, a, tint, kx);
 
         /// Rows [r0, r1) of the drawn part of a sprite, its top left corner at (x, y).
-        public void Rows(in Pic p, float x, float y, int r0, int r1, float k, Color? tint = null, float a = 1f)
+        public void Rows(in Pic p, float x, float y, float r0, float r1, float k, Color? tint = null, float a = 1f)
         {
             if (!p.Ok || r1 <= r0) return;
             Color c = tint ?? Color.white; c.a = tint.HasValue ? Veil(c, a * st.a) : Mathf.Clamp01(a * st.a);
-            float v0 = Mathf.Lerp(p.vTop, p.vBottom, r0 / (float)p.h), v1 = Mathf.Lerp(p.vTop, p.vBottom, r1 / (float)p.h);
+            float v0 = Mathf.Lerp(p.vTop, p.vBottom, r0 / p.h), v1 = Mathf.Lerp(p.vTop, p.vBottom, r1 / p.h);
             Quad(LayerFor(p.tex), R(x), R(y), R(x) + p.w * k, R(y) + (r1 - r0) * k, p.u0, v0, p.u1, v1, c, tint.HasValue ? ModeShape : ModeSprite);
         }
 
@@ -305,10 +341,10 @@ namespace SB
             var s = Art.UI(ui); var p = Of(s);
             if (!p.Ok) return;
             x = R(x); y = R(y); w = R(w); h = R(h);
-            float b = Mathf.Min(s.border.x, Mathf.Floor(Mathf.Min(w, h) / 2f));
+            float full = s.border.x / Art.Density(p.tex), b = Mathf.Min(full, Mathf.Min(w, h) / 2f);     // a small piece shrinks its corners
             var l = LayerFor(p.tex);
             Color32 c = new Color(1f, 1f, 1f, Mathf.Clamp01(a * st.a));
-            float du = (p.u1 - p.u0) / p.w * b, dv = (p.vBottom - p.vTop) / p.h * b;
+            float du = (p.u1 - p.u0) / p.w * full, dv = (p.vBottom - p.vTop) / p.h * full;
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++)
                     Quad(l, i == 0 ? x : i == 1 ? x + b : x + w - b, j == 0 ? y : j == 1 ? y + b : y + h - b,
@@ -334,8 +370,8 @@ namespace SB
             if (d == null) return;
             int j = (int)(t * d.fps);
             if (j >= d.frames.Length) { if (!d.loop) return; j %= d.frames.Length; }
-            var s = d.frames[j];
-            Spr(Of(s), x - s.pivot.x * k, y - (s.rect.height - s.pivot.y) * k, k, a);
+            var s = d.frames[j]; float dn = Art.Density(s.texture);
+            Spr(Of(s), x - s.pivot.x / dn * k, y - (s.rect.height - s.pivot.y) / dn * k, k, a);
         }
 
         // ---------------- light rays ----------------
@@ -353,8 +389,8 @@ namespace SB
         // ---------------- text ----------------
         static readonly Vector2[] Around =
         {
-            new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1),
-            new Vector2(-0.7f, -0.7f), new Vector2(0.7f, -0.7f), new Vector2(-0.7f, 0.7f), new Vector2(0.7f, 0.7f),
+            new Vector2(0, 1.9f), new Vector2(-0.75f, 1.5f), new Vector2(0.75f, 1.5f), new Vector2(-1, 0.4f), new Vector2(1, 0.4f),
+            new Vector2(-0.8f, -0.6f), new Vector2(0.8f, -0.6f), new Vector2(0, -1),
         };
         const float FontPx = 0.03f;      // grid pixels per font pixel and per unit of `size`: capitals are 0.66 x size tall
 

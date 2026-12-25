@@ -52,3 +52,8 @@ __pycache__/
 # Stat tables exported from the editor (SlotBattler > Stats)
 SlotBattlerUnity/SlotBattler/StatsPreview/
 ArtSource/stylea/out/
+
+# Toon art pipeline scratch
+ArtSource/toon/_tmp/
+ArtSource/toon/_build_units.log
+__pycache__/

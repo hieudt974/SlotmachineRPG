@@ -19,7 +19,7 @@ namespace SB.EditorTools
                 Save.D.campChestMask.Add(0);
             }
             foreach (var texture in Resources.LoadAll<Texture2D>("Art/Home/Walk"))
-                if (texture.width != 448 || texture.height != 48) throw new Exception(texture.name);
+                if (texture.width != 2688 || texture.height != 288) throw new Exception(texture.name);
             if (Resources.LoadAll<Texture2D>("Art/Home/Walk").Length != 40) throw new Exception("Walk count");
             var cam = new GameObject("camera").AddComponent<Camera>();
             var rt = new RenderTexture(540,960,24);
