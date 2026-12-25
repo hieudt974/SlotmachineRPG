@@ -16,8 +16,9 @@ namespace SB.EditorTools
             ti.textureShape = TextureImporterShape.Texture2D;
             ti.npotScale = TextureImporterNPOTScale.None;
             string p = assetPath.Replace('\\', '/');
-            // drawn smaller than they are now and then: mipmaps keep the outlines smooth
-            ti.mipmapEnabled = p.Contains("/Art/Icons/") || p.Contains("/Art/Cards/") || p.Contains("/Art/Skills/") || p.Contains("/Art/Slot/") || p.Contains("/Art/Units/") || p.Contains("/Art/UI/home_atlas") || p.Contains("/Art/Home/Walk/");
+            // Icons are drawn much smaller than they are now and then: mipmaps keep their outlines smooth. Only for small files: Unity
+            // does not compress a texture with mipmaps unless its sides are powers of two (the unit sheets were 870 MB that way).
+            ti.mipmapEnabled = p.Contains("/Art/Icons/") || p.Contains("/Art/Cards/") || p.Contains("/Art/Skills/") || p.Contains("/Art/Slot/") || p.Contains("/Art/UI/home_atlas");
             ti.filterMode = FilterMode.Bilinear;
             ti.wrapMode = TextureWrapMode.Clamp;
             ti.alphaIsTransparency = true;
