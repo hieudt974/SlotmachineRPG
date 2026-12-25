@@ -40,7 +40,7 @@ namespace SB
         public float SafeTop => topInset;
         public float SafeBottom => bottomInset;
 
-        RectTransform self, pageRoot;
+        RectTransform self, pageRoot, subBar;
         readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
         Text energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
@@ -127,9 +127,8 @@ namespace SB
             pageRoot.Fill(0, BottomH + bottomInset, 0, TopH + topInset);
 
             // ---- top bar (contents sit at the bottom of the bar so a notch never covers them) ----
-            var backing = new Color32(42, 22, 29, 255);
-            UI.Solid(self, backing).TopBar(0, TopH + topInset);
-            UI.Solid(self, backing).BottomBar(0, BottomH + bottomInset);
+            UI.Solid(self, SubBar.Backing).TopBar(0, TopH + topInset);
+            UI.Solid(self, SubBar.Backing).BottomBar(0, BottomH + bottomInset);
             var top = HomeUI.Image(self, "inset", true).TopBar(0, TopH + topInset);
             var tt = top.transform;
             var energy = HomeUI.Image(tt, "inset").BL(16, 22, 330, 106).transform;
@@ -153,6 +152,11 @@ namespace SB
                 b.TL(11f + i * 266f, 9, 260, 182);
                 tabs[i] = new Tab { feature = feats[i], icon = icons[i], title = titles[i], rt = b.RT(), bg = b.GetComponent<Image>() };
             }
+            // Change Team is a sub menu: its bar with Back covers the tabs
+            subBar = SubBar.Make(self, bottomInset);
+            SubBar.Back(subBar, () => TeamPage.Close(this));
+            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(345, 9, 700, 182);
+            subBar.gameObject.SetActive(false);
             flyLayer = UI.Rect(self, "fly").Fill();
         }
 
@@ -294,6 +298,7 @@ namespace SB
                 var c = pageScroll.content;
                 c.anchoredPosition = new Vector2(c.anchoredPosition.x, keep);
             }
+            subBar.gameObject.SetActive(tab == TabHeroes && TeamPage.IsOpen);     // after the page: building it can close Change Team
             ApplyTutorial();
         }
 
@@ -620,6 +625,7 @@ namespace SB
                 hero.texture = Art.Tex("Home/Walk/" + ids[i]);
                 hero.raycastTarget = false;
                 hero.uvRect = new Rect(0, 0, 1f / 8, 1);
+                hero.transform.localScale = new Vector3(0.8f, 1, 1);   // slimmer, so the heroes read taller
                 home.partyImages[i] = hero;
             }
         }

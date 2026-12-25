@@ -98,6 +98,16 @@ namespace SB
             Log("shot " + name);
         }
 
+        /// Go on with a phone of another height (1080 wide).
+        public void Resize(int tall)
+        {
+            var old = rt;
+            rt = new RenderTexture(1080, tall, 24); rt.Create();
+            Game.I.cam.targetTexture = rt; Game.I.RefreshViewport();
+            if (old) { old.Release(); Destroy(old); }
+        }
+        public int Tall => rt.height;
+
         void Finish(string why)
         {
             if (Finished) return;

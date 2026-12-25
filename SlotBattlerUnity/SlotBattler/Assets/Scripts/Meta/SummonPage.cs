@@ -114,6 +114,8 @@ namespace SB
         bool single, grand;                // grand: a jackpot or a new hero, revealed with the full light show
         Button skip;
         RectTransform end;                 // buttons of the last picture
+        PixelLabel tapHint;                // "Tap to continue" under the buttons of a single summon
+        const float OneUp = 56f;           // a single result stands this much higher, the hint goes below it
         readonly HashSet<string> done = new HashSet<string>();
         float T => PxCanvas.Now - t0;
 
@@ -183,6 +185,7 @@ namespace SB
                 skip.gameObject.SetActive(T > 0.2f && T < White(k));
                 Machine(k); Reveal(k, RevealAt(k));
                 if (r > MetaScene.RevealEnd && !end) EndOne();
+                if (tapHint) tapHint.color = new Color(1f, 1f, 1f, 0.7f + 0.3f * Mathf.Cos((r - MetaScene.RevealEnd) * 3.5f));
             }
             else
             {
@@ -227,7 +230,8 @@ namespace SB
             float t = T, now = PxCanvas.Now; var k = SummonTier.Of(res[0].souls); var hero = res[0].hero; var col = k.c; float white = White(k);
             if (t >= white)
             {
-                c.Push(); c.Translate(0, sceneY); MetaScene.Reveal(c, t - RevealAt(k), k, hero, -sceneY - 60f, gh - sceneY + 60f, grand); c.Pop();
+                float y = sceneY - OneUp;
+                c.Push(); c.Translate(0, y); MetaScene.Reveal(c, t - RevealAt(k), k, hero, -y - 60f, gh - y + 60f, grand); c.Pop();
                 float flash = grand ? 1f - PxCanvas.Seg(t, white, white + 0.35f) : 0f;
                 if (flash > 0f) c.Rect(0, -60, 360, gh + 120, col[5], flash);
                 return;
@@ -282,21 +286,22 @@ namespace SB
         void EndOne()
         {
             end = UI.Rect(box, "end"); end.Fill();
-            float y = sceneY + 562f; var hero = res[0].hero;
+            float y = sceneY - OneUp + 562f; var hero = res[0].hero;
+            // a tap anywhere but on the buttons leaves; it reaches past the box to cover the safe areas too
+            const float over = 200f;
+            var tap = UI.Solid(end, Color.clear, true, "tap").Px(-over, -over, 360 + over * 2f, gh + over * 2f);
+            var tb = tap.gameObject.AddComponent<Button>(); tb.transition = Selectable.Transition.None;
+            tb.onClick.AddListener(() => { Sfx.Play("ui_click"); p.Close(); });
+            tapHint = UI.Label(tap.transform, "Tap to continue", 3, Color.white, TextAnchor.MiddleCenter, true, true); tapHint.Px(over, over + y + 74f, 360, 28);
+            bool star = Meta.Unlocked("heroes") && Meta.EvolveBlock(Save.GetHero(hero.id)) == null;
             var again = UI.Btn(end, "btn_blue", null, () =>
             {
                 if (!Meta.CanSummon(1)) { UI.Toast("Not enough Summon Keys or Diamonds"); return; }
                 var h = home; p.Close(); SummonPage.DoSummon(h, 1);
-            }).Px(14, y, 162, 60);
+            }).Px(star ? 14 : 99, y, 162, 60);
             UI.Label(again.transform, "AGAIN", 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 6, 154, 24);
             SummonPage.Price(again.transform, 1, 54f);
-            bool star = Meta.Unlocked("heroes") && Meta.EvolveBlock(Save.GetHero(hero.id)) == null;
-            if (star)
-            {
-                UI.Btn(end, "btn_green", "STAR UP", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, hero.id); }, 4).Px(184, y, 112, 60);
-                UI.Btn(end, "btn_grey", "OK", p.Close, 4).Px(300, y, 50, 60);
-            }
-            else UI.Btn(end, "btn_green", "OK", p.Close, 4).Px(184, y, 162, 60);
+            if (star) UI.Btn(end, "btn_green", "STAR UP", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, hero.id); }, 4).Px(184, y, 162, 60);
             Rise(end);
         }
 

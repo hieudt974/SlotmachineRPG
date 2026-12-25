@@ -15,18 +15,26 @@ namespace SB
 
         const float SpinTime = 0.9f, AllTime = 1.6f, Top = 46f;     // Top: the design's y of the first page row
         static float swapAt = -99f;
+        static string from;                                  // hero whose detail opened this page: Back returns there
         static string leaving;                               // hero that just left, shown until the reel has stopped
 
         /// inId: hero to bring in, null = the first one that is not in the team.
-        public static void Open(HomeScreen home, string inId)
+        public static void Open(HomeScreen home, string inId, bool fromDetail = false)
         {
+            string caller = fromDetail ? inId : null;
             if (inId == null || Meta.InTeam(inId) || Save.GetHero(inId) == null) inId = FirstRested();
             if (inId == null) { UI.Toast("Clear camps to find more heroes"); return; }
-            InId = inId; OutSlot = Mathf.Clamp(OutSlot, 0, Save.D.deck.Count - 1); IsOpen = true; swapAt = -99f; leaving = null;
+            InId = inId; OutSlot = Mathf.Clamp(OutSlot, 0, Save.D.deck.Count - 1); IsOpen = true; swapAt = -99f; leaving = null; from = caller;
             if (home.tab == HomeScreen.TabHeroes) home.Refresh(); else home.OnTab(HomeScreen.TabHeroes);
         }
 
-        public static void Close(HomeScreen home) { IsOpen = false; home.Refresh(); }
+        /// One menu back: the hero list, or the hero detail it was opened from.
+        public static void Close(HomeScreen home)
+        {
+            string back = from; from = null;
+            IsOpen = false; home.Refresh();
+            if (back != null) HeroDetailPopup.Show(home, back);
+        }
 
         static string FirstRested()
         {
@@ -78,8 +86,6 @@ namespace SB
             bool busy = Swapping;
             var swap = UI.Btn(box, busy ? "btn_grey" : "btn_green", busy ? "..." : "SWAP", () => Swap(home), 4).Px(122, 232 - Top, 116, 34);
             swap.interactable = !busy;
-            var x = UI.Btn(box, "btn_red", null, () => Close(home)).Px(327, 143 - Top, 28, 26);
-            MetaArt.Small(x.transform, "close").C(0, 4, 42, 42);
 
             float listY = 226f;
             var list = UI.Panel(box, "panel_dark", true, "list").Px(2, listY, 356, gh - listY + 3f);

@@ -8,11 +8,11 @@ using UnityEngine.UI;
 namespace SB
 {
     /// Walks through the hero and summon screens by tapping the real buttons, checks the rules behind every tap and takes
-    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =summon, =quests, =guide for one part).
+    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide for one part).
     public static class MetaTour
     {
         static string Mode => Environment.GetEnvironmentVariable("SB_AUTOPLAY_META");
-        public static bool On => Mode == "1" || Mode == "summon" || Mode == "quests" || Mode == "guide";
+        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide";
         static AutoPlay bot;
         static int failed, passed;
 
@@ -55,6 +55,8 @@ namespace SB
             }
             return null;
         }
+
+        static Button Named(string name) { foreach (var b in Game.I.canvas.GetComponentsInChildren<Button>()) if (b.name == name && (Top == null || b.transform.IsChildOf(Top.root))) return b; return null; }
 
         /// A finger on the screen: the topmost widget at the middle of the button must be the button itself.
         static bool Tap(string what, Button b)
@@ -99,7 +101,7 @@ namespace SB
             if (Mode == "guide") { yield return Guide(); End(finish); yield break; }
             if (Mode == "summon") { yield return Summons(home); End(finish); yield break; }
 
-            yield return Rewards(home);
+            if (Mode != "heroes") yield return Rewards(home);
 
             // ---------------- hero list ----------------
             Tap("Heroes tab", home.TabButton(HomeScreen.TabHeroes));
@@ -128,7 +130,7 @@ namespace SB
             Tap("reel 5", reels[4]);
             yield return Wait(0.5f);
             Check("one tap opens the hero", Popup.open.Count == 1); bot.Shot("detail_from_panel");
-            Tap("close detail", First(Top, "btn_red")); yield return Wait(0.1f);
+            Tap("back from detail", Named("back")); yield return Wait(0.1f);
             Check("detail closed", Popup.open.Count == 0);
 
             // ---------------- hero detail ----------------
@@ -144,8 +146,8 @@ namespace SB
             yield return Wait(2f);
             var forms = Hots(Top); Check("four forms", forms.Count == 4, forms.Count + ""); if (forms.Count == 4) Tap("form 4", forms[3]);
             yield return Wait(1f); bot.Shot("detail_form4");
-            Tap("another skill", All(Top, "btn_grey").Find(x => ((RectTransform)x.transform).sizeDelta == new Vector2(138, 129))); yield return Wait(0.2f);
-            Tap("next hero", Find(">")); yield return Wait(0.4f); bot.Shot("detail_next");
+            var info = Top.root.GetComponentInChildren<ScrollRect>(); Check("a form shows its skills", info.content.anchoredPosition.y > 1f, "at " + info.content.anchoredPosition.y);
+            Tap("next hero", Named("next")); yield return Wait(0.4f); bot.Shot("detail_next");
             foreach (var h in Db.Heroes)
             {   // every hero has to fit
                 if (Save.GetHero(h.id) == null) continue;
@@ -156,6 +158,9 @@ namespace SB
             // ---------------- change team ----------------
             Tap("+ TEAM", Find("+ TEAM")); yield return Wait(0.4f);
             Check("change team opens with that hero", TeamPage.IsOpen && TeamPage.InId == "H_HOOK" && Popup.open.Count == 0); bot.Shot("team"); Cost("change team");
+            Tap("back to the hero", Named("back")); yield return Wait(0.3f);
+            Check("back returns to the hero", !TeamPage.IsOpen && Popup.open.Count == 1); bot.Shot("team_back");
+            Tap("+ TEAM again", Find("+ TEAM")); yield return Wait(0.3f);
             Tap("reel 5", Hots()[4]); yield return Wait(0.15f); Check("reel picks who rests", TeamPage.OutSlot == 4);
             Tap("Mira card", Card("Mira")); yield return Wait(0.15f); Check("card picks who comes in", TeamPage.InId == "H_HEAL"); bot.Shot("team_picked");
             Check("no team heroes among the cards", NoTeamCards());
@@ -164,17 +169,44 @@ namespace SB
             Check("swap", Save.D.deck[3] == "H_HEAL" && !Meta.InTeam("H_BOW") && Save.D.deck.Count == 5, string.Join(",", Save.D.deck));
             yield return Wait(0.6f); bot.Shot("team_swap_burst"); yield return Wait(1.1f); bot.Shot("team_swap_after");
             Check("the one who left can come back", TeamPage.InId == "H_BOW" && Card("Fern") && NoTeamCards());
-            Tap("Heroes tab again", home.TabButton(HomeScreen.TabHeroes)); yield return Wait(0.3f);
+            Tap("back from change team", Named("back")); yield return Wait(0.3f);
+            Tap("back from the hero", Named("back")); yield return Wait(0.3f);
             Check("back on the list", !TeamPage.IsOpen && Hots(null, "teamReel").Count == 5);
             Tap("CHANGE TEAM", Find("CHANGE TEAM")); yield return Wait(0.2f); Check("change team button", TeamPage.IsOpen);
-            Tap("close change team", Find(null, "btn_red")); yield return Wait(0.2f); Check("closed", !TeamPage.IsOpen);
+            Tap("back to the list", Named("back")); yield return Wait(0.2f); Check("closed", !TeamPage.IsOpen && Popup.open.Count == 0);
 
-            yield return Quests(home);
-            yield return HomeRewards(); home = Game.I.home;
-            yield return Summons(home);
+            yield return Phones(home);
+
+            if (Mode != "heroes")
+            {
+                yield return Quests(home);
+                yield return HomeRewards(); home = Game.I.home;
+                yield return Summons(home);
+            }
 
             yield return Guide();
             End(finish);
+        }
+
+        /// The hero screens on phones from 16:9 to 22:9.
+        static IEnumerator Phones(HomeScreen home)
+        {
+            int was = bot.Tall;
+            foreach (int tall in new[] { 1800, 1920, 2160, 2400, 2640 })
+            {
+                bot.Resize(tall); yield return Wait(0.3f); bot.Shot("phone" + tall + "_list");
+                HeroDetailPopup.Show(home, "H_NECRO"); yield return Wait(0.3f); bot.Shot("phone" + tall + "_detail");
+                foreach (var b in Top.root.GetComponentsInChildren<Button>())
+                {   // everything that can be tapped is on the screen
+                    var rt = (RectTransform)b.transform;
+                    Vector2 lo = Game.I.cam.WorldToScreenPoint(rt.TransformPoint(rt.rect.min)), hi = Game.I.cam.WorldToScreenPoint(rt.TransformPoint(rt.rect.max));
+                    if (lo.x < -1 || lo.y < -1 || hi.x > 1081 || hi.y > tall + 1) Check("on screen at " + tall + ": " + b.name, false, lo + " " + hi);
+                }
+                Tap("+ TEAM at " + tall, Find("+ TEAM")); yield return Wait(0.3f); bot.Shot("phone" + tall + "_team");
+                Tap("back at " + tall, Named("back")); yield return Wait(0.2f); Tap("back again at " + tall, Named("back")); yield return Wait(0.2f);
+                Check("back on the list at " + tall, !TeamPage.IsOpen && Popup.open.Count == 0);
+            }
+            bot.Resize(was); yield return Wait(0.3f);
         }
 
         /// The Joker leads a new player to the first rank up and the first summon.
@@ -320,7 +352,7 @@ namespace SB
                 Tap("SKIP", Find("SKIP")); yield return Wait(1.6f); bot.Shot("round" + i + "_result");
                 Tap("AGAIN", Find("AGAIN")); yield return Wait(0.9f); bot.Shot("round" + i + "_again_spin");
                 Tap("SKIP", Find("SKIP")); yield return Wait(1.6f);
-                Tap("OK", Find("OK")); yield return Wait(0.3f); bot.Shot("round" + i + "_page");
+                Tap("Tap to continue", Find("Tap to continue")); yield return Wait(0.3f); Check("a tap closes the result", Popup.open.Count == 0); bot.Shot("round" + i + "_page");
             }
 
             // each tier, picture by picture
@@ -365,12 +397,5 @@ namespace SB
         }
         static Button Card(string hero) => Cards().Find(b => { foreach (var l in b.GetComponentsInChildren<PixelLabel>()) if (l.text == hero) return true; return false; });
         static bool NoTeamCards() { foreach (var id in Save.D.deck) if (Card(Db.Hero(id).name)) return false; return true; }
-        static List<Button> All(Popup p, string sprite)
-        {
-            var r = new List<Button>();
-            if (p != null) foreach (var b in p.panel.GetComponentsInChildren<Button>()) if (b.image && b.image.sprite && b.image.sprite.texture.name == sprite) r.Add(b);
-            return r;
-        }
-        static Button First(Popup p, string sprite) { var l = All(p, sprite); return l.Count > 0 ? l[0] : null; }
     }
 }

@@ -35,24 +35,24 @@ camp,wave,turn,units
 2,1,2,mon_mire_eel*3
 2,2,1,mon_mire_eel*3
 2,2,2,mon_mire_eel*4
-2,3,1,mon_mire_eel*2 + mon_mire_dartfly
+2,3,1,mon_mire_eel*2 + mon_mire_dartfly*2
 2,3,2,mon_mire_eel*3
 2,3,3,mon_mire_eel*2 + mon_mire_dartfly
-2,4,1,mon_mire_tadling*4
-2,4,2,mon_mire_eel*2 + mon_mire_dartfly
-2,4,3,mon_mire_tadling*3 + mon_mire_eel
+2,4,1,mon_mire_tadling*8
+2,4,2,mon_mire_eel*3 + mon_mire_dartfly*2
+2,4,3,mon_mire_tadling*6 + mon_mire_eel
 2,5,1,mon_mire_eel*3
-2,5,2,mon_mire_hexer + mon_mire_tadling*2
+2,5,2,mon_mire_hexer + mon_mire_tadling*6
 2,5,3,mon_mire_eel*2 + mon_mire_dartfly
 2,6,1,mon_mire_eel*2 + mon_mire_dartfly*2
 2,6,2,mon_mire_shellback + mon_mire_eel*2
 2,6,3,mon_mire_tadling*4 + mon_mire_eel
-2,7,1,mon_mire_tadling*5
-2,7,2,mon_mire_eel*2 + mon_mire_dartfly*2
-2,7,3,mon_mire_shellback + mon_mire_eel*2 + mon_mire_dartfly
-2,8,1,mon_mire_eel*2 + mon_mire_shellback + mon_mire_dartfly
-2,8,2,mon_mire_tadling*4 + mon_mire_eel
-2,8,3,mon_mire_eel*2 + mon_mire_dartfly*2
+2,7,1,mon_mire_tadling*8
+2,7,2,mon_mire_eel*3 + mon_mire_dartfly*2
+2,7,3,mon_mire_shellback + mon_mire_eel*2 + mon_mire_dartfly*2
+2,8,1,mon_mire_eel*3 + mon_mire_shellback*2 + mon_mire_dartfly*2
+2,8,2,mon_mire_tadling*10 + mon_mire_eel*3
+2,8,3,mon_mire_eel*4 + mon_mire_dartfly*4
 2,8,4,mon_mire_shellback + mon_mire_eel*2
 2,9,1,mon_mire_tadling*5 + mon_mire_eel
 2,9,2,mon_mire_eel*2 + mon_mire_shellback + mon_mire_dartfly
@@ -63,10 +63,10 @@ camp,wave,turn,units
 2,10,3,mon_mire_gnash + mon_mire_eel + mon_mire_dartfly
 2,10,4,mon_mire_shellback + mon_mire_eel*2 + mon_mire_dartfly
 2,10,5,mon_mire_tadling*4
-3,1,1,mon_sand_cactling*2
+3,1,1,mon_sand_cactling
 3,1,2,mon_sand_cactling*3
 3,2,1,mon_sand_cactling*3
-3,2,2,mon_sand_cactling*4
+3,2,2,mon_sand_cactling*3
 3,3,1,mon_sand_cactling*2 + mon_sand_mummy
 3,3,2,mon_sand_cactling*3
 3,3,3,mon_sand_cactling*2 + mon_sand_mummy
@@ -118,24 +118,23 @@ camp,wave,turn,units
 3,15,4,mon_sand_jackal*2 + mon_sand_cactling + mon_sand_mummy
 3,15,5,mon_sand_scarab*5 + mon_sand_cactling
 3,15,6,mon_sand_cactling*2 + mon_sand_mummy*2
-4,1,1,mon_rock_miner*2
-4,1,2,mon_rock_miner*3
-4,2,1,mon_rock_miner*3
+4,1,1,mon_rock_miner*3
+4,2,1,mon_rock_miner*2
 4,2,2,mon_rock_miner*4
-4,3,1,mon_rock_miner*2 + mon_rock_blaster
+4,3,1,mon_rock_miner*3 + mon_rock_blaster
 4,3,2,mon_rock_miner*3
 4,3,3,mon_rock_miner*2 + mon_rock_blaster
-4,4,1,mon_rock_bat*4
+4,4,1,mon_rock_bat*5
 4,4,2,mon_rock_miner*2 + mon_rock_blaster
-4,4,3,mon_rock_bat*3 + mon_rock_miner
+4,4,3,mon_rock_bat*4 + mon_rock_miner
 4,5,1,mon_rock_miner*3
 4,5,2,mon_rock_foreman + mon_rock_bat*2
 4,5,3,mon_rock_miner*2 + mon_rock_blaster
-4,6,1,mon_rock_miner*2 + mon_rock_blaster*2
+4,6,1,mon_rock_miner*2 + mon_rock_blaster*2 + mon_rock_boulderback
 4,6,2,mon_rock_boulderback + mon_rock_miner*2
-4,6,3,mon_rock_bat*4 + mon_rock_miner
+4,6,3,mon_rock_bat*6 + mon_rock_miner
 4,7,1,mon_rock_bat*5
-4,7,2,mon_rock_miner*2 + mon_rock_blaster*2
+4,7,2,mon_rock_miner*2 + mon_rock_blaster*2 + mon_rock_boulderback
 4,7,3,mon_rock_boulderback + mon_rock_miner*2 + mon_rock_blaster
 4,8,1,mon_rock_miner*2 + mon_rock_boulderback + mon_rock_blaster
 4,8,2,mon_rock_bat*4 + mon_rock_miner

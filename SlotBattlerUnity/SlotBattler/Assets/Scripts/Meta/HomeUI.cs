@@ -95,4 +95,29 @@ namespace SB
             return label;
         }
     }
+
+    /// The bottom bar of a sub menu (hero detail, Change Team). It stands where the tab bar stands, with Back on the left.
+    internal static class SubBar
+    {
+        public const float H = HomeScreen.TabBarH;
+        public static readonly Color Backing = new Color32(42, 22, 29, 255);
+
+        /// safeBottom: canvas units the gesture bar takes, the bar reaches down behind it.
+        public static RectTransform Make(Transform parent, float safeBottom)
+        {
+            var root = UI.Rect(parent, "subBar").BottomBar(0, H + safeBottom);
+            UI.Solid(root, Backing, true).Fill();
+            HomeUI.Image(root, "inset").Fill();
+            return root;
+        }
+
+        public static Button Back(Transform bar, Action click)
+        {
+            var b = HomeUI.Btn(bar, "yellow", click).TL(11, 9, 310, 182);
+            b.name = "back";
+            HomeUI.Image(b.transform, "arrow").C(-84, 2, 76, 76).transform.localScale = new Vector3(-1, 1, 1);
+            HomeUI.Label(b.transform, "Back", 48).Fill(118, 6, 30, 0);
+            return b;
+        }
+    }
 }
