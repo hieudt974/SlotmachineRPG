@@ -19,7 +19,7 @@ namespace SB
         /// The rarity as text on the paper of a card.
         static Color RarityInk(Rarity r) => rarityInks[(int)r];
 
-        static Sprite Relic(CardDef card, bool small = false)
+        public static Sprite Relic(CardDef card, bool small = false)
         {
             string key = "Field/" + (small ? "small_" : "") + card.art;
             return Art.Has("Cards/" + key) ? Art.Card(key) : Art.Card(card.id);
@@ -234,6 +234,7 @@ namespace SB
         // ------------------------------------------------------------------ pause
         public void OpenPause()
         {
+            if (lab) { Game.I.ShowHome(); return; }
             if (phase == RunPhase.Result || phase == RunPhase.Cards) return;
             if (Tutorial.Active && run.tutorial && tutStep < TutDone) { /* allow pausing but keep the hint */ }
             Time.timeScale = 0f;
@@ -371,7 +372,7 @@ namespace SB
         /// Shown once, after the first spin of the camp that opens the Bomb.
         bool TutorialCheckBomb()
         {
-            if (run.tutorial || phase != RunPhase.Ready || run.bombCharges <= 0 || Save.HasFlag("tut_bomb")) return false;
+            if (lab || run.tutorial || phase != RunPhase.Ready || run.bombCharges <= 0 || Save.HasFlag("tut_bomb")) return false;
             Save.SetFlag("tut_bomb");
             tutStep = TutBomb;
             Tutorial.Point(bombTool.RT(), "New: you get 1 free BOMB each wave.\nTap it to blow up all copies of one symbol!");

@@ -125,6 +125,8 @@ namespace SB
                 if (!touring) { touring = true; Time.timeScale = 1f; StartCoroutine(BattleSandbox.I.OpenPreview().Tour(this, preview, Finish)); }
                 return;
             }
+            if (SlotLab.I && !touring) { touring = true; StartCoroutine(SlotLab.Check(this, Finish)); }
+            if (touring) return;
             if (now < nextAct) return;
             nextAct = now + 0.12f;
             try { Step(); }

@@ -48,6 +48,7 @@ namespace SB
                 {
                     bool hit = false;
                     foreach (var l in b.GetComponentsInChildren<PixelLabel>()) hit |= l.text == text;
+                    foreach (var l in b.GetComponentsInChildren<Text>()) hit |= l.text == text;      // the home screen (HomeUI)
                     if (!hit) continue;
                 }
                 if (nth-- == 0) return b;
@@ -97,6 +98,8 @@ namespace SB
             if (Mode == "quests") { yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
             if (Mode == "guide") { yield return Guide(); End(finish); yield break; }
             if (Mode == "summon") { yield return Summons(home); End(finish); yield break; }
+
+            yield return Rewards(home);
 
             // ---------------- hero list ----------------
             Tap("Heroes tab", home.TabButton(HomeScreen.TabHeroes));
@@ -186,6 +189,35 @@ namespace SB
                 bot.Shot("guide_" + home.tutStep); Tap("guide " + home.tutStep, o.target.GetComponent<Button>()); yield return Wait(0.5f);
             }
             Check("guided rank up and summon done", Save.HasFlag("tut_levelup") && Save.HasFlag("tut_summon"));
+        }
+
+        /// The Rewards button offers the chests camp by camp, whichever camp the page shows.
+        static IEnumerator Rewards(HomeScreen home)
+        {
+            string Title() => Top != null && Top.title ? Top.title.text : "none";
+            Check("page on camp 5, chests of camp 1", home.viewCamp == 5 && Meta.RewardCamp() == 1, "page " + home.viewCamp + ", chests " + Meta.RewardCamp());
+            for (int star = 1; star <= 3; star++)
+            {
+                Tap("Rewards", Find("Rewards")); yield return Wait(0.4f); if (star == 1) bot.Shot("rewards_camp1");
+                Check("chests of camp 1 before chest " + star, Title() == "CAMP 1 REWARDS", Title());
+                Tap("CLAIM! " + star, Find("CLAIM!")); yield return Wait(0.5f);
+                Check("chest " + star + " claimed", Meta.ChestClaimed(1, star));
+                Tap("GREAT!", Find("GREAT!")); yield return Wait(1.7f);
+                Check("chest " + star + " landed", home.flying == 0 && Shown(home, "gold") == UI.Num(Save.D.gold) && Shown(home, "diamond") == UI.Num(Save.D.diamond));
+            }
+            Tap("Rewards", Find("Rewards")); yield return Wait(0.4f);
+            Check("all three claimed: camp 2 is next", Title() == "CAMP 2 REWARDS" && Meta.RewardCamp() == 2, Title()); bot.Shot("rewards_camp2");
+            Popup.CloseAll();
+            for (int c = 2; c <= 4; c++) for (int s = 1; s <= 3; s++) Meta.ClaimChest(c, s);
+            yield return Wait(0.2f);
+            Tap("Rewards", Find("Rewards")); yield return Wait(0.4f);
+            Check("the camp being played comes last", Title() == "CAMP 5 REWARDS" && !Find("CLAIM!"), Title()); bot.Shot("rewards_camp5");
+            Popup.CloseAll();
+            // back to the purse the checks below were written for
+            var fresh = new SaveData(); Profile(fresh);
+            Save.D.gold = fresh.gold; Save.D.diamond = fresh.diamond; Save.D.keySummon = fresh.keySummon; Save.D.tokenUp = fresh.tokenUp; Save.D.tokenBreak = fresh.tokenBreak;
+            Save.D.medalTanker = fresh.medalTanker; Save.D.medalAttacker = fresh.medalAttacker; Save.D.medalSupport = fresh.medalSupport;
+            home.Refresh();
         }
 
         static void End(Action<string> finish)

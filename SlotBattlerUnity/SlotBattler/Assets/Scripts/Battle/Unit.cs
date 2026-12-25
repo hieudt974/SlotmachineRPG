@@ -88,6 +88,8 @@ namespace SB
         public float recoverT;             // a boss stays where it is while its skill plays out
         public float releaseT = -1f;       // time since a skill went off, < 0 = none is playing (the view shows the rest of the clip)
 
+        public float breathT;              // breathing fire: the release clip holds the open jaws this much longer
+
         // summons (turrets, skeletons, ...)
         public bool summon; public Unit owner; public float life = -1f;      // seconds left, < 0 = until it falls
         public float taunt = 1f;           // enemies see it this much closer than it is
@@ -233,7 +235,7 @@ namespace SB
         public float rot;
     }
 
-    public enum ZoneKind { Vfx, Beam, Spark, TelegraphCircle, TelegraphCone }
+    public enum ZoneKind { Vfx, Aimed, Beam, Spark, TelegraphCircle, TelegraphCone }
 
     /// A lasting area effect (also used for telegraphs and beams so the view can draw them).
     public class Zone

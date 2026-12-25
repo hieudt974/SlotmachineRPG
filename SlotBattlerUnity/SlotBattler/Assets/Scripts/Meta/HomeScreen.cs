@@ -544,26 +544,24 @@ namespace SB
             SideButton(box, "skull_boss", 78, "Enemies", () => CampInfoPopup.Show(def)).TR(12, 150, 152, 156);
             // Keep the formation centered on the same patch of ground as the landscape scales.
             Party(home, box, Mathf.Round((height - designH) * 1103f / designH));
-            var rewards = SideButton(box, "chest_closed", 80, "Rewards", () => Rewards(camp));
+            var rewards = SideButton(box, "chest_closed", 80, "Rewards", Rewards);
             rewards.BC(-164, 180, 304, 150);
-            if (AnyChest(camp, camp)) HomeUI.Dot(rewards.transform);
+            if (Meta.AnyChestClaimable()) HomeUI.Dot(rewards.transform);
             var patrol = SideButton(box, "patrol", 76, "Patrol", PatrolPopup.Show);
             patrol.BC(164, 180, 304, 150);
             home.patrolDot = HomeUI.Dot(patrol.transform);
             home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
-            // ---- browse arrows (earlier camps keep their chests claimable) ----
+            // ---- browse arrows ----
             if (camp > 1)
             {
                 var l = ArrowBtn(box, true, () => home.SetViewCamp(camp - 1));
                 l.TL(16, 324, 114, 120);
-                if (AnyChest(1, camp - 1)) HomeUI.Dot(l.transform);
             }
             if (camp < cur)
             {
                 var r = ArrowBtn(box, false, () => home.SetViewCamp(camp + 1));
                 r.TR(16, 324, 114, 120);
-                if (AnyChest(camp + 1, cur)) HomeUI.Dot(r.transform);
             }
 
             // ---- fight ----
@@ -626,10 +624,14 @@ namespace SB
             }
         }
 
-        static void Rewards(int camp)
+        /// The star chests, one camp at a time (Meta.RewardCamp), whichever camp the page shows.
+        static void Rewards()
         {
-            var popup = new Popup("CAMP " + camp + " REWARDS", 1020, 510, field: true);
+            int camp = Meta.RewardCamp();
+            var popup = new Popup("CAMP " + camp + " REWARDS", 1020, 570, field: true);
             var ct = popup.body;
+            if (camp < Meta.CurrentCamp)
+                UI.Label(ct, "Claim all 3 chests to move on to Camp " + (camp + 1), 3, Pal.Cream, TextAnchor.MiddleCenter, true, true).BottomBar(14, 56, 6, 6);
             // star chests
             int stars = Meta.Stars(camp);
             for (int s = 1; s <= 3; s++)
@@ -664,14 +666,6 @@ namespace SB
                 }
             }
 
-        }
-
-        static bool AnyChest(int from, int to)
-        {
-            for (int c = from; c <= to; c++)
-                for (int s = 1; s <= 3; s++)
-                    if (Meta.CanClaimChest(c, s)) return true;
-            return false;
         }
 
         public static void ChestTap(int camp, int star)

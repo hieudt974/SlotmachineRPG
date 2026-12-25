@@ -497,7 +497,8 @@ namespace SB
                 }
                 else
                 {
-                    UI.Icon(ct, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 2f);
+                    if (r.type == "soul") MetaArt.SoulIcon(ct, Db.Hero(r.heroId), 126f).Pin(0.5f, 0.5f, 0f, 2f);
+                    else UI.Icon(ct, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 2f);
                     UI.Label(ct, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).BC(0, 20, cw - 20f, 44);
                 }
                 if (isClaimed)
@@ -599,7 +600,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1200, field: FieldSkin.InCamp);
+            var p = new Popup("SETTINGS", 960, 1330, field: FieldSkin.InCamp);
             Build(p);
         }
 
@@ -682,6 +683,7 @@ namespace SB
                 Game.I.ShowHome();
                 UI.Toast("All features unlocked");
             });
+            add("btn_yellow", "Card effects test", () => Game.I.StartSlotLab());
             ClearDataButton(body).TL(0f, y + ((n + 1) / 2) * (bh + gap), 2 * bw + 20f, bh);
         }
 

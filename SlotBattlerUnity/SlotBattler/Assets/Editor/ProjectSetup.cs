@@ -59,7 +59,7 @@ namespace SB.EditorTools
         {
             // SB_AUTOPLAY_SCENE=BattleTest / SlotTest runs that test scene instead of the game
             string scene = System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_SCENE");
-            EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "SampleScene" : scene) + ".unity");
+            EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "Game" : scene) + ".unity");
             EditorApplication.EnterPlaymode();
         }
 

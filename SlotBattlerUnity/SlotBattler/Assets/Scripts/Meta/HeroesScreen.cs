@@ -67,11 +67,11 @@ namespace SB
             int owned = 0, total = 0;
             foreach (var d in Db.Heroes)
             {
-                if (filter.HasValue && d.role != filter.Value) continue;
+                if (Meta.InTeam(d.id) || (filter.HasValue && d.role != filter.Value)) continue;
                 total++;
                 if (Save.GetHero(d.id) != null) owned++;
             }
-            string title = filter.HasValue ? MetaUi.RoleName(filter.Value) : "Heroes";
+            string title = filter.HasValue ? MetaUi.RoleName(filter.Value) : "Reserves";
             UI.Label(list.transform, title + "  <#ffd76e>" + owned + "/" + total + "</>", 3, Pal.Cream, TextAnchor.MiddleRight, true, true).Px(177, 7, 166, 28);
             Grid(home, box, listY + 39f, gh, false);
         }

@@ -154,19 +154,21 @@ namespace SB
             if (u.Has("chain_spark")) { Chain(u, t, dmg); return; }
             bool frost = u.Has("frost_arrows");
             string sprite = frost ? "arrow_frost" : u.hero.id == "H_BOW" && u.form >= 3 ? "arrow_leaf" : u.hero.proj;
-            Shoot(u, t, sprite, 14f, p => ArrowHit(u, p.target, dmg, frost, sprite, u.Has("ricochet") ? 2 : 0));
+            Shoot(u, t, sprite, 14f, p => ArrowHit(u, p, dmg, frost, sprite, u.Has("ricochet") ? 2 : 0));
             if (u.Has("arcane_focus") && u.basicCount % 4 == 0) Burst(u, t, dmg);
         }
 
+        // Whatever a shot blows up is measured from the shot itself (p.pos), not from the feet of its target: that is where the blast is seen.
         void Burst(Unit u, Unit t, float dmg) => Shoot(u, t, "orb_arcane", 11f, p =>
         {
-            Vector2 at = p.to - new Vector2(0, 0.6f);
+            Vector2 at = p.pos;
             onAreaVfx?.Invoke("blast_arcane", at, 1.4f);
             foreach (var e in DamageRadius(enemies, at, 1.4f)) Damage(u, e, dmg * 1.2f, DmgKind.Skill);
         }).scale = 1.6f;
 
-        void ArrowHit(Unit u, Unit t, float dmg, bool frost, string sprite, int bounces)
+        void ArrowHit(Unit u, Projectile shot, float dmg, bool frost, string sprite, int bounces)
         {
+            var t = shot.target;
             if (t == null || t.dead) return;
             float k = 1f;
             if (u.Has("eagle_eye")) k += 0.45f * Mathf.Clamp01((Vector2.Distance(u.pos, t.pos) - 2f) / 6f);
@@ -175,8 +177,8 @@ namespace SB
             Damage(u, t, dmg * k, DmgKind.Basic); OnHeroHit(u, t);
             if (u.hero.id == "H_MAGE")
             {
-                onAreaVfx?.Invoke("blast_arcane_s", at, 1.1f);
-                foreach (var e in DamageRadius(enemies, at, 1.1f)) if (e != t) Damage(u, e, dmg * 0.5f, DmgKind.Basic);
+                onAreaVfx?.Invoke("blast_arcane_s", shot.pos, 1.1f);
+                foreach (var e in DamageRadius(enemies, shot.pos, 1.1f)) if (e != t) Damage(u, e, dmg * 0.5f, DmgKind.Basic);
             }
             else onVfx?.Invoke("hit_spark", at + Chest, 1f);
             if (frost) Slow(t, 0.35f, 2f);
@@ -184,7 +186,7 @@ namespace SB
             if (bounces <= 0) return;
             var l = Closest(at, 4f, t);
             if (l.Count == 0) return;
-            var pr = Shoot(u, l[0], sprite, 14f, p => ArrowHit(u, p.target, dmg * (bounces == 2 ? 0.65f : 1f), frost, sprite, bounces - 1));
+            var pr = Shoot(u, l[0], sprite, 14f, p => ArrowHit(u, p, dmg * (bounces == 2 ? 0.65f : 1f), frost, sprite, bounces - 1));
             pr.pos = pr.from = at + Chest;
         }
 
@@ -364,7 +366,7 @@ namespace SB
                     Strike(u, () =>
                     {
                         var l = Closest(u.pos, u.range + 2f);
-                        for (int i = 0; i < 5 && l.Count > 0; i++) Shoot(u, l[i % l.Count], sprite, 13f, p => ArrowHit(u, p.target, dmg, frost, sprite, 0)).bow = 0.65f * (2 - i);      // they fan out, also when all five go for one enemy
+                        for (int i = 0; i < 5 && l.Count > 0; i++) Shoot(u, l[i % l.Count], sprite, 13f, p => ArrowHit(u, p, dmg, frost, sprite, 0)).bow = 0.65f * (2 - i);      // they fan out, also when all five go for one enemy
                     });
                     onSfx?.Invoke("skill_cast");
                     return true;
@@ -420,7 +422,7 @@ namespace SB
                     float dmg = u.Atk * 2.1f, burn = u.Atk * 0.25f;
                     Strike(u, () => Shoot(u, t.dead ? Nearest(u, enemies) ?? t : t, "fireball", 10f, p =>
                     {
-                        Vector2 at = p.to - new Vector2(0, 0.6f);
+                        Vector2 at = p.pos;
                         onAreaVfx?.Invoke("blast_m", at, 1.7f); onSfx?.Invoke("explosion");
                         foreach (var e in DamageRadius(enemies, at, 1.7f)) { Damage(u, e, dmg, DmgKind.Skill); AddDot(u, e, "burn", burn, 3f, 1); }
                     }));

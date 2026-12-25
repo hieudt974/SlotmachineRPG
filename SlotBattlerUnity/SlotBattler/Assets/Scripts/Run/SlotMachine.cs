@@ -20,8 +20,16 @@ namespace SB
         public bool[] changed;
         public List<LineHit> hits;
         public int nudgeCol;
+        public int swapCell;                // Crooked Fang: the cell that changed places with the center
         public bool[] gone;                 // cells that were cleared before the drop (Cascade, Bomb)
         public int[] fall;                  // how many rows each symbol of the new board falls
+    }
+
+    /// Fixed results for the slot test (SlotLab): the next boards, then the next single symbols (Witch's Torch, drops).
+    public class SlotScript
+    {
+        public readonly Queue<int[]> boards = new Queue<int[]>();
+        public readonly Queue<int> symbols = new Queue<int>();
     }
 
     /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
@@ -59,6 +67,7 @@ namespace SB
         public bool golden;                          // the spin on screen is a golden one (Golden Lever)
         public SlotForce forceNext = SlotForce.None; // tutorial scripting
         public int[] forcedBoard;                    // slot test scene: the next spin lands on exactly this board
+        public SlotScript script;                    // card test only: set = these results come up and nothing is rescued by pity
         // dev stats (balance bot): spins that hit on their own, by pity, by a card
         public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
         /// A nudge that would make a new line on the current board (UI hint).
@@ -100,10 +109,11 @@ namespace SB
             return 0;
         }
 
-        int RollSymbol(float[] w) => Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
+        int RollSymbol(float[] w) => script != null && script.symbols.Count > 0 ? script.symbols.Dequeue() : Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
 
         public int[] RollBoard()
         {
+            if (script != null && script.boards.Count > 0) return (int[])script.boards.Dequeue().Clone();
             var w = HeroChances();
             var b = new int[9];
             for (int i = 0; i < 9; i++) b[i] = RollSymbol(w);
@@ -319,7 +329,7 @@ namespace SB
                 for (int attempt = 0; attempt < 60 && !ok; attempt++) ok = BuildNudgeBoard(b);
                 if (!ok) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
             }
-            else if (!natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
+            else if (script == null && !natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
             {
                 BuildHit(b); pity = true;
                 run.rescuedThisWave = true;
@@ -487,6 +497,7 @@ namespace SB
             var ch = new bool[9]; ch[cell] = ch[Center] = true;
             Swap(board, cell); Swap(ids, cell);
             var st = Snap(StepKind.Patch, "slot_crooked_fang", ch, Collect());
+            st.swapCell = cell;
             if (st.hits.Count > 0) run.hitsThisWave++;
             FindHint();
             return st;

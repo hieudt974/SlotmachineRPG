@@ -392,7 +392,7 @@ namespace SB
                     UI.Label(row.transform, MetaArt.StarsInTier(s.star).ToString(), 3, Color.white, TextAnchor.MiddleLeft, true, true).Px(127, 7, 16, 22);
                     int ns = Db.EvolveSoul(s.star + 1), nm = Db.EvolveMedal(s.star + 1);
                     var cost = new List<RectTransform>();
-                    if (ns > 0) cost.Add(MetaArt.Chip(row.transform, "soul", s.souls + "/" + ns, Color.white));
+                    if (ns > 0) cost.Add(MetaArt.SoulChip(row.transform, d, s.souls + "/" + ns, Color.white));
                     if (nm > 0) cost.Add(MetaArt.Chip(row.transform, MetaUi.MedalIcon(d.role), Meta.Medals(d.role) + "/" + nm, Color.white));
                     MetaUi.Row(cost, 12f, 0f, 0.5f, 201f * 3f, 0f);
                     var go = UI.Btn(row.transform, "btn_yellow", "GO", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, d.id); }, 3).Px(262, 4, 62, 28);

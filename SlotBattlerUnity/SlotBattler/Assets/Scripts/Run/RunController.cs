@@ -292,6 +292,7 @@ namespace SB
         public void StartBattle()
         {
             if (phase != RunPhase.Ready || spinning) return;
+            if (lab) { UI.Toast("No battles in the card test"); return; }
             if (run.units.Count == 0) { UI.Toast("You need at least 1 hero on the field!"); Sfx.Play("error"); return; }
             if (run.tutorial && tutStep < TutFreeSpins && run.wave == 1) return;
             if (NextPick() != null) { ShowEvolve(); return; }   // tapped BATTLE before the popup came up
@@ -332,6 +333,7 @@ namespace SB
             if (disposed) return;
             float dt = Time.deltaTime;
             TickEvolve();
+            PulseSwapRims();
             // slot markers fade
             float glow = dragging ? 1f : 0f;
             if (!Mathf.Approximately(marksAlpha, marksTarget) || !Mathf.Approximately(marksGlow, glow))
@@ -340,9 +342,9 @@ namespace SB
                 marksGlow = Mathf.MoveTowards(marksGlow, glow, Time.unscaledDeltaTime * 6f);
                 for (int i = 0; i < zoneMarks.Count; i++) { var c = zoneMarks[i].color; c.a = Mathf.Min(1f, zoneAlpha[i] * (1f + 1.5f * marksGlow)) * marksAlpha; zoneMarks[i].color = c; }
             }
-            if (shakeT > 0)
+            if (shakeT > 0 && Tw.Dt > 0)
             {
-                shakeT -= Time.unscaledDeltaTime;
+                shakeT -= Tw.Dt;
                 Game.I.world.localPosition = shakeT > 0 ? new Vector3(Random.Range(-0.12f, 0.12f), Random.Range(-0.12f, 0.12f), 0) : Vector3.zero;
             }
             if (phase == RunPhase.Battle && sim != null)
@@ -358,7 +360,7 @@ namespace SB
             {
                 if (bview != null) bview.Tick(dt);
                 foreach (var p in run.units)
-                    if (p.view != null && p.view.unit == null) p.view.TickIdle(Time.unscaledDeltaTime);
+                    if (p.view != null && p.view.unit == null) p.view.TickIdle(Tw.Dt);
             }
         }
 
@@ -392,7 +394,7 @@ namespace SB
             RefreshPurse();
             Meta.Track("wave");
             Sfx.Play("wave_clear");
-            Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", (ess > 0 ? "+" + ess + " Essence" : "") + (stored > 0 ? "   Chalice +" + stored + " gold" : ""), Pal.Gold);
+            WaveClearBanner(heroesDown, ess, stored);
             // wait for the effects to finish, then heroes teleport home, revived and healed
             Tw.Delay(WaveEndWait, () =>
             {
@@ -417,6 +419,9 @@ namespace SB
                 if (last) ShowResult(true); else ShowCards(run.WaveKind != WaveType.Normal);
             });
         }
+
+        void WaveClearBanner(bool heroesDown, int ess, int stored) =>
+            Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", (ess > 0 ? "+" + ess + " Essence" : "") + (stored > 0 ? "   Chalice +" + stored + " gold" : ""), Pal.Gold);
 
         void NextWave()
         {

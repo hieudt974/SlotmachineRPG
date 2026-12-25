@@ -99,7 +99,7 @@ namespace SB
                 case "heavy_bolt": return "Aims a heavy bolt at the hero furthest away.";
                 case "heal_slam": return "Slams the ground and heals.";
                 case "blink": case "boss_blink": return "Jumps onto your weakest hero.";
-                case "boss_breath": return "Breathes fire in a cone. It keeps burning.";
+                case "boss_breath": return "Breathes fire in a cone: five hits, and it keeps burning.";
                 case "wail": return "Wails: heroes around move and attack 40% slower.";
                 case "barrage": return "Throws three bombs at random heroes.";
                 case "shaman": return "Heals and shields the other monsters.";

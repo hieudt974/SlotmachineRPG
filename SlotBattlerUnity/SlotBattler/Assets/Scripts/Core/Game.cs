@@ -57,7 +57,11 @@ namespace SB
         void Start()
         {
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == BattleSandbox.SceneName) { BattleSandbox.Begin(); return; }
-            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SlotSandbox.SceneName) { SlotSandbox.Begin(); return; }
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == SlotSandbox.SceneName)
+            {   // SB_AUTOPLAY_CASES: the automated check of the card test runs here instead
+                if (SlotLab.CheckCases != null) SlotLab.Begin(); else SlotSandbox.Begin();
+                return;
+            }
             if (!Save.HasFlag("ftue_done")) StartRun(1);   // first launch goes straight into the tutorial battle
             else ShowHome();
         }
@@ -186,6 +190,7 @@ namespace SB
                 Tutorial.Clear();
                 Popup.CloseAll();
                 if (run) { run.Dispose(); run = null; }
+                SlotLab.Close();
                 if (home) Destroy(home.gameObject);
                 home = UI.Rect(screenLayer, "Home").Fill().gameObject.AddComponent<HomeScreen>();
                 Sfx.Music("music_home");
@@ -193,6 +198,18 @@ namespace SB
         }
 
         public void StartRun(int camp) => StartRun(camp, false);
+
+        /// Debug: the slot machine with every card effect on demand.
+        public void StartSlotLab()
+        {
+            Transition(() =>
+            {
+                Tutorial.Clear();
+                Popup.CloseAll();
+                if (home) { Destroy(home.gameObject); home = null; }
+                SlotLab.Begin();
+            });
+        }
 
         /// Debug: forget everything and start over with the tutorial, as on the first launch.
         public void ClearDataAndRestart() => StartRun(1, true);
@@ -206,6 +223,7 @@ namespace SB
                 Popup.CloseAll();
                 if (home) { Destroy(home.gameObject); home = null; }
                 if (run) { run.Dispose(); run = null; }
+                SlotLab.Close();
                 if (wipe)
                 {   // only now: the old screen is gone and cannot write into the new save any more
                     Save.Reset();

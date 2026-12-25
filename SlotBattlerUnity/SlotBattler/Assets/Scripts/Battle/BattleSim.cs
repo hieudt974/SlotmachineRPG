@@ -269,6 +269,8 @@ namespace SB
         internal bool PreviewAction(SkillInst skill, bool cast)
         {
             previewActor.target = previewTarget;
+            float dx = previewTarget.pos.x - previewActor.pos.x;
+            if (Mathf.Abs(dx) > 0.05f) previewActor.facing = Mathf.Sign(dx);
             if (cast) return TryCastSkill(previewActor, skill);
             BasicAttack(previewActor, previewTarget);
             return true;
@@ -297,6 +299,7 @@ namespace SB
             if (u.hitFlash > 0) u.hitFlash -= dt;
             if (u.animAttackT > 0) u.animAttackT -= dt;
             if (u.releaseT >= 0) u.releaseT += dt;
+            if (u.breathT > 0) { u.breathT -= dt; if (u.releaseT >= 0.4f) u.releaseT -= 0.3f; }      // the frames with the open jaws, over and over
             if (u.strike != null && !u.WindingUp) { FireStrike(u); if (u.dead) return; }
             for (int i = u.buffs.Count - 1; i >= 0; i--)
             {
@@ -724,7 +727,7 @@ namespace SB
             {
                 if (u.enemy.splash > 0)
                 {
-                    Vector2 at = p.to - new Vector2(0, 0.6f);
+                    Vector2 at = p.pos;
                     onAreaVfx?.Invoke(u.enemy.id, at, u.enemy.splash);
                     onSfx?.Invoke("hit_heavy");
                     foreach (var h in DamageRadius(heroes, at, u.enemy.splash)) Damage(u, h, dmg, DmgKind.Basic);
@@ -793,18 +796,18 @@ namespace SB
             return p;
         }
 
-        static readonly Vector2 PierceLift = new Vector2(0, 0.35f);      // how high a piercing shot flies: low, so that it is seen inside its lane
+        static readonly Vector2 PierceLift = new Vector2(0, 0.35f);      // how high a piercing shot flies above the feet; its lane lies at the same height
 
         /// A shot that flies on through everyone in its lane. Each enemy is hit once, at the moment the shot gets there.
         Projectile Pierce(Unit u, Vector2 dir, float length, float halfWidth, string sprite, float speed, Action<Unit> hit)
         {
-            Vector2 a = u.pos, lift = PierceLift; var done = new HashSet<Unit>();
+            Vector2 a = u.pos + PierceLift; var done = new HashSet<Unit>();
             onDamageArea?.Invoke(AreaShape.Line, a, dir, length, halfWidth);
-            var pr = ShootAt(u, a + dir * length + lift, sprite, speed, null);
-            pr.from = pr.pos = a + dir * 0.5f + lift;
+            var pr = ShootAt(u, a + dir * length, sprite, speed, null);
+            pr.from = pr.pos = a + dir * 0.5f;
             pr.onMove = p =>
             {
-                float front = Vector2.Dot(p.pos - lift - a, dir);
+                float front = Vector2.Dot(p.pos - a, dir);
                 foreach (var e in InLine(enemies, a, dir, front, halfWidth, false))
                     if (Vector2.Dot(e.pos - a, dir) >= front - 1.4f && done.Add(e)) hit(e);
             };
