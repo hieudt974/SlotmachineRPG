@@ -132,7 +132,6 @@ namespace SB
                 p.Mid(PxCanvas.Of("s/" + MetaUi.RoleIcon(d.role)), x + 9, 83);
                 p.Rect(x + 40, 115, 18, 13, Pal.Ink, 0.8f);
                 p.Text(Save.GetHero(d.id).level.ToString(), x + 49, 126, 13, Pal.Yellow, 1);
-                if (on) p.Mid(PxCanvas.Of(Art.UI("slot_arrow")), x + 31, 138 + Mathf.Round(Mathf.Sin(now * 6f) * 1.5f));
             }
 
             // ---- the trade ----
@@ -145,6 +144,8 @@ namespace SB
             Row(p, 1, "ATK", Mathf.RoundToInt(a.atk * ka), Mathf.RoundToInt(b.atk * kb));
             Row(p, 2, "HP", Mathf.RoundToInt(a.hp * ka), Mathf.RoundToInt(b.hp * kb));
             Row(p, 3, "ARMOR", Mathf.RoundToInt(a.amr * ka), Mathf.RoundToInt(b.amr * kb));
+            // the pointer under the picked reel comes last: it hangs over the panel of the trade
+            p.Mid(PxCanvas.Of(Art.UI("slot_arrow")), 14 + OutSlot * 67 + 31, 138 + Mathf.Round(Mathf.Sin(now * 6f) * 1.5f));
         }
 
         static void Side(PxCanvas p, HeroDef d, float x, string caption, Color c, float t)

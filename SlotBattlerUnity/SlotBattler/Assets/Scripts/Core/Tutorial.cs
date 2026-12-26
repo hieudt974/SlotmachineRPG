@@ -159,9 +159,8 @@ namespace SB
 
         void Animate()
         {
-            bool talk = t < TalkTime && Mathf.Repeat(t, 0.24f) < 0.12f;
-            bool blink = t >= TalkTime && Mathf.Repeat(t, 2.8f) > 2.66f;
-            face.sprite = FieldSkin.Panel(talk ? "guide_joker_talk" : blink ? "guide_joker_blink" : "guide_joker");
+            bool blink = t >= TalkTime && Mathf.Repeat(t, 2.8f) > 2.66f;      // his mouth stays still
+            face.sprite = FieldSkin.Panel(blink ? "guide_joker_blink" : "guide_joker");
             ticks.gameObject.SetActive(t < TalkTime && Mathf.Repeat(t, 0.5f) < 0.32f);
         }
 
@@ -183,7 +182,7 @@ namespace SB
             // a popup (pause menu, hero evolution) has the word: these steps wait behind it
             if (hintOnly || pair != null)
             {
-                bool wait = Popup.open.Count > 0;
+                bool wait = Popup.open.Count > 0 || CutIn.On;
                 group.alpha = wait ? 0f : 1f;
                 group.blocksRaycasts = !wait && !hintOnly;
             }

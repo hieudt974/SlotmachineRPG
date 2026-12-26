@@ -1,5 +1,6 @@
 """UI kit, icons, skill tiles, slot cards, slot machine, gacha machine, home atlas.
-python build_ui.py [ui,icons,home,meta]      sizes are logical pixels (3 canvas units), files hold K texels per logical pixel
+python build_ui.py [ui,icons,home,meta] [name,name]      the names keep only the files with one of them in their path
+    sizes are logical pixels (3 canvas units), files hold K texels per logical pixel
 """
 import json, sys
 import icons as Q
@@ -7,6 +8,7 @@ from kit import *
 from weapons import *
 from heroes import crown
 
+flt = sys.argv[2].split(",") if len(sys.argv) > 2 else None
 part = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else {"ui", "icons", "home", "meta"}
 OUT = []                                      # (svg in texels, w, h, path)
 NAVY, NAVY2, WELL, LINE = "#4a55a4", "#6a77cc", "#2b3166", "#1a1c3c"
@@ -38,7 +40,7 @@ if "ui" in part:
     both("bar_bg", 24, 24, rr(0, 0, 24, 24, 7, INK) + rr(1.8, 1.8, 20.4, 20.4, 5.4, "#3a3f6c")); both("bar_fill_white", 16, 16, rr(0, 0, 16, 16, 4.6, "#d6d6dc") + rr(0, 0, 16, 11, 4.6, "#ffffff"), ("UI/",))
     both("ring_white", 48, 48, L(R(3, 3, 42, 42, 9), INK, 5.6) + L(R(3, 3, 42, 42, 9), "#ffffff", 3.2), ("UI/",))
     both("round_white", 24, 24, rr(0, 0, 24, 24, 6, "#ffffff"), ("UI/",))
-    both("badge_red", 16, 16, F(E(8, 8, 7.8), INK) + F(E(8, 8, 6.4), "#ff3b3b") + F(E(6, 5.4, 1.9, 1.4), "#fff", .8) + L("M8,5 V8.6", "#fff", 2.3) + F(E(8, 11.6, 1.25), "#fff"))
+    both("badge_red", 16, 16, F(E(8, 8, 7.8), INK) + F(E(8, 8, 6.4), "#ff3b3b") + L("M8,5 V8.6", "#fff", 2.3) + F(E(8, 11.6, 1.25), "#fff"))
     for n in ("common", "rare", "epic", "legendary"):
         c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#3f4990"))
     for n in ("common", "uncommon", "rare", "legendary"):
@@ -63,26 +65,28 @@ if "ui" in part:
     both("slot_frame", 190, 190, frame)
 if "icons" in part:
     for n, s in Q.I.items():
-        size = dict(chest_closed=40, chest_open=40, hand=40, key_summon=40, soul=40, bag=40, patrol=32).get(n, 28); v = g(s, 50, 50, .93)
+        size = dict(chest_closed=40, chest_open=40, hand=40, key_summon=40, shard=40, bag=40, patrol=32).get(n, 28); v = g(s, 50, 50, .93)
         if n.startswith("flag_"): add(f"Icons/Field/{n}.png", 20, 24, g(s, 10, 12.4, .225)); continue
         for d in (("Icons/Field/",) if n.startswith("kind_") else ("Icons/", "Icons/Field/")): add(f"{d}{n}.png", size, size, g(g(Q.I["key_summon"], 50, 50, .93) if (d, n) == ("Icons/Field/", "bag") else v, 0, 0, size / 100))      # the camp skin shows a key where the others show a purse
+    for n in Q.HC: add(f"Icons/shard_{n[2:].lower()}.png", 40, 40, g(Q.SHARD(n[2:].lower()), 20, 20, .385))
     own = Q.skill_owner()
     for n, f in Q.SK.items():
         s = g(clip(R(-49, -49, 98, 98, 20), Q.tile(Q.HC[own[n]]) + g(f(), 0, 0, .82)) + L(R(-46, -46, 92, 92, 17), INK, 7), 20, 20, .4)
         for d in ("Skills/", "Skills/Field/"): add(f"{d}{n}.png", 40, 40, s)
     for n, f in Q.CD.items():
         s = f()
-        if n == "slot_greedy_tail": s = g(__import__("foes").foxtail(Q.rig_pose()), 34, 34, .84) + g(Q.I["gold"], -20, 26, .42)
+        if n == "slot_greedy_tail": s = g(__import__("foes").foxtail(Q.rig_pose()), 61.5, 35.5, .84) + g(Q.I["gold"], 7.5, 27.5, .42)      # tail and coin together sit in the middle
         for d in ("Cards/", "Cards/Field/"): add(f"{d}{n}.png", 40, 40, g(s, 20, 20, .37))
         if n != "card_generic": add(f"Cards/Field/small_{n}.png", 20, 20, g(s, 10, 10, .185), 6)
 if "home" in part:
     # one atlas of 1280 x 1280; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
-    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot leaf".split(); s = ""
-    sub = dict(key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + F(E(-10, -13, 9, 7), "#fff", .8) + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"),
-               leaf="".join(g(S(C((0, 0), (-9, -16), (0, -34), (9, -16)), GOLD, GOLD_D, 6, (-2, -3)), 14 - abs(i - 2) * 9, 34 - i * 17, 1, 62 - i * 14) for i in range(5)))
-    for i, n in enumerate(names): s += g(sub.get(n) or Q.I[n], i % 6 * 200 + 100, i // 6 * 200 + 100, 1.86)
+    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot".split(); s = ""
+    sub = dict(key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"))
+    for i, n in enumerate(names): x, y = i % 6 * 200, i // 6 * 200; s += clip(R(x + 1, y + 1, 198, 198, 0), g(sub.get(n) or Q.I[n], x + 100, y + 100, dict(chest_closed=1.76, patrol=1.76, helmet=1.76, gold=1.8).get(n, 1.86)))      # nothing may run over into the next cell
     def plate(c, edge, lip, x, w=200, h=200, r=50): return g(rr(0, 0, w, h, r, INK) + rr(9, 9, w - 18, h - 18, r - 8, lip) + rr(9, 9, w - 18, h - 32, r - 8, edge) + rr(16, 16, w - 32, h - 46, r - 14, c), x, 620)
     s += plate("#6f7ee8", "#a5b2ff", "#4a55a4", 10) + plate(NAVY, NAVY2, "#363d7c", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
+    # the floating currencies at (10, 840), 1.5 texels per canvas unit: pill (nine-slice, border 40), round plate of the gear, line beside "CAMP 4"
+    s += rr(10, 840, 120, 93, 30, INK) + rr(19, 849, 102, 75, 22, "#262c56") + F(E(210, 900, 60), INK) + F(E(210, 900, 51), "#262c56") + rr(290, 840, 108, 22, 11, INK) + rr(296, 846, 96, 10, 5, "#fff6e0")
     OUT.append((s, 1280, 1280, "UI/home_atlas.png"))
 if "meta" in part:
     sheets = []; x = y = 0; cells = ""
@@ -102,6 +106,7 @@ if "meta" in part:
     add("Meta/gacha_machine.png", 236, 322, m); sheets.append(dict(name="machine", file="gacha_machine", fw=236, fh=322, fps=0, loop=False, px=0, py=0, frames=[dict(x=0, y=0, w=236, h=322, ox=0, oy=0)]))
     (TMP).mkdir(exist_ok=True); (TMP / "meta_ui.json").write_text(json.dumps(sheets))
 
+if flt: OUT = [o for o in OUT if any(f in o[3] for f in flt)]
 seen = {}
 for s, w, h, p in OUT: seen.setdefault((s, w, h), []).append(p)
 ims = render(list(seen), workers=4)

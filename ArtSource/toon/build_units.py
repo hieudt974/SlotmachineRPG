@@ -1,5 +1,6 @@
 """Builds every unit: Art/Units (sheets, icons, faces, units.json), Art/Slot (hero symbols), Art/Home/Walk (back view of the march).
 python build_units.py [filter,filter]      a filter only redraws matching units and keeps the rest of units.json
+python build_units.py faces                only the faces (head and shoulders) of the heroes
 python build_units.py shard=0/4 [filter]   one of 4 independent parts (run them side by side), then: python build_units.py merge
 """
 import json, math, sys, time
@@ -23,6 +24,28 @@ def clips(u, name):
     if name.startswith("hero_bow") and name[-1] != "1": c["powerShot"] = rig.power()
     return c
 
+def symbol(im, x0, sx, N=164, m=9):
+    """slot symbol: the whole head in the middle of the cell. The FACE is centred, not the outline: feathers, hat tips and knots
+    stick out on one side. x0: the origin of the drawing in the image"""
+    b = im.getbbox(); f = im.crop(b); ax = x0 - b[0] + 3 * sx * 1.5; fit = min((N - 2 * m) / f.width, (N - 2 * m) / f.height, 1)
+    s = max(min((N / 2 - 2) / max(ax, f.width - ax), fit), fit * .86)          # a long tail may push the face a little rather than shrink it
+    q = f.resize((round(f.width * s), round(f.height * s)), Image.LANCZOS); o = Image.new("RGBA", (N, N)); o.paste(q, (min(max(round(N / 2 - ax * s), 1), N - 1 - q.width), round((N - q.height) / 2))); return o
+
+def bust_svg(u): return clip(R(-420, -480, 940, 452, 0), draw({**bare(u), "feet": None, "noshadow": 1, "behind": u.get("bustback"), "under": None, "front": None}, Pose()))
+
+def bust(im, x0, sx, N=144, m=3):
+    """head and shoulders on the lower edge of the cell, the FACE in the middle like in symbol(): what sticks out on one side makes it smaller, never pushes it"""
+    b = im.getbbox(); f = im.crop(b); ax = x0 - b[0] + 3 * sx * 1.5
+    s = min((N / 2 - m) / max(ax, f.width - ax), (N - m) / f.height, 1)
+    q = f.resize((round(f.width * s), round(f.height * s)), Image.LANCZOS); o = Image.new("RGBA", (N, N)); o.paste(q, (round(N / 2 - ax * s), N - q.height)); return o
+
+def save_face(n, u, g): save(pad4(bust(g["ims"][0], g["at"][0], u.get("size", (1, 1))[0])), ART / f"Units/{n}_face.png")
+
+def faces():
+    G = [dict(name=n, svgs=[bust_svg(u)], k=1.5, reach=(420, 480, 520, 230)) for n, u in U.items() if n.startswith("hero_")]; render_tight(G, workers=3)
+    for g in G: save_face(g["name"], U[g["name"]], g)
+    print(len(G), "faces")
+
 def main():
     t0 = time.time(); names = [n for i, n in enumerate(U) if (not flt or any(f in n for f in flt)) and (not shard or i % shard[1] == shard[0])]; G = []; jobs = []
     for n in names:
@@ -30,7 +53,7 @@ def main():
         def grp(svgs, k, r=reach): G.append(dict(name=n, svgs=svgs, k=k, reach=r)); return G[-1]
         ik = (.13 if boss else .32 * min(1.25, u.get("scale", 1))) * KI; noshadow = u if boss else {**u, "noshadow": 1}
         j = dict(n=n, u=u, ppu=ppu, KI=KI, clips={c: len(v) for c, v in cs.items()}, main=grp([draw(u, p) for v in cs.values() for p in v], k), body=grp([draw({**bare(u), "noshadow": 1}, Pose())], k), icon=grp([draw(noshadow, p) for p in cs["idle"]], ik))
-        if n.startswith("hero_"): j["face"] = grp([clip(R(-420, -480, 940, 452, 0), draw({**bare(u), "feet": None, "noshadow": 1, "behind": None}, Pose()))], 1.5); j["walk"] = [(g(draw({**u, "noshadow": 1}, replace(p, back=True)), 216, 252, .967), 432, 288) for p in cs["walk"]]
+        if n.startswith("hero_"): j["face"] = grp([bust_svg(u)], 1.5); j["symbol"] = grp([draw({**bare(u), "feet": None, "noshadow": 1, "behind": u.get("bustback"), "under": None}, Pose())], 1.5) if n.endswith("_f1") else None; j["walk"] = [(g(draw({**u, "noshadow": 1}, replace(p, back=True)), 216, 252, .967), 432, 288) for p in cs["walk"]]
         jobs.append(j)
     render_tight(G, workers=3 if shard else 5); W = [c for j in jobs for c in j.get("walk", ())]; wi = iter(render(W, workers=3)) if W else None
     print(len(names), "units drawn in %.0fs" % (time.time() - t0)); items = {}
@@ -49,9 +72,8 @@ def main():
         if u.get("boss"): it["skill"].update(hit=u["skill"][2], ms=u["skill"][3])
         items[n] = it
         if "face" in j:
-            f = j["face"]["ims"][0]; f = f.crop(f.getbbox())
-            for size, path, mg in ((144, f"Units/{n}_face.png", 3),) + (((162, f"Slot/{n[:-3]}.png", 6),) if n.endswith("_f1") else ()):
-                s = min((size - 2 * mg) / f.width, (size - mg) / f.height, 1.0); q = f.resize((round(f.width * s), round(f.height * s)), Image.LANCZOS); o = Image.new("RGBA", (size, size)); o.paste(q, ((size - q.width) // 2, size - q.height)); save(pad4(o), ART / path)
+            save_face(n, u, j["face"])
+            if j["symbol"]: save(pad4(symbol(j["symbol"]["ims"][0], j["symbol"]["at"][0], u.get("size", (1, 1))[0])), ART / f"Slot/{n[:-3]}.png")
             w = Image.new("RGBA", (432 * 8, 288))
             for q in range(8): w.paste(next(wi), (q * 432, 0))
             save(w, ART / f"Home/Walk/{n}.png")
@@ -67,4 +89,5 @@ def merge(parts):
 
 if A1 == "merge":
     fs = sorted(TMP.glob("units_*.json")); merge([json.loads(f.read_text(encoding="utf8")) for f in fs]); [f.unlink() for f in fs]
+elif A1 == "faces": faces()
 else: main()

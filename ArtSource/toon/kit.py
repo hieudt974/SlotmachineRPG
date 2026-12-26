@@ -88,6 +88,14 @@ def S(d, fill, st=None, sw=7, off=(-8, -9), shade=None, inner="", k=.8):
     st = st or line(fill); sh = shade or dark(fill, k, -.012)
     body = f'<path d="{d}" fill="{sh}"/><path d="{d}" fill="{fill}" transform="translate({off[0]} {off[1]})"/>{inner}'
     return clip(d, body) + (L(d, st, sw) if sw else "")
+def union(ds, fill, st=None, sw=8, off=(-8, -9), shade=None, inner="", k=.8):
+    """several shapes as ONE piece: a single outline around all of them, no seams where they meet (a tuft and its hat, ears and a head, hair and beard)"""
+    st = st or line(fill); sh = shade or dark(fill, k, -.012); i = "u%08x" % (zlib.crc32("".join(ds).encode()) & 0xffffffff)
+    return ("".join(L(d, st, sw * 1.5) for d in ds) + f'<clipPath id="{i}">' + "".join(f'<path d="{d}"/>' for d in ds) + f'</clipPath><g clip-path="url(#{i})">'
+            + "".join(F(d, sh) for d in ds) + f'<g transform="translate({off[0]} {off[1]})">' + "".join(F(d, fill) for d in ds) + f"</g>{inner}</g>")
+def turned(pts, x, y, a):
+    """points turned around (x, y) by a degrees"""
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); return [(x + (q - x) * c - (r - y) * s, y + (q - x) * s + (r - y) * c) for q, r in pts]
 def T(x, y, s, size, fill="#fff", rot=0, st=INK, sw=None, anchor="middle", drop=True, skew=0, sp=0):
     sw = size * .24 if sw is None else sw
     a = f'text-anchor="{anchor}" font-family="ToonFont" font-weight="900" font-size="{size}" letter-spacing="{sp}" stroke-linejoin="round"'

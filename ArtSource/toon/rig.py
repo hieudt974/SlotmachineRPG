@@ -24,6 +24,7 @@ class Pose:
     t: float = 0                          # 0..1 in the clip
     clip: str = "idle"
     back: bool = False                    # seen from behind
+    big: float = 1                        # size of what the left hand holds
 
 
 # ------------------------------------------------------------------ parts
@@ -67,25 +68,29 @@ def smear(r0, r1, a0, a1, col="#fff", op=.9):
 # ------------------------------------------------------------------ assembling
 def draw(u, p):
     """One frame. Keys of u (drawings may be strings or functions of the pose):
+    under: behind the feet too (a cape seen from the front), turns around the neck with the lag
     behind, body, front: move with the body; hat: on top, turns around hatAt with the lag; tail: behind, turns around tailAt
-    R, L: what the hands hold, drawn at the hand; Rat, Lat: hand places; Rrot, Lrot: rest turn; Rback/Lback: behind the body
+    R, L: what the hands hold, drawn at the hand; Rat, Lat: hand places; Ratback, Latback: the same seen from behind; Rrot, Lrot: rest turn; Rback/Lback: behind the body
     feet: colour or None; hc: hand colour; hr: hand radius; size: (sx, sy) of the body; fly: height above the ground"""
     call = lambda v: v(p) if callable(v) else (v or "")
     if "full" in u: return u["full"](p)
     sx, sy = u.get("size", (1, 1)); fly = u.get("fly", 0); fw = u.get("footw", 22)
     s = "" if u.get("noshadow") else f'<ellipse cx="3" cy="0" rx="{u.get("shw", 54 * sx) * (1 - min(.35, -p.y / 160) if p.y < 0 else 1):.1f}" ry="14" fill="#1d2a38" opacity=".26"/>'
+    m = f"translate({p.x:.1f} {p.y - fly:.1f}) rotate({p.lean:.1f}) scale({p.sx:.3f} {p.sy:.3f})"
+    if u.get("under") and not p.back: s += f'<g transform="{m}"><g transform="scale({sx:.3f} {sy:.3f})">{around(call(u["under"]), 0, -100, p.lag * .5)}</g></g>'
     if u.get("feet"):
         for side, f in ((-1, p.fL), (1, p.fR)): s += g(foot(u["feet"]), side * fw * sx + f[0] + p.x, f[1] + min(0, p.y * .55), 1, f[2])
     def at(key, off, rest):
         x, y = u.get(key + "at", (62, -46) if key == "R" else (-60, -44))
+        if p.back: x, y = u.get(key + "atback", (x, y))
         return x * sx + off[0], y * sy + off[1], u.get(key + "rot", rest) + off[2]
     def arm(key, off, rest):
         if key not in u and not u.get("hc"): return ""
         x, y, rot = at(key, off, rest); w = u.get(key)
         o = ""
-        if p.smear and key == u.get("swing", "R") and u.get("trail"):
+        if p.smear and p.clip != "bash" and key == u.get("swing", "R") and u.get("trail"):
             r0, r1, col = u["trail"]; o += g(smear(r0, r1, rot - 105, rot - 6, col, p.smear), x, y)
-        if w: o += g(call(w), x, y, u.get(key + "sc", 1), rot)
+        if w: o += g(call(w), x, y, u.get(key + "sc", 1) * (p.big if key == "L" else 1), rot)
         if u.get("hc") and not u.get(key + "nohand"): o += g(hand(u["hc"], u.get("hr", 15)), x, y)
         return o
     r, l = arm("R", p.R, 14), arm("L", p.L, 0)
@@ -100,9 +105,10 @@ def draw(u, p):
     if not p.back: b += call(u.get("front"))
     elif u.get("cape"): b += call(u["cape"])
     b = f'<g transform="scale({sx:.3f} {sy:.3f})">{b}</g>'
-    m = f"translate({p.x:.1f} {p.y - fly:.1f}) rotate({p.lean:.1f}) scale({p.sx:.3f} {p.sy:.3f})"
+    if p.clip == "bash" and p.smear: s += "".join(F(f"M{20 + p.x - 30 * (i % 2):.0f},{y - 7} Q-60,{y - 5} {-150 + 34 * (i % 2):.0f},{y} Q-60,{y + 5} {20 + p.x - 30 * (i % 2):.0f},{y + 7}Z", u["trail"][2], .9 * p.smear) for i, y in enumerate((-148, -112, -76, -40)))      # he shoots forward
     pre = (r if u.get("Rback") or p.back else "") + (l if u.get("Lback") or p.back else ""); post = ("" if u.get("Lback") or p.back else l) + ("" if u.get("Rback") or p.back else r)
-    if p.back: pre, post = l if u.get("Lfrontback") is None else "", r
+    if p.clip == "bash": pre, post = r, l          # the shield leads, the sword stays behind him
+    if p.back: pre, post = (l + r, "") if u.get("Rbehind") else (l if u.get("Lfrontback") is None else "", r)      # Rbehind: seen from behind, the body covers the right hand too
     s += f'<g transform="{m}">{pre}{b}{post}</g>'
     over = u.get("over")
     return s + (call(over) if over else "")
@@ -175,9 +181,14 @@ def attack(u):
                    dict(x=14, sx=1.06, sy=.94, lean=2, lag=6), dict(x=3, sx=.98, sy=1.02, lag=3)])
     raise KeyError(k)
 def bash():
-    """Shield Bash: coil, launch, slam (3 frames); the view moves the body"""
-    return [Pose(x=-8, sx=1.18, sy=.8, lean=-14, R=(-20, -6, -40), L=(26, 6, 0), lag=12, eye="mad", clip="bash"), Pose(x=6, y=-10, sx=1.2, sy=.86, lean=20, R=(-34, -8, -60), L=(92, -10, 0), lag=-24, eye="mad", mouth=.8, smear=.6, clip="bash", t=.4),
-            Pose(x=14, sx=1.12, sy=.92, lean=14, R=(-20, -10, -30), L=(104, -8, 0), lag=-10, eye="mad", mouth=1, smear=1, clip="bash", t=.8)]
+    """Shield Bash, 6 frames (Unit.Bash has their times): duck behind the shield, coil, fly, SLAM, press, stand up again. The view moves the body"""
+    k = [dict(x=-6, sx=1.08, sy=.9, lean=-8, R=(-30, 2, -50), L=(34, 2, -6), lag=8, eye="mad"),
+         dict(x=-18, sx=1.2, sy=.76, lean=-20, R=(-60, 4, -80), L=(20, 14, -14), big=1.05, lag=20, eye="mad", fL=(-10, 0, 0), fR=(12, 0, 0)),
+         dict(x=10, y=-20, sx=1.18, sy=.88, lean=27, R=(-98, 2, -118), L=(140, -30, -20), big=1.18, lag=-30, eye="mad", mouth=1, smear=1, fL=(-44, -16, 55), fR=(-30, -4, 40)),
+         dict(x=24, sx=1.12, sy=.9, lean=17, R=(-100, -8, -110), L=(146, -30, -12), big=1.62, lag=-36, eye="mad", mouth=1, fL=(-20, 0, 0), fR=(22, 0, 0)),
+         dict(x=20, sx=1.08, sy=.94, lean=12, R=(-84, -6, -90), L=(132, -20, -9), big=1.42, lag=14, eye="mad", mouth=.7, fL=(-16, 0, 0), fR=(18, 0, 0)),
+         dict(x=8, sx=.98, sy=1.03, lean=3, R=(-30, -4, -40), L=(56, -4, 0), big=1.1, lag=-6)]
+    return [Pose(clip="bash", t=i / 6, **q) for i, q in enumerate(k)]
 def power():
     """Power Shot: draw, charge, release"""
     return [Pose(x=-4, sx=1.06, sy=.94, lean=-6, R=(8, -6, 0), lag=6, eye="mad", clip="power"), Pose(x=-8, sx=1.12, sy=.88, lean=-11, R=(12, -8, 0), lag=10, eye="mad", mouth=.5, clip="power", t=.5, wing=1),

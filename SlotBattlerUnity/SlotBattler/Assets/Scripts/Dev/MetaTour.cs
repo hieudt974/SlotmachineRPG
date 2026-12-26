@@ -8,13 +8,13 @@ using UnityEngine.UI;
 namespace SB
 {
     /// Walks through the hero and summon screens by tapping the real buttons, checks the rules behind every tap and takes
-    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide for one part).
+    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide, =replay, =home, =views, =upgrade, =cutins, =small for one part).
     public static class MetaTour
     {
         static string Mode => Environment.GetEnvironmentVariable("SB_AUTOPLAY_META");
-        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide";
+        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide" || Mode == "rewards" || Mode == "replay" || Mode == "home" || Mode == "views" || Mode == "upgrade" || Mode == "cutins" || Mode == "small";
         static AutoPlay bot;
-        static int failed, passed;
+        static int failed, passed, pressed;      // pressed: buttons that shrank around their middle
 
         /// A player some days in: nine heroes, one still locked, a jackpot three summons away.
         public static void Profile(SaveData d)
@@ -48,7 +48,6 @@ namespace SB
                 {
                     bool hit = false;
                     foreach (var l in b.GetComponentsInChildren<PixelLabel>()) hit |= l.text == text;
-                    foreach (var l in b.GetComponentsInChildren<Text>()) hit |= l.text == text;      // the home screen (HomeUI)
                     if (!hit) continue;
                 }
                 if (nth-- == 0) return b;
@@ -68,7 +67,11 @@ namespace SB
             foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
             var top = hits.Count > 0 ? hits[0].gameObject.GetComponentInParent<Button>() : null;
             if (top != b) { Check("tap " + what, false, "covered by " + (hits.Count > 0 ? hits[0].gameObject.name : "nothing hit") + " at " + data.position); return false; }
+            Vector3 mid = rt.TransformPoint(rt.rect.center);
             ExecuteEvents.Execute(b.gameObject, data, ExecuteEvents.pointerDownHandler);
+            float slid = Game.I.canvasRT.InverseTransformVector(rt.TransformPoint(rt.rect.center) - mid).magnitude;
+            if (slid > 0.5f) Check(what + " shrinks around its middle", false, "it moved by " + slid);
+            else if (rt.localScale.x < 1f) pressed++;
             ExecuteEvents.Execute(b.gameObject, data, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.Execute(b.gameObject, data, ExecuteEvents.pointerClickHandler);
             return true;
@@ -98,6 +101,13 @@ namespace SB
             var home = Game.I.home;
             yield return Wait(0.8f);
             if (Mode == "quests") { yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
+            if (Mode == "rewards") { yield return Rewards(home); yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
+            if (Mode == "small") { yield return Small(home); End(finish); yield break; }
+            if (Mode == "views") { yield return Views(home); End(finish); yield break; }
+            if (Mode == "cutins") { yield return CutIns(); End(finish); yield break; }
+            if (Mode == "upgrade") { yield return Upgrades(home); End(finish); yield break; }
+            if (Mode == "home") { yield return Home(home); End(finish); yield break; }
+            if (Mode == "replay") { yield return Replay(home); End(finish); yield break; }
             if (Mode == "guide") { yield return Guide(); End(finish); yield break; }
             if (Mode == "summon") { yield return Summons(home); End(finish); yield break; }
 
@@ -142,25 +152,28 @@ namespace SB
             int souls = nyx.souls, medals = Save.D.medalAttacker;
             Tap("STAR UP", Find("STAR UP"));
             yield return Wait(0.62f); bot.Shot("detail_star_flying"); yield return Wait(0.6f); bot.Shot("detail_star_up");
+            var show = Top.root.GetComponentInChildren<StarUpShow>(); Check("star up show", show);
+            for (int i = 0; i < 2 && show; i++) { show.Tap(); yield return Wait(0.5f); }      // to the numbers, then back
             Check("star up", nyx.star == star + 1 && nyx.souls == souls - Db.EvolveSoul(star + 1) && Save.D.medalAttacker == medals - Db.EvolveMedal(star + 1), "star " + nyx.star);
             yield return Wait(2f);
             var forms = Hots(Top); Check("four forms", forms.Count == 4, forms.Count + ""); if (forms.Count == 4) Tap("form 4", forms[3]);
             yield return Wait(1f); bot.Shot("detail_form4");
-            var info = Top.root.GetComponentInChildren<ScrollRect>(); Check("a form shows its skills", info.content.anchoredPosition.y > 1f, "at " + info.content.anchoredPosition.y);
+            var info = Top.root.GetComponentInChildren<ScrollRect>(); Check("a form leaves the skill list where it is", Mathf.Abs(info.content.anchoredPosition.y) < 1f, "at " + info.content.anchoredPosition.y);
             Tap("next hero", Named("next")); yield return Wait(0.4f); bot.Shot("detail_next");
             foreach (var h in Db.Heroes)
             {   // every hero has to fit
                 if (Save.GetHero(h.id) == null) continue;
                 Popup.CloseAll(); HeroDetailPopup.Show(home, h.id); yield return Wait(0.35f); bot.Shot("sheet_" + h.name);
+                for (int f = 1; f <= Db.MaxForm; f++) { var tiles = Hots(Top); if (tiles.Count < f) break; Tap(h.name + " form " + f, tiles[f - 1]); yield return Wait(0.9f); bot.Shot("form_" + h.name + "_" + f); }      // feet in the middle of the pedestal
             }
             Popup.CloseAll(); HeroDetailPopup.Show(home, "H_HOOK"); yield return Wait(0.4f);
 
             // ---------------- change team ----------------
-            Tap("+ TEAM", Find("+ TEAM")); yield return Wait(0.4f);
+            Tap("Deploy", Find("Deploy")); yield return Wait(0.4f);
             Check("change team opens with that hero", TeamPage.IsOpen && TeamPage.InId == "H_HOOK" && Popup.open.Count == 0); bot.Shot("team"); Cost("change team");
             Tap("back to the hero", Named("back")); yield return Wait(0.3f);
             Check("back returns to the hero", !TeamPage.IsOpen && Popup.open.Count == 1); bot.Shot("team_back");
-            Tap("+ TEAM again", Find("+ TEAM")); yield return Wait(0.3f);
+            Tap("Deploy again", Find("Deploy")); yield return Wait(0.3f);
             Tap("reel 5", Hots()[4]); yield return Wait(0.15f); Check("reel picks who rests", TeamPage.OutSlot == 4);
             Tap("Mira card", Card("Mira")); yield return Wait(0.15f); Check("card picks who comes in", TeamPage.InId == "H_HEAL"); bot.Shot("team_picked");
             Check("no team heroes among the cards", NoTeamCards());
@@ -188,6 +201,43 @@ namespace SB
             End(finish);
         }
 
+        /// Rank up and star up picture by picture (30 a second), then the special cases: new look, first gold star, first platinum star, tall and short phones.
+        static IEnumerator Upgrades(HomeScreen home)
+        {
+            Save.D.gold = 900000; Save.D.tokenUp = 900; Save.D.tokenBreak = 900; Save.D.medalTanker = Save.D.medalAttacker = Save.D.medalSupport = 900;
+            foreach (var h in Save.D.heroes) h.souls = 50;
+            IEnumerator Film(string name, float sec, float every)
+            {
+                float t = 0f, next = 0f; int step = Mathf.RoundToInt(1f / 30f / Tw.Step);
+                while (t < sec)
+                {
+                    for (int i = 0; i < step; i++) { yield return null; t += Tw.Step; }
+                    if (t >= next) { bot.Shot(name + "_" + Mathf.RoundToInt(t * 1000f).ToString("0000")); next += every; }
+                }
+            }
+            StarUpShow Show() => Top.root.GetComponentInChildren<StarUpShow>();
+            Tw.Step = 1f / 60f;
+            HeroDetailPopup.Show(home, "H_KNIGHT"); yield return Film("idle", 0.3f, 1f);
+            var hs = Save.GetHero("H_KNIGHT"); int lv = hs.level;
+            Tap("RANK UP", Find("RANK UP")); yield return Film("rank", 1.6f, 0f);
+            Check("rank up", hs.level == lv + 1);
+            for (int i = 0; i < 4; i++) { Tap("RANK UP again", Find("RANK UP")); yield return Film("fast" + i, 0.17f, 0.12f); }
+            Check("quick taps all count", hs.level == lv + 5, "rank " + hs.level); yield return Film("fast_end", 1.5f, 9f);
+            Tap("STAR UP", Find("STAR UP")); yield return Film("star", 3.4f, 0f);
+            Check("star up, with a new look", hs.star == 4 && Show(), "star " + hs.star);
+            Show().Tap(); yield return Film("back", 1.6f, 0f); Check("the show is over", !Show());
+            foreach (var x in new[] { ("H_BLADE", 5), ("H_AXE", 10), ("H_BOW", 1), ("H_MAGE", 2), ("H_HOOK", 6), ("H_NECRO", 7), ("H_TINK", 11), ("H_HEAL", 15) })
+            {
+                Popup.CloseAll(); Save.GetHero(x.Item1).star = x.Item2; HeroDetailPopup.Show(home, x.Item1); yield return Film(x.Item1, 0.2f, 9f);
+                bot.Resize(x.Item1 == "H_BLADE" ? 2400 : x.Item1 == "H_AXE" ? 1800 : 1920); Popup.CloseAll(); yield return Film("resized", 0.2f, 9f); HeroDetailPopup.Show(home, x.Item1); yield return Film(x.Item1 + "_open", 0.2f, 9f);
+                Tap("STAR UP " + x.Item1, Find("STAR UP")); yield return Film(x.Item1, 1.3f, 0.12f);
+                Show().Tap(); yield return Film(x.Item1 + "_end", 0.3f, 0.2f); Show().Tap(); yield return Film(x.Item1 + "_back", 0.5f, 0.2f);
+                Check("one star more " + x.Item1, Save.GetHero(x.Item1).star == x.Item2 + 1 && !Show());
+                Tap("RANK UP " + x.Item1, Find("RANK UP")); yield return Film(x.Item1 + "_rank", 0.3f, 0.15f);
+            }
+            Tw.Step = 0f; Popup.CloseAll();
+        }
+
         /// The hero screens on phones from 16:9 to 22:9.
         static IEnumerator Phones(HomeScreen home)
         {
@@ -202,7 +252,7 @@ namespace SB
                     Vector2 lo = Game.I.cam.WorldToScreenPoint(rt.TransformPoint(rt.rect.min)), hi = Game.I.cam.WorldToScreenPoint(rt.TransformPoint(rt.rect.max));
                     if (lo.x < -1 || lo.y < -1 || hi.x > 1081 || hi.y > tall + 1) Check("on screen at " + tall + ": " + b.name, false, lo + " " + hi);
                 }
-                Tap("+ TEAM at " + tall, Find("+ TEAM")); yield return Wait(0.3f); bot.Shot("phone" + tall + "_team");
+                Tap("Deploy at " + tall, Find("Deploy")); yield return Wait(0.3f); bot.Shot("phone" + tall + "_team");
                 Tap("back at " + tall, Named("back")); yield return Wait(0.2f); Tap("back again at " + tall, Named("back")); yield return Wait(0.2f);
                 Check("back on the list at " + tall, !TeamPage.IsOpen && Popup.open.Count == 0);
             }
@@ -223,27 +273,202 @@ namespace SB
             Check("guided rank up and summon done", Save.HasFlag("tut_levelup") && Save.HasFlag("tut_summon"));
         }
 
+        /// The view of every camp on short and tall phones: nothing in it may look stretched.
+        static IEnumerator Views(HomeScreen home)
+        {
+            int was = bot.Tall; Save.D.campCleared = 6; home.SetViewCamp(1);
+            foreach (int tall in new[] { 1800, 1920, 2160, 2400, 2640 })
+            {
+                bot.Resize(tall); yield return Wait(0.3f);
+                for (int c = 1; c <= Db.Camps.Count; c++) { home.SetViewCamp(c); yield return Wait(0.2f); bot.Shot("view" + tall + "_camp" + c); }
+            }
+            bot.Resize(was); yield return Wait(0.2f); Check("all camps shown", Db.Camps.Count == 7 && home.viewCamp == 7);
+        }
+
+        /// The cut-ins of all evolutions: four moments of each, then one that plays through, one that is skipped, one on every kind of phone.
+        /// SB_AUTOPLAY_CUTINS=knight,mage: only these.
+        static IEnumerator CutIns()
+        {
+            var only = Environment.GetEnvironmentVariable("SB_AUTOPLAY_CUTINS"); int seen = 0, want = 0; double worst = 0;
+            foreach (var h in Db.Heroes)
+            {
+                if (!string.IsNullOrEmpty(only) && !("," + only + ",").Contains("," + h.art.Replace("hero_", "") + ",")) continue;
+                for (int form = 2; form <= Db.MaxForm; form++)
+                {
+                    want++;
+                    if (!CutIn.Play(h, form, null)) { Check("cut-in of " + h.name + " form " + form, false); continue; }
+                    seen++;
+                    foreach (float at in new[] { -0.12f, 0.1f, 0.3f, 0.8f })
+                    {
+                        var w = System.Diagnostics.Stopwatch.StartNew(); CutIn.I.Seek(CutIn.I.Beat + at); Canvas.ForceUpdateCanvases(); worst = Math.Max(worst, w.Elapsed.TotalMilliseconds);
+                        yield return null; bot.Shot("cut_" + h.name + "_" + form + "_" + (at < 0 ? "a" : at < 0.2f ? "b" : at < 0.5f ? "c" : "d"));
+                    }
+                    UnityEngine.Object.Destroy(CutIn.I.gameObject); yield return null;
+                }
+            }
+            Check("every evolution has its cut-in", seen == want && !CutIn.On, seen + " of " + want + ", slowest picture " + worst.ToString("0.0") + " ms");
+            // played through, in real time
+            var k = Db.Heroes[0]; int beats = 0; bool done = false; float t0 = Time.realtimeSinceStartup;
+            CutIn.Play(k, 2, () => done = true, () => beats++); float len = CutIn.I.Len;
+            Check("only one at a time", !CutIn.Play(k, 3, null));
+            while (!done && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            Check("plays to its end", done && beats == 1 && !CutIn.On, (Time.realtimeSinceStartup - t0).ToString("0.00") + " s for " + len.ToString("0.00"));
+            // a tap anywhere skips it
+            done = false; CutIn.Play(k, 4, () => done = true); yield return Wait(0.4f); t0 = Time.realtimeSinceStartup;
+            var data = new PointerEventData(EventSystem.current) { position = new Vector2(540, 300) }; var hits = new List<RaycastResult>();
+            foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
+            var top = hits.Count > 0 ? hits[0].gameObject.GetComponentInParent<CutIn>() : null; Check("it takes the taps", top);
+            if (top) ExecuteEvents.Execute(top.gameObject, data, ExecuteEvents.pointerDownHandler);
+            while (!done && Time.realtimeSinceStartup - t0 < 5f) yield return null;
+            Check("a tap skips it", done && Time.realtimeSinceStartup - t0 < 0.4f, (Time.realtimeSinceStartup - t0).ToString("0.00") + " s");
+            int was = bot.Tall;
+            foreach (int tall in new[] { 1800, 2400, 2640 })
+            {
+                bot.Resize(tall); yield return Wait(0.2f); CutIn.Play(Db.Heroes[Db.Heroes.Count - 1], 4, null); CutIn.I.Seek(CutIn.I.Beat + 0.7f); yield return null; bot.Shot("cut_tall" + tall); UnityEngine.Object.Destroy(CutIn.I.gameObject); yield return null;
+            }
+            bot.Resize(was); yield return Wait(0.2f);
+        }
+
+        /// Small things of the menus: the marching team is no button, the FPS switch, the pointer of Change Team, the still mouth of the Joker.
+        static IEnumerator Small(HomeScreen home)
+        {
+            var data = new PointerEventData(EventSystem.current) { position = Game.I.cam.WorldToScreenPoint(home.partyImages[0].rectTransform.TransformPoint(home.partyImages[0].rectTransform.rect.center)) };
+            var hits = new List<RaycastResult>();
+            foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
+            Check("a tap on a marching hero hits no button", !hits.Exists(h => h.gameObject.GetComponentInParent<Button>()));
+            Button Fps() { foreach (var b in Top.root.GetComponentsInChildren<Button>()) if (b.transform.parent.name == "fpsToggle") return b; return null; }
+            Tap("settings", Named("settings")); yield return Wait(0.4f);
+            Check("no FPS at first", !UnityEngine.Object.FindFirstObjectByType<FpsCounter>());
+            Tap("FPS on", Fps()); yield return Wait(1.2f); bot.Shot("fps_settings");
+            Check("FPS shown", UnityEngine.Object.FindFirstObjectByType<FpsCounter>()); Popup.CloseAll(); yield return Wait(0.2f); bot.Shot("fps_home");
+            TeamPage.Open(home, null); yield return Wait(0.4f); bot.Shot("team_arrow1");
+            Tap("reel 4", Hots()[3]); yield return Wait(0.3f); bot.Shot("team_arrow4"); TeamPage.Close(home); yield return Wait(0.2f);
+            Tutorial.Message("The Joker speaks,\nhis MOUTH stays still.", null);
+            bool still = true;
+            for (float t = 0; t < 1.6f; t += Time.unscaledDeltaTime)
+            {
+                foreach (var im in Game.I.canvas.GetComponentsInChildren<Image>()) if (im.name == "joker" && im.sprite && im.sprite.texture.name.Contains("talk")) still = false;
+                yield return null;
+            }
+            bot.Shot("joker"); Check("the mouth of the Joker stays still", still); Tutorial.Clear();
+            Tap("settings again", Named("settings")); yield return Wait(0.3f); Tap("FPS off", Fps()); yield return Wait(0.2f);
+            Check("FPS gone", !UnityEngine.Object.FindFirstObjectByType<FpsCounter>()); Popup.CloseAll();
+        }
+
+        /// The home screen: every tab on short and tall phones and below a notch, small and large numbers, the currencies during a summon.
+        static IEnumerator Home(HomeScreen home)
+        {
+            string[] names = { "summon", "heroes", "campaign", "quests" }; int was = bot.Tall;
+            IEnumerator Tabs(string tag)
+            {
+                for (int i = 0; i < 4; i++) { if (home.tab != i) Tap("tab " + names[i] + tag, home.TabButton(i)); yield return Wait(0.35f); bot.Shot("home" + tag + "_" + names[i]); }
+                Tap("tab campaign" + tag, home.TabButton(HomeScreen.TabCampaign)); yield return Wait(0.2f);
+            }
+            Save.D.energy = 12; Save.D.gold = 117; Save.D.diamond = 60; home.Refresh(); yield return Tabs("");
+            foreach (var t in new[] { "Check-in", "Enemies", "Rewards", "Patrol" })
+            {
+                Tap(t, Find(t)); yield return Wait(0.3f); Check(t + " opens", Popup.open.Count > 0); Popup.CloseAll(); yield return Wait(0.1f);
+            }
+            Tap("settings", Named("settings")); yield return Wait(0.3f); Check("settings open", Popup.open.Count > 0); Popup.CloseAll(); yield return Wait(0.1f);
+            Save.D.energy = 130; Save.D.gold = 812400; Save.D.diamond = 888800000;
+            for (int c = 1; c <= 5; c++) { home.SetViewCamp(c); yield return Wait(0.3f); bot.Shot("home_camp" + c); }
+            foreach (int tall in new[] { 1800, 2160, 2400, 2640 }) { bot.Resize(tall); yield return Wait(0.3f); yield return Tabs(tall.ToString()); }
+            // a notch of 110 canvas units: build the frame again below it
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            void Notch(float v)
+            {
+                typeof(HomeScreen).GetField("topInset", any).SetValue(home, v);
+                for (int i = home.transform.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(home.transform.GetChild(i).gameObject);
+                typeof(HomeScreen).GetMethod("BuildFrame", any).Invoke(home, null); home.Refresh();
+            }
+            bot.Resize(2400); Notch(110f); yield return Wait(0.3f); yield return Tabs("_notch");
+            foreach (string tag in new[] { "notch", "9x16" })
+            {
+                if (tag == "9x16") { bot.Resize(was); Notch(0f); yield return Wait(0.3f); }
+                Tap("tab summon", home.TabButton(HomeScreen.TabSummon)); yield return Wait(0.3f);
+                Save.D.keySummon = 30; Save.D.summonSinceRare = 9; home.Refresh(); yield return Wait(0.2f);
+                Tap("SUMMON x1", Find("SUMMON x1"));
+                for (int i = 0; i < 14; i++) { yield return Wait(0.33f); bot.Shot("jackpot_" + tag); }
+                yield return Wait(3f); bot.Shot("jackpot_end_" + tag);
+                Tap("AGAIN", Find("AGAIN")); yield return Wait(1f); bot.Shot("again_" + tag); yield return Wait(5f); Popup.CloseAll(); yield return Wait(0.2f);
+                Tap("SUMMON x10", Find("SUMMON x10")); yield return Wait(1f); bot.Shot("ten_" + tag); yield return Wait(2.5f); bot.Shot("ten_cards_" + tag); yield return Wait(9f); bot.Shot("ten_end_" + tag);
+                Popup.CloseAll(); yield return Wait(0.3f); bot.Shot("after_" + tag);
+                Check("the currencies are back in the page", !Named("settings").GetComponentInParent<Canvas>().overrideSorting && Named("settings").GetComponentInParent<GraphicRaycaster>().name == "topBar");
+                Tap("settings after a summon", Named("settings")); yield return Wait(0.2f); Popup.CloseAll(); yield return Wait(0.1f);
+            }
+        }
+
+        /// A cleared camp is played again from the campaign page; without gold the slot machine shakes instead of spinning.
+        static IEnumerator Replay(HomeScreen home)
+        {
+            foreach (var f in new[] { "tut_bomb", "tut_sacrifice" }) Save.SetFlag(f);
+            Check("the current camp says BATTLE", home.viewCamp == 5 && Find("BATTLE") && !Find("REPLAY") && !Named("currentCamp")); bot.Shot("camp5");
+            home.SetViewCamp(2); yield return Wait(0.3f); bot.Shot("camp2");
+            Check("a cleared camp says REPLAY", Find("REPLAY") && !Find("BATTLE"));
+            Tap("to the current camp", Named("currentCamp")); yield return Wait(0.2f);
+            Check("back on camp 5", home.viewCamp == 5);
+            home.SetViewCamp(2); yield return Wait(0.2f);
+            int energy = Save.D.energy, cleared = Save.D.campCleared;
+            Tap("REPLAY", Find("REPLAY")); yield return Wait(1.5f);
+            var rc = Game.I.run;
+            Check("camp 2 runs", rc && rc.run.camp.index == 2 && rc.replay && !rc.run.tutorial && Save.D.energy == energy - Db.EnergyPerRun, "energy " + energy + " -> " + Save.D.energy);
+            if (!rc) yield break;
+
+            // no hero and no gold: the free last hope spin puts a hero on the field, the next tap has to be refused
+            rc.run.gold = 0; Tap("SPIN last hope", Find("SPIN")); yield return Wait(6f);
+            Tutorial.Clear();
+            Check("a hero, no gold left", rc.run.units.Count > 0 && !rc.run.CanAffordSpin, rc.run.units.Count + " heroes, " + rc.run.gold + " gold");
+            RectTransform reels = null, lever = null;
+            foreach (var t in Game.I.canvas.GetComponentsInChildren<RectTransform>()) { if (t.name == "window") reels = t; if (t.name == "lever") lever = t; }
+            Vector2 at = reels.anchoredPosition, leverAt = lever.anchoredPosition; int spins = rc.run.totalSpins;
+            for (int tap = 1; tap <= 2; tap++)
+            {   // the second time with taps on top of each other
+                float far = 0f, leverFar = 0f, t0 = Time.realtimeSinceStartup; bool shot = false, again = tap == 1;
+                Tap("SPIN without gold " + tap, Find("SPIN"));
+                while (Time.realtimeSinceStartup - t0 < 0.9f)
+                {
+                    yield return null;
+                    float d = Mathf.Abs(reels.anchoredPosition.x - at.x);
+                    far = Mathf.Max(far, d); leverFar = Mathf.Max(leverFar, Mathf.Abs(lever.anchoredPosition.x - leverAt.x));
+                    if (!shot && d > 6f) { shot = true; bot.Shot("no_gold_shake" + tap); }
+                    if (!again && Time.realtimeSinceStartup - t0 > 0.15f) { again = true; Tap("SPIN again", Find("SPIN")); }
+                }
+                Check("the machine shakes " + tap, far > 6f && leverFar > 6f, "reels " + far.ToString("0.0") + ", lever " + leverFar.ToString("0.0"));
+                Check("and stands still again " + tap, reels.anchoredPosition == at && lever.anchoredPosition == leverAt);
+            }
+            Check("nothing was spun", rc.run.totalSpins == spins && rc.run.gold == 0);
+            bot.Shot("no_gold_after");
+
+            rc.OpenPause(); yield return Wait(0.4f); Tap("GIVE UP", Find("GIVE UP")); yield return Wait(1f); bot.Shot("replay_result");
+            Tap("BACK TO CAMP", Find("BACK TO CAMP")); yield return Wait(1.2f);
+            Check("home on the replayed camp, progress kept", Game.I.home && Game.I.home.viewCamp == 2 && Save.D.campCleared == cleared, "camp " + (Game.I.home ? Game.I.home.viewCamp : 0));
+            bot.Shot("home_after_replay");
+        }
+
         /// The Rewards button offers the chests camp by camp, whichever camp the page shows.
         static IEnumerator Rewards(HomeScreen home)
         {
             string Title() => Top != null && Top.title ? Top.title.text : "none";
             Check("page on camp 5, chests of camp 1", home.viewCamp == 5 && Meta.RewardCamp() == 1, "page " + home.viewCamp + ", chests " + Meta.RewardCamp());
+            Tap("Rewards", Find("Rewards")); yield return Wait(0.4f); bot.Shot("rewards_camp1");
             for (int star = 1; star <= 3; star++)
             {
-                Tap("Rewards", Find("Rewards")); yield return Wait(0.4f); if (star == 1) bot.Shot("rewards_camp1");
                 Check("chests of camp 1 before chest " + star, Title() == "CAMP 1 REWARDS", Title());
                 Tap("CLAIM! " + star, Find("CLAIM!")); yield return Wait(0.5f);
                 Check("chest " + star + " claimed", Meta.ChestClaimed(1, star));
-                Tap("GREAT!", Find("GREAT!")); yield return Wait(1.7f);
+                Tap("GREAT!", Find("GREAT!")); Check("back on the chests after chest " + star, Popup.open.Count == 1 && Title() == "CAMP " + Meta.RewardCamp() + " REWARDS", Title());
+                yield return Wait(0.45f); bot.Shot("rewards_back" + star); yield return Wait(1.25f);
                 Check("chest " + star + " landed", home.flying == 0 && Shown(home, "gold") == UI.Num(Save.D.gold) && Shown(home, "diamond") == UI.Num(Save.D.diamond));
             }
-            Tap("Rewards", Find("Rewards")); yield return Wait(0.4f);
             Check("all three claimed: camp 2 is next", Title() == "CAMP 2 REWARDS" && Meta.RewardCamp() == 2, Title()); bot.Shot("rewards_camp2");
             Popup.CloseAll();
             for (int c = 2; c <= 4; c++) for (int s = 1; s <= 3; s++) Meta.ClaimChest(c, s);
             yield return Wait(0.2f);
             Tap("Rewards", Find("Rewards")); yield return Wait(0.4f);
             Check("the camp being played comes last", Title() == "CAMP 5 REWARDS" && !Find("CLAIM!"), Title()); bot.Shot("rewards_camp5");
+            Tap("chest without a claim", Hots(Top, "btn").Find(b => b.LabelOf() && b.LabelOf().text.StartsWith("Wave "))); yield return Wait(0.3f);
+            Check("a look inside", Find("CLOSE"), Title()); Tap("CLOSE", Find("CLOSE"));
+            Check("a look inside comes back too", Title() == "CAMP 5 REWARDS", Title());
             Popup.CloseAll();
             // back to the purse the checks below were written for
             var fresh = new SaveData(); Profile(fresh);
@@ -254,12 +479,12 @@ namespace SB
 
         static void End(Action<string> finish)
         {
-            bot.Log("meta tour: " + passed + " passed, " + failed + " failed");
+            bot.Log("meta tour: " + passed + " passed, " + failed + " failed, " + pressed + " buttons shrank around their middle");
             finish("meta tour done");
         }
 
         static Button Claim(string quest) => Hots(null, "btn").Find(b => b.transform.parent.name == quest && b.LabelOf() && b.LabelOf().text == "CLAIM");
-        static string Shown(HomeScreen home, string type) => home.FlyTarget(new Reward(type, 1)).parent.GetComponentInChildren<Text>().text;
+        static string Shown(HomeScreen home, string type) => home.FlyTarget(new Reward(type, 1)).parent.GetComponentInChildren<PixelLabel>().text;
 
         /// A claim: the counter waits for the flight and then shows the full amount.
         static IEnumerator ClaimFlight(HomeScreen home, string what, string type, Action claim)
@@ -269,6 +494,7 @@ namespace SB
             long had = has(); claim();
             Check(what + " granted at once", has() > had, had + " -> " + has());
             Check(what + " takes off", home.flying > 0, home.flying + " pieces");
+            Check(what + " shows no toast", Game.I.topLayer.Find("toast") == null);
             if (top) Check(what + " counter waits", Shown(home, type) == UI.Num(had), Shown(home, type));
             yield return Wait(0.25f); bot.Shot(what + "_burst"); yield return Wait(0.45f); bot.Shot(what + "_fly");
             yield return Wait(0.2f); bot.Shot(what + "_land"); yield return Wait(0.8f);
@@ -308,8 +534,13 @@ namespace SB
             Check("unlock gift landed, the next popup follows", home.flying == 0 && Popup.open.Count == 1, home.flying + " left, " + Popup.open.Count + " popups");
             Popup.CloseAll(); yield return Wait(0.2f);
 
-            DailyLoginPopup.Show(); yield return Wait(0.4f);
+            DailyLoginPopup.Show(); yield return Wait(0.4f); bot.Shot("login_calendar");
             yield return PopupFlight(home, "login", "diamond", 100, () => Tap("claim login", Find("CLAIM")));
+            // day 7 gives Shards of Rowan
+            Save.D.loginDay = 6; Save.D.loginLastClaim = ""; int shards = Save.GetHero("H_KNIGHT").souls;
+            DailyLoginPopup.Show(); yield return Wait(0.4f); Tap("claim day 7", Find("CLAIM")); yield return Wait(0.6f); bot.Shot("login_day7_popup");
+            Check("day 7 gives 5 Shards", Save.GetHero("H_KNIGHT").souls == shards + 5); Tap("GREAT! day 7", Find("GREAT!"));
+            yield return Wait(0.4f); bot.Shot("login_day7_fly"); yield return Wait(1.4f); Popup.CloseAll(); yield return Wait(0.2f);
             PatrolPopup.Show(); yield return Wait(0.4f); int gold = Meta.PatrolRewards()[0].amount;
             yield return PopupFlight(home, "patrol", "gold", gold, () => Tap("claim patrol", Find("CLAIM")));
             foreach (int star in new[] { 1, 3 })

@@ -9,7 +9,8 @@ namespace SB
     public partial class RunController
     {
         const float WX = 315f, WY = 102f, Pitch = 150f;      // top-left of the reel window inside the panel, cell pitch
-        RectTransform window;
+        const float LeverX = 860f, LeverY = 204f;
+        RectTransform window, frame;
         readonly Image[] cellBg = new Image[9];
         readonly Image[] sym = new Image[9];
         readonly RectTransform[] cellRT = new RectTransform[9];
@@ -32,6 +33,7 @@ namespace SB
             slotPanel = UI.Rect(hud, "slotPanel");
             slotPanel.BottomBar(0, PanelH);
             UI.Img(slotPanel, Art.Bg("Field/bg_slot"), true, "bg").TL(0, 0, 1080, 900);
+            UI.Solid(slotPanel, new Color32(58, 40, 128, 255), true, "foot").TL(0, 890, 1080, 250);      // the same colour on, under the gesture bar
 
             // reel window: cell plates, then the symbols on top (they fall from cell to cell), all clipped by the window
             window = UI.Rect(slotPanel, "window");
@@ -65,7 +67,7 @@ namespace SB
                 cloverOv[i] = clover.gameObject;
                 clover.gameObject.SetActive(false);
             }
-            UI.Img(slotPanel, FieldSkin.Panel("slot_frame"), false, "frame").TL(WX - 60, WY - 60, 570, 570);
+            frame = UI.Img(slotPanel, FieldSkin.Panel("slot_frame"), false, "frame").TL(WX - 60, WY - 60, 570, 570).RT();
 
             // tap a cell: the Bomb picks its symbol, Crooked Fang swaps it with the center
             for (int i = 0; i < 9; i++)
@@ -79,16 +81,16 @@ namespace SB
                 cellBtn[i].onClick.AddListener(() => OnCell(cell));
             }
 
-            // nudge: one arrow under each column
+            // nudge: one arrow under each column, clear of the frame (it ends at WY + 510)
             for (int i = 0; i < 3; i++)
             {
                 int col = i;
                 var b = UI.Btn(slotPanel, "btn_blue", null, () => OnNudge(col));
-                At(b, CellCenter(i).x, WY + 510, 126, 72);
-                UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 72, 60);
+                At(b, CellCenter(i).x, WY + 546, 126, 64);
+                UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 60, 50);
                 arrowBtn[i] = b;
             }
-            var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 462, 216, 84);
+            var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 494, 216, 84);
             UI.Icon(np.transform, "nudge", 56).LC(16, 0, 56, 56);
             nudgeCount = UI.Label(np.transform, "", 2, Color.white, TextAnchor.MiddleLeft, true, true).Fill(80, 6, 4, 6);
 
@@ -111,22 +113,22 @@ namespace SB
             unitLabel = UI.Label(unitPlaque.transform, "", 4, Pal.Cyan, TextAnchor.MiddleCenter, true, true).Fill(78, 8, 10, 8);
             unitLabel.wrap = false;
             leverImg = UI.Img(slotPanel, FieldSkin.Panel("slot_lever_up"), true, "lever");
-            leverImg.TL(860, 204, 132, 330);
+            leverImg.TL(LeverX, LeverY, 132, 330);
             var lb = leverImg.gameObject.AddComponent<Button>(); lb.transition = Selectable.Transition.None;
             lb.onClick.AddListener(OnSpinButton);
 
-            infoLabel = UI.Label(slotPanel, "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).TL(20, 664, 1040, 34);
+            infoLabel = UI.Label(slotPanel, "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).TL(20, 681, 1040, 32);
             infoLabel.wrap = false;
 
             spinBtn = UI.Btn(slotPanel, "btn_green", "SPIN", OnSpinButton, 6);
-            spinBtn.TL(30, 728, 610, 120);
+            spinBtn.TL(30, 736, 610, 114);
             spinLabel = spinBtn.LabelOf();
             spinLabel.RT().Fill(20, 16, 260, 8);
             spinGem = UI.Icon(spinBtn.transform, "gold", 72); spinGem.RC(176, 6, 72, 72);
             spinCost = UI.Label(spinBtn.transform, "100", 5, Color.white, TextAnchor.MiddleLeft, true, true).RC(20, 6, 150, 70);
             spinCost.wrap = false;
             battleBtn = UI.Btn(slotPanel, "btn_red", "BATTLE", StartBattle, 5);
-            battleBtn.TL(656, 728, 394, 120);
+            battleBtn.TL(656, 736, 394, 114);
         }
 
         /// The symbol of a hero is its simplified head.
@@ -138,9 +140,10 @@ namespace SB
         }
 
         static readonly Color OldTint = new Color(0.92f, 0.92f, 0.96f, 1f);
-        /// The reels still show the last wave: every symbol is grey until the first spin of this one. Bomb mode shows the
-        /// colours, the player has to tell the symbols apart to pick one.
-        bool OldBoard => run.slot.hasBoard && run.spinsThisWave == 0 && !bombMode;
+        /// The reels still show the last wave: every symbol is grey until the first spin of this one.
+        bool OldBoard => run.slot.hasBoard && run.spinsThisWave == 0;
+        /// The Bomb needs symbols of this wave: it waits for the first spin.
+        bool BombReady => run.slot.hasBoard && run.spinsThisWave > 0 && run.bombCharges > 0;
 
         void SetSymbol(int cell, int s, bool dim = false, float yOff = 0)
         {
@@ -185,7 +188,7 @@ namespace SB
             nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
             nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
-            bombTool.interactable = !spinning && (!bombOpen || can && run.bombCharges > 0);
+            bombTool.interactable = !spinning && (!bombOpen || BombReady);
             bombTool.image.sprite = FieldSkin.Panel(!bombOpen ? "btn_grey" : bombMode ? "btn_yellow" : "btn_red");
             bombCount.text = !bombOpen ? "CAMP " + Db.BombUnlockCamp : bombMode ? "CANCEL" : "BOMB x" + run.bombCharges;
             x2Tool.gameObject.SetActive(run.Has("slot_x2"));
@@ -205,7 +208,7 @@ namespace SB
                 : bombMode ? "Tap a symbol: every copy of it explodes"
                 : run.fangReady ? "Crooked Fang: tap a cell to swap it with the center"
                 : run.OverLimit ? "Too many heroes: drag one onto another to sacrifice it"
-                : !slot.hasBoard ? "Tap SPIN to summon heroes"
+                : !slot.hasBoard ? ""
                 : "Drag heroes to move them, or onto each other to level up";
             RefreshPurse();
         }
@@ -240,10 +243,40 @@ namespace SB
             {
                 UI.Toast("Out of gold! Tap BATTLE to start the wave.");
                 Sfx.Play("error");
+                RefuseSpin();
                 Tw.Punch(battleBtn.transform);
                 return;
             }
             StartCoroutine(SpinCo());
+        }
+
+        /// The lever jolts the machine: the reels and their frame rattle once, it is almost over when the first reel stops.
+        void JoltMachine()
+        {
+            RattleMachine(0.32f, k => new Vector2(Mathf.Sin(k * 26f) * 7f, -Mathf.Sin(k * 19f) * 11f) * ((1f - k) * (1f - k)));
+            if (botAp) Tw.Delay(0.05f, () => botAp.ShotOnce("slot_jolt"));
+        }
+
+        /// Not enough gold: the machine shakes its head, left and right only, and the price jumps.
+        void RefuseSpin()
+        {
+            RattleMachine(0.45f, k => new Vector2(Mathf.Sin(k * Mathf.PI * 8f) * 16f * (1f - k), 0f), true);
+            Tw.Punch(spinCost.transform, 0.3f, 0.3f);
+        }
+
+        Coroutine rattle;
+        /// Moves the reels and their frame around their place, and the lever too when asked. A new rattle replaces the one that still plays.
+        void RattleMachine(float dur, System.Func<float, Vector2> offset, bool lever = false)
+        {
+            Vector2 reelsAt = new Vector2(WX, -WY), frameAt = new Vector2(WX - 60, -(WY - 60)), leverAt = new Vector2(LeverX, -LeverY);
+            void Put(Vector2 d)
+            {
+                window.anchoredPosition = reelsAt + d;
+                frame.anchoredPosition = frameAt + d;
+                leverImg.RT().anchoredPosition = leverAt + (lever ? d : Vector2.zero);
+            }
+            Tw.Stop(rattle);
+            rattle = Tw.To(window, dur, k => Put(offset(k)), Tw.Linear, () => Put(Vector2.zero));
         }
 
         void ToggleX2()
@@ -266,6 +299,7 @@ namespace SB
             if (!lab) Meta.Track("spin");
             Sfx.Play("spin_start");
             leverImg.sprite = FieldSkin.Panel("slot_lever_down");
+            JoltMachine();
             RefreshSlotUI();
             if (slot.golden) Banner("GOLDEN SPIN", "Heroes arrive at level 3", Pal.Gold);
             yield return PlaySteps(steps);
@@ -311,6 +345,7 @@ namespace SB
                         var held = new bool[9];
                         for (int i = 0; i < 9; i++) { held[i] = !st.changed[i]; cellBg[i].sprite = FieldSkin.Panel("slot_cell"); }
                         Sfx.Play("spin_start", 0.7f);
+                        JoltMachine();
                         float s = Db.FirstReelStop + 0.1f;
                         yield return ReelAnim(new[] { s, s + 0.06f, s + 0.12f }, held, st.board);
                         break;
@@ -344,7 +379,7 @@ namespace SB
                         }
                         if (boom) { Sfx.Play("ui_click"); yield return Tw.Wait(0.24f); shakeT = 0.25f; Sfx.Play("explosion"); }
                         for (int i = 0; i < 9; i++)
-                            if (st.gone[i]) { sym[i].enabled = false; UiFx(boom ? "explosion_big" : "hit_spark", cellRT[i], boom ? 250 : 180); }
+                            if (st.gone[i]) { sym[i].enabled = false; UiFx(boom ? "explosion_big" : "hit_spark", cellRT[i], boom ? 250 : 180, boom); }
                         if (boom && botAp) { yield return Tw.Wait(0.1f); botAp.ShotOnce("slot_bomb"); }
                         yield return Tw.Wait(0.22f);
                         for (int i = 0; i < 9; i++) { cellBg[i].sprite = FieldSkin.Panel("slot_cell"); SetSymbol(i, st.board[i], false, Pitch * st.fall[i]); }
@@ -381,18 +416,34 @@ namespace SB
             while (t < dur) { t += Tw.Dt; step(Mathf.Clamp01(t / dur)); yield return null; }
         }
 
-        /// A one-shot effect sheet played on the canvas, centred on a cell.
-        void UiFx(string key, RectTransform at, float size)
+        /// A one-shot effect sheet played on the canvas, centred on a cell; size = its biggest frame.
+        /// The frames are trimmed to what they show, so all share one scale and hang on their pivot: stretched to one size, the
+        /// last tiny spark would fill the whole cell with its dark outline. Ground = the pivot is at the feet of the effect,
+        /// its middle goes on the cell instead.
+        void UiFx(string key, RectTransform at, float size, bool ground = false)
         {
             var def = Art.Vfx(key);
             if (def == null) return;
+            var big = def.frames[0].rect; float middle = 0;
+            foreach (var s in def.frames)
+                if (Mathf.Max(s.rect.width, s.rect.height) > Mathf.Max(big.width, big.height)) { big = s.rect; middle = big.height / 2 - s.pivot.y; }
+            float scale = size / Mathf.Max(big.width, big.height);
             var im = UI.Img(slotPanel, def.frames[0], false, "fx");
-            im.C(0, 0, size, size); im.preserveAspect = true;
-            im.transform.position = at.position;
+            var rt = im.RT();
+            void Show(Sprite s)
+            {
+                im.sprite = s;
+                rt.pivot = new Vector2(s.pivot.x / s.rect.width, s.pivot.y / s.rect.height);
+                rt.sizeDelta = s.rect.size * scale;
+            }
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            Show(def.frames[0]);
+            rt.position = at.TransformPoint(at.rect.center);
+            if (ground) rt.anchoredPosition -= new Vector2(0, middle * scale);
             int n = def.frames.Length;
             float dur = n / Mathf.Max(18f, def.fps);
             HoldSlot(dur);
-            Tw.To(im, dur, k => im.sprite = def.frames[Mathf.Min(n - 1, (int)(k * n))], Tw.Linear, () => Destroy(im.gameObject));
+            Tw.To(im, dur, k => Show(def.frames[Mathf.Min(n - 1, (int)(k * n))]), Tw.Linear, () => Destroy(im.gameObject));
         }
 
         // Presentation only. Never consume the slot generator's random stream.
@@ -617,6 +668,7 @@ namespace SB
             yield return Tw.Wait(0.26f);
             EnsureView(piece);
             Fx.Play("summon_beam", piece.pos);
+            if (botAp) foreach (float at in new[] { 0.15f, 0.45f, 0.8f }) Tw.Delay(at, () => { if (botAp) botAp.ShotOnce("slot_beam" + at.ToString("0.00")); });
             Sfx.Play("hero_spawn");
             if (piece.level > 1) Fx.Text(piece.pos + new Vector2(0, 1.9f), "Lv " + piece.level, Pal.Yellow, 3);
             RefreshBoard();
@@ -764,7 +816,7 @@ namespace SB
         void ToggleBomb()
         {
             if (!run.BombUnlocked) { UI.Toast("The Bomb unlocks at Camp " + Db.BombUnlockCamp); Sfx.Play("error"); return; }
-            if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard || run.bombCharges <= 0) return;
+            if (phase != RunPhase.Ready || spinning || !BombReady) return;
             bombMode = !bombMode;
             if (!bombMode) Sfx.Play("ui_back");
             RefreshSlotUI(true);
@@ -1018,6 +1070,7 @@ namespace SB
             Fx.Play("level_up", o.pos, 1.5f);       // both sheets have their pivot on the ground: play them on the feet
             Fx.Play("star_fall", o.pos, 1.2f);
             Sfx.Play("level_up");
+            CutIn.Warm(run.deck[o.deckIdx], o.picks.Count + 2);
             evolveAt = Time.unscaledTime + EvolveDelay;
         }
     }

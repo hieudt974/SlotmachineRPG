@@ -15,7 +15,9 @@ public static class BalanceServer
 {
     const int RestartCode = 42;      // start.ps1 compiles again and starts over
     static readonly string[] Files = { "campaigns", "enemies", "heroes", "levels", "level_rules", "waves", "wave_scale", "battle_rules" };
-    static string ui, art, config, scripts, unityTemp;
+    static string ui, art, config, scripts, unityTemp, feedback;
+    /// Folders the asset page may show, by the first part of the address.
+    static readonly Dictionary<string, string> shown = new Dictionary<string, string>();
     static DateTime built;
     static string loaded = "";
     static readonly HashSet<string> busy = new HashSet<string>();      // files another program held when we last tried to write
@@ -30,6 +32,9 @@ public static class BalanceServer
         art = Path.GetFullPath(Path.Combine(proj, "Assets/Resources/Art"));
         scripts = Path.Combine(proj, "Assets/Scripts"); unityTemp = Path.Combine(proj, "Temp");
         config = Path.GetFullPath(a.Length > 2 && a[2] != "open" ? a[2] : Path.Combine(proj, "Assets/Resources/Config"));
+        shown["art"] = art; shown["audio"] = Path.GetFullPath(Path.Combine(proj, "Assets/Resources/Audio")); shown["concept"] = Path.GetFullPath(Path.Combine(root, "Concept"));
+        shown["old"] = Path.GetFullPath(Path.Combine(root, "ArtBackup/pixel_2026-12-26/Art")); shown["toon"] = Path.GetFullPath(Path.Combine(root, "ArtSource/toon"));
+        feedback = Path.GetFullPath(Path.Combine(root, "ArtSource/review/asset_feedback.tsv"));
         built = File.GetLastWriteTimeUtc(typeof(Db).Assembly.Location);
         CultureInfo.DefaultThreadCurrentCulture = System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
         StatConfig.HeadlessDir = config; Save.persist = false; Sfx.mute = true;
@@ -63,6 +68,7 @@ public static class BalanceServer
             if (c.Request.Headers["X-Balance"] != "1") throw new Refused(403, "Only the dashboard may write.");
             string body; using (var r = new StreamReader(c.Request.InputStream, Encoding.UTF8)) body = r.ReadToEnd();
             var f = Form(body); int camp = Int(f, "view", 1);
+            if (path == "/api/feedback") { SetFeedback(f); SendJson(c, Feedback()); return false; }
             Refresh();
             if (path == "/api/cell") SetCell(f);
             else if (path == "/api/waves") SetWaves(f);
@@ -76,7 +82,9 @@ public static class BalanceServer
         if (path == "/api/ping") Send(c, 200, "text/plain", Encoding.UTF8.GetBytes("slotbattler-balance"));
         else if (path == "/api/state") { Refresh(); SendJson(c, State(int.TryParse(c.Request.QueryString["camp"], out int n) ? n : 1)); }
         else if (path == "/api/status") { Refresh(); SendJson(c, Status()); }
-        else if (path.StartsWith("/art/")) SendFile(c, art, path.Substring(5), "max-age=30");
+        else if (path == "/api/assets") { Refresh(); SendJson(c, Assets()); }
+        else if (path == "/api/feedback") SendJson(c, Feedback());
+        else if (path.IndexOf('/', 1) is int cut && cut > 0 && shown.TryGetValue(path.Substring(1, cut - 1), out var dir)) SendFile(c, dir, path.Substring(cut + 1), "max-age=30");
         else SendFile(c, ui, path == "/" ? "index.html" : path.Substring(1), "no-store");
         return false;
     }
@@ -104,6 +112,8 @@ public static class BalanceServer
             case ".css": type = "text/css; charset=utf-8"; break;
             case ".json": type = "application/json"; break;
             case ".png": type = "image/png"; break;
+            case ".gif": type = "image/gif"; break;
+            case ".wav": type = "audio/wav"; break;
             case ".ttf": type = "font/ttf"; break;
             default: throw new Refused(404, "Not found.");
         }
@@ -285,6 +295,118 @@ public static class BalanceServer
     }
 
     static float[] Four(WaveScale s) => new[] { s.hpScaleMon, s.atkScaleMon, s.hpScaleBoss, s.atkScaleBoss };
+
+    // ---------------- assets: who is in the game, and what was said about the art ----------------
+    static Dictionary<string, object> Assets()
+    {
+        var heroes = new List<object>(); var summons = new List<object>(); var enemies = new List<object>(); var camps = new List<object>();
+        foreach (var h in Db.Heroes)
+        {
+            var skills = new List<object>();
+            foreach (var pair in h.skills) foreach (var k in pair) skills.Add(new Dictionary<string, object> { { "id", k.id }, { "name", k.name }, { "kind", k.Kind }, { "desc", k.desc } });
+            heroes.Add(new Dictionary<string, object> { { "id", h.id }, { "name", h.name }, { "title", h.title }, { "art", h.art }, { "role", h.role.ToString() }, { "forms", h.forms }, { "trait", h.traitName }, { "traitDesc", h.traitDesc }, { "skills", skills } });
+        }
+        foreach (var h in Db.Summons.Values) summons.Add(new Dictionary<string, object> { { "id", h.id }, { "name", h.name }, { "art", h.art } });
+        foreach (var e in Db.Enemies.Values)
+            enemies.Add(new Dictionary<string, object>
+            {
+                { "id", e.id }, { "name", e.name }, { "type", StatConfig.TypeNames[(int)e.type] }, { "home", HomeOf(e.id) }, { "melee", e.melee }, { "proj", e.proj }, { "hit", e.hitFx }, { "splash", e.splash > 0 }, { "bomber", e.bomber }, { "skill", e.skill }, { "traits", e.Traits() },
+            });
+        foreach (var k in Db.Camps) camps.Add(new Dictionary<string, object> { { "i", k.index }, { "name", k.name }, { "theme", k.theme } });
+        var files = new List<string>();      // so the page can tell what is missing without asking for it
+        foreach (var d in new[] { "art", "old" }) foreach (var p in Directory.GetFiles(shown[d], "*.png", SearchOption.AllDirectories)) files.Add(d + p.Substring(shown[d].Length).Replace('\\', '/'));
+        return new Dictionary<string, object> { { "heroes", heroes }, { "summons", summons }, { "enemies", enemies }, { "camps", camps }, { "files", files }, { "feedback", Feedback() } };
+    }
+
+    /// One line per asset. hash: what its files looked like when it was judged, so the page can tell when the art changed since.
+    class Said { public string status, name, note, files, hash, at; }
+    const string FeedbackHead = "asset\tstatus\tname\tnote\tfiles\thash\tat";
+    static string Escape(string s) => s.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n").Replace("\t", "\\t");
+    static string Unescape(string s)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < s.Length; i++)
+            if (s[i] != '\\' || i + 1 == s.Length) sb.Append(s[i]);
+            else { char n = s[++i]; sb.Append(n == 'n' ? '\n' : n == 't' ? '\t' : n); }
+        return sb.ToString();
+    }
+
+    static SortedDictionary<string, Said> ReadFeedback()
+    {
+        var all = new SortedDictionary<string, Said>(StringComparer.Ordinal);
+        if (!File.Exists(feedback)) return all;
+        foreach (var line in File.ReadAllLines(feedback, Encoding.UTF8))
+        {
+            var p = line.Split('\t');
+            if (p.Length < 6 || line == FeedbackHead) continue;
+            all[p[0]] = new Said { status = p[1], name = Unescape(p[2]), note = Unescape(p[3]), files = p[4], hash = p[5], at = p.Length > 6 ? p[6] : "" };
+        }
+        return all;
+    }
+
+    static object Feedback()
+    {
+        var d = new Dictionary<string, object>();
+        foreach (var kv in ReadFeedback())
+            d[kv.Key] = new Dictionary<string, object> { { "status", kv.Value.status }, { "note", kv.Value.note }, { "at", kv.Value.at }, { "files", kv.Value.files }, { "changed", kv.Value.hash != HashOf(kv.Value.files) } };
+        return d;
+    }
+
+    static readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
+    /// Of the contents, not the dates: a rebuild writes many files again that look the same.
+    static string HashOf(string files)
+    {
+        if (files == "") return "";
+        using (var md5 = System.Security.Cryptography.MD5.Create())
+        {
+            var sb = new StringBuilder();
+            foreach (var rel in files.Split('|'))
+            {
+                string p = FileOf(rel);
+                if (p == null || !File.Exists(p)) { sb.Append("none;"); continue; }
+                string key = p + "|" + File.GetLastWriteTimeUtc(p).Ticks;
+                if (!hashes.TryGetValue(key, out var h)) hashes[key] = h = BitConverter.ToString(md5.ComputeHash(File.ReadAllBytes(p)));
+                sb.Append(h).Append(';');
+            }
+            return BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()))).Replace("-", "").Substring(0, 12).ToLowerInvariant();
+        }
+    }
+    /// "art/Units/x.png" on the disk, null when it is not in one of the shown folders.
+    static string FileOf(string rel)
+    {
+        int cut = rel.IndexOf('/');
+        if (cut < 1 || !shown.TryGetValue(rel.Substring(0, cut), out var dir)) return null;
+        string p = Path.GetFullPath(Path.Combine(dir, rel.Substring(cut + 1)));
+        return p.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? p : null;
+    }
+
+    /// items: one asset per line, "asset TAB name TAB file|file". All of them get the same status. note: only when it is sent.
+    static void SetFeedback(Dictionary<string, string> f)
+    {
+        string status = Get(f, "status"), note = f.TryGetValue("note", out var n) ? n.Trim() : null;
+        if (status != "" && status != "ok" && status != "fix") throw new Refused(400, "Trạng thái không hợp lệ.");
+        if (note != null && note.Length > 4000) throw new Refused(400, "Ghi chú tối đa 4000 ký tự.");
+        var all = ReadFeedback();
+        foreach (var line in Get(f, "items").Split('\n'))
+        {
+            var p = line.Split('\t');
+            if (p.Length != 3 || p[0] == "" || p[0].Length > 120 || p[1].Length > 200) throw new Refused(400, "Không hiểu asset.");
+            foreach (var rel in p[2].Split('|')) if (rel != "" && FileOf(rel) == null) throw new Refused(400, "Không có file " + rel);
+            string text = note ?? (all.TryGetValue(p[0], out var was) ? was.note : "");
+            if (status == "" && text == "") all.Remove(p[0]);
+            else all[p[0]] = new Said { status = status, name = p[1], note = text, files = p[2], hash = HashOf(p[2]), at = DateTime.Now.ToString("yyyy-MM-dd HH:mm") };
+        }
+        var sb = new StringBuilder(FeedbackHead + "\n");
+        foreach (var kv in all) sb.Append(string.Join("\t", new[] { kv.Key, kv.Value.status, Escape(kv.Value.name), Escape(kv.Value.note), kv.Value.files, kv.Value.hash, kv.Value.at })).Append('\n');
+        Directory.CreateDirectory(Path.GetDirectoryName(feedback));
+        try      // written next to it first: stopping the tool in the middle never leaves half a file
+        {
+            string part = feedback + ".part";
+            File.WriteAllText(part, sb.ToString(), new UTF8Encoding(false));
+            if (File.Exists(feedback)) File.Replace(part, feedback, null); else File.Move(part, feedback);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new Refused(423, "asset_feedback.tsv đang mở trong chương trình khác. Đóng file đó rồi lưu lại."); }
+    }
 
     // ---------------- writing ----------------
     /// Same limits as StatConfig, so nothing is written that the game would throw away.

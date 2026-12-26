@@ -31,8 +31,10 @@ namespace SB
     {
         /// Speed of everything timed here and on the slot machine: 1 in the game, less (or 0 = frozen) in the slot test (SlotLab).
         public static float Rate = 1f;
+        /// Above 0 every frame counts as this many seconds, however long it took: a test films an effect picture by picture (MetaTour.Upgrades).
+        public static float Step;
         /// Unscaled frame time and clock at that speed.
-        public static float Dt => Time.unscaledDeltaTime * Rate;
+        public static float Dt => Step > 0f ? Step : Time.unscaledDeltaTime * Rate;
         public static float Now;
         /// To yield in a coroutine: waits in the same time as the tweens.
         public static CustomYieldInstruction Wait(float sec) => new WaitTime(sec);
@@ -81,6 +83,7 @@ namespace SB
         public static void Punch(Transform t, float amt = 0.18f, float dur = 0.22f)
         {
             if (!t) return;
+            UI.CenterPivot(t);
             To(t, dur, k => t.localScale = Vector3.one * (1 + amt * Mathf.Sin(k * Mathf.PI)), null, () => t.localScale = Vector3.one);
         }
 
@@ -113,6 +116,7 @@ namespace SB
         public void OnPointerDown(PointerEventData e)
         {
             if (btn && !btn.interactable) return;
+            UI.CenterPivot(transform);
             transform.localScale = Vector3.one * 0.93f;
             if (!string.IsNullOrEmpty(sfx)) Sfx.Play(sfx);
         }
@@ -262,6 +266,17 @@ namespace SB
 
         // ---------- placement (all sizes in canvas units; canvas is 1080 wide) ----------
         public static RectTransform RT(this Component c) => (RectTransform)c.transform;
+
+        /// Moves the pivot to the middle without moving the widget, so that it scales around its middle (TL, TR... put it in a corner).
+        public static void CenterPivot(Transform t)
+        {
+            var rt = t as RectTransform;
+            var mid = new Vector2(0.5f, 0.5f);
+            if (!rt || rt.pivot == mid) return;
+            Vector2 move = Vector2.Scale(mid - rt.pivot, rt.rect.size);
+            rt.pivot = mid;
+            rt.anchoredPosition += move;
+        }
 
         static T Place<T>(T c, Vector2 anchor, Vector2 pivot, float x, float y, float w, float h) where T : Component
         {

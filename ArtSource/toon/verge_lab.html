@@ -1,0 +1,60 @@
+<!doctype html><html lang="vi"><meta charset="utf8"><title>Home march: hai bên đường</title>
+<style>
+@font-face{font-family:Toon;src:url(data:font/ttf;base64,/*FONT*/);font-weight:900}
+*{box-sizing:border-box;margin:0}body{background:#23264a;color:#fff6e0;font:700 16px "Segoe UI",system-ui,sans-serif;min-height:100vh}
+#bar{display:flex;flex-wrap:wrap;gap:8px 20px;padding:14px 18px;align-items:center;justify-content:center}
+.set{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;color:#fff;background:#4a55a4;border:3px solid #141629;border-radius:12px;padding:7px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#ffb52e;color:#2a1a10}button:focus-visible{outline:3px solid #fff}
+#row{display:flex;justify-content:center;gap:18px;padding:0 14px 20px;flex-wrap:wrap}
+figure{width:var(--w)}figcaption{text-align:center;padding:0 0 8px;font-size:17px}
+.phone{width:var(--w);height:calc(var(--w)*1.77778);position:relative;overflow:hidden;border-radius:calc(var(--w)*.03);background:#000}
+.st{width:1080px;height:1920px;position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(calc(var(--k)))}
+.st>*{position:absolute}.v{left:0;top:16px;width:1080px;height:1080px}.v,.sky{pointer-events:none}canvas{left:0;top:150px;width:1080px;height:1570px}
+.h{width:428.4px;height:285.6px;background-size:800% 100%}.sh{width:119px;height:30px;border-radius:50%;background:#1b2a3a;opacity:.3}
+.nm,.cp{font-family:Toon;font-weight:900}.nm{left:0;width:1080px;text-align:center;font-size:66px;top:236px;-webkit-text-stroke:15px #1b1420;paint-order:stroke;line-height:88px}.cp{left:376px;width:328px;top:166px;text-align:center;font-size:37px;line-height:58px;-webkit-text-stroke:8px #1b1420;paint-order:stroke}
+body.still{background:none;overflow:hidden}body.still #bar,body.still figcaption{display:none}body.still #row{padding:0;gap:0;display:block}body.still .phone{border-radius:0}
+</style>
+<div id="bar"><div class="set" id="maps"></div><div class="set" id="takes"></div><div class="set"><button id="uib" aria-pressed="true">Hiện nút UI</button><button id="run" aria-pressed="true">Cuộn</button></div></div><div id="row"></div>
+<script>
+const D=/*DATA*/null,Q=new URLSearchParams(location.hash.slice(1)),still=Q.has('t');
+let map=Q.get('map')||'meadow',sel=(Q.get('take')||'B'),showUi=Q.get('ui')!=='0',moving=!still,clock=+(Q.get('t')||0),last=0,phones=[];
+const NAME={meadow:'Redthorn Glade',mire:'Glowmire',desert:'Sunken Sands',redrock:'Red Rock Hills',darkwood:"Howling Woods",hideout:"Bandit Hideout",fortress:"Giant's Fortress"};
+const Crest=487,Summit=.81,Focal=205,Loop=768,CELL=144,FOOT=126;
+const curve=x=>20*((x-270)/270)**2,slope=k=>425*k*k/(k+.16);
+const VS=`attribute vec2 p,u;attribute float c;varying vec2 v;varying float t;void main(){v=u;t=c;gl_Position=vec4(p.x/270.-1.,1.-(p.y-75.)/392.5,0,1);}`;
+const FS=`precision mediump float;varying vec2 v;varying float t;uniform sampler2D s;void main(){vec4 q=texture2D(s,v);gl_FragColor=vec4(q.rgb*mix(vec3(1.,.96,.91),vec3(1.),t),q.a);}`;
+const load=s=>new Promise(r=>{const i=new Image;i.onload=()=>r(i);i.src=s});
+class March{
+ constructor(cv){const g=this.g=cv.getContext('webgl2',{premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});const p=g.createProgram();
+  for(const[t,s]of[[g.VERTEX_SHADER,VS],[g.FRAGMENT_SHADER,FS]]){const h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);g.attachShader(p,h)}g.linkProgram(p);g.useProgram(p);
+  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());['p','u','c'].forEach((n,i)=>{const a=g.getAttribLocation(p,n);g.enableVertexAttribArray(a);g.vertexAttribPointer(a,i<2?2:1,g.FLOAT,false,20,i*8)});g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);g.viewport(0,0,cv.width,cv.height)}
+ tex(im,rep){const g=this.g,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,im);g.generateMipmap(g.TEXTURE_2D);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,rep?g.REPEAT:g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);const a=g.getExtension('EXT_texture_filter_anisotropic');if(a)g.texParameterf(g.TEXTURE_2D,a.TEXTURE_MAX_ANISOTROPY_EXT,8);return t}
+ async set(m,take){const o=take.id==='now'?0:1,[r,p]=await Promise.all([load(m.road[o]),load(m.props)]);this.road=this.tex(r,true);this.props=this.tex(p,false);this.items=take.items}
+ put(t,v){const g=this.g;g.bindTexture(g.TEXTURE_2D,t);g.bufferData(g.ARRAY_BUFFER,new Float32Array(v),g.STREAM_DRAW);g.drawArrays(g.TRIANGLES,0,v.length/5)}
+ things(behind,travel){const v=[],l=[];
+  for(const[a,side,off,kind,sz,fl]of this.items){let z=((a-travel)%Loop+Loop)%Loop;if(z<99||z>390)continue;const s=Focal/z,k=s-Summit;if((k<0)!==behind)continue;
+   const q=a*2*Math.PI/Loop,e=side*(91+6*Math.sin(6*q+side)+3*Math.sin(13*q)+1.5*Math.sin(29*q+side))+6*Math.sin(4*q),x=270+(e+side*off)*2*s,S=s*sz;if(x<-72*S||x>540+72*S)continue;
+   const d=z-Focal/Summit,y=Crest+curve(x)+(behind?.0128*d*d:slope(k));l.push([z,x,y,S,kind,fl])}
+  l.sort((a,b)=>b[0]-a[0]);
+  for(const[,x,y,S,k,fl]of l){let u0=k%4/4+.001,u1=(k%4+1)/4-.001,v0=(k>>2)/3+.001,v1=((k>>2)+1)/3-.001;if(fl)[u0,u1]=[u1,u0];const L=x-72*S,R=x+72*S,T=y-FOOT*S,B=y+(CELL-FOOT)*S;v.push(L,T,u0,v0,1,R,T,u1,v0,1,L,B,u0,v1,1,L,B,u0,v1,1,R,T,u1,v0,1,R,B,u1,v1,1)}
+  if(v.length)this.put(this.props,v)}
+ draw(sec){if(!this.road)return;const g=this.g,travel=sec*32.5%Loop;g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);this.things(true,travel);const v=[];
+  const row=z=>{const s=Focal/z,y=slope(s-Summit),c=Math.min(1,y/48),o=[];for(let i=0;i<=18;i++){const x=i*30;o.push([x,Crest+y+curve(x),(192+(x-270)/(2*s))/384,(travel+z)/Loop,c])}return o};
+  let z=Focal/Summit,A=row(z);while(z>99){z=Math.max(99,z-5);const B=row(z);for(let i=0;i<18;i++)v.push(...A[i],...A[i+1],...B[i],...B[i],...A[i+1],...B[i+1]);A=B}
+  this.put(this.road,v);this.things(false,travel)}}
+const FEET=[[0,985],[-290,1050],[290,1050],[-150,1196],[150,1196]];
+function phone(id){const t=D.takes.find(q=>q.id===id),m=D.maps[map],f=document.createElement('figure');f.innerHTML=`<figcaption>${t.name}</figcaption><div class="phone"><div class="st"><img class="v" src="${m.vista[id==='now'?0:1]}" alt=""><canvas width="1080" height="1570"></canvas></div></div>`;
+ const st=f.querySelector('.st'),hs=[];FEET.forEach(([x,y],i)=>{const s=document.createElement('div');s.className='sh';s.style.cssText=`left:${540+x-59.5}px;top:${150+y-12}px`;const h=document.createElement('div');h.className='h';h.style.cssText=`left:${540+x-214.2}px;top:${150+y-249.9}px;background-image:url(${D.team[i]})`;st.append(s,h);hs.push(h)});
+ if(showUi)st.insertAdjacentHTML('beforeend',`<img src="${D.ui}" style="left:0;top:0" alt=""><div class="cp">${m.name.toUpperCase()}</div><div class="nm">${NAME[map]}</div>`);
+ row.append(f);const M=new March(f.querySelector('canvas'));return{hs,M,ready:M.set(m,t)}}
+const row=document.getElementById('row');
+function size(){const n=phones.length||1,w=still?1080:Math.max(230,Math.min((innerWidth-60)/n-14,(innerHeight-120)/1.7778));document.documentElement.style.setProperty('--w',w+'px');document.documentElement.style.setProperty('--k',w/1080)}
+function paint(){for(const p of phones){p.M.draw(clock);p.hs.forEach((h,i)=>h.style.backgroundPositionX=(Math.floor(clock*8+i*3)%8)/7*100+'%')}}
+async function build(){for(const p of phones)p.M.g.getExtension('WEBGL_lose_context')?.loseContext();row.innerHTML='';phones=[];phones=(still?[sel]:sel==='all'?D.takes.map(t=>t.id):['now',sel]).map(phone);size();await Promise.all(phones.map(p=>p.ready));paint();if(still)document.title='ready';mark()}
+function mark(){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===map));document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===sel))}
+for(const k in D.maps){const b=document.createElement('button');b.dataset.m=k;b.textContent=D.maps[k].name;b.onclick=()=>{map=k;build()};maps.append(b)}
+for(const[i,n]of[...D.takes.slice(1).map(t=>[t.id,t.name]),['all','Cả 4']]){const b=document.createElement('button');b.dataset.t=i;b.textContent=n;b.onclick=()=>{sel=i;build()};takes.append(b)}
+uib.onclick=()=>{showUi=!showUi;uib.setAttribute('aria-pressed',showUi);build()};run.onclick=()=>{moving=!moving;run.setAttribute('aria-pressed',moving)};
+if(still)document.body.className='still';onresize=size;build();
+requestAnimationFrame(function f(t){const d=Math.min(.1,(t-last)/1000);last=t;if(moving&&phones.length){clock+=d;paint()}requestAnimationFrame(f)});
+</script></html>

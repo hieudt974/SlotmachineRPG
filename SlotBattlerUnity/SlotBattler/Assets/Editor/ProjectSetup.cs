@@ -35,6 +35,9 @@ namespace SB.EditorTools
         [MenuItem("SlotBattler/Open slot test scene")]
         static void OpenSlotTest() => PlayScene(SlotSandbox.SceneName);
 
+        [MenuItem("SlotBattler/Open cut-in test scene")]
+        static void OpenCutInTest() => PlayScene(CutInLab.SceneName);
+
         static void PlayScene(string scene)
         {
             if (EditorApplication.isPlaying) { Debug.LogWarning("Stop Play mode first, then open the test scene."); return; }
@@ -57,7 +60,7 @@ namespace SB.EditorTools
     {
         public static void Run()
         {
-            // SB_AUTOPLAY_SCENE=BattleTest / SlotTest runs that test scene instead of the game
+            // SB_AUTOPLAY_SCENE=BattleTest / SlotTest / CutInTest runs that test scene instead of the game
             string scene = System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_SCENE");
             EditorSceneManager.OpenScene("Assets/Scenes/" + (string.IsNullOrEmpty(scene) ? "Game" : scene) + ".unity");
             EditorApplication.EnterPlaymode();

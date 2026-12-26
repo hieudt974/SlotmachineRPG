@@ -33,6 +33,7 @@ namespace SB
     {
         const float MinH = 573f;                             // grid pixels above the bar on a 9:16 phone
         const float StageY = 46f, StageMin = 238f, BtnH = 62f;
+        const float CostY = 62f, ShardSize = 78f;             // canvas units: the price sits between the caption and the dark lip of the button
 
         readonly HomeScreen home;
         readonly Popup p;
@@ -40,12 +41,16 @@ namespace SB
         readonly RectTransform still;  // everything that is rebuilt on a change
         readonly RectTransform info;   // trait and skills: only rebuilt for another hero, so the list keeps its place
         readonly RectTransform bar;
-        readonly float[] sectionY = new float[Db.MaxForm];   // where the list shows the skills of each form
         ScrollRect list;
         PxCanvas front;
         string heroId;
         int form, ownedForm;
-        float upAt = -99f, starAt = -99f, formAt = -99f;
+        float upAt = -99f, starAt = -99f, formAt = -99f;   // starAt: when the hero is back from the show of a star up
+        bool away;                                           // the hero is in that show
+        readonly RectTransform box;
+        readonly float[] was = new float[3];                 // the stats before the last upgrade
+        int wasPower;
+        readonly Rect[] rows = new Rect[5];                  // power, rank and the three stats on the sheet: they light up
 
         float StageEnd => StageY + stageH;
         float InfoY => StageEnd + 2f;
@@ -60,7 +65,7 @@ namespace SB
         HeroDetailPopup(HomeScreen home, string heroId)
         {
             this.home = home; this.heroId = heroId;
-            p = FullPopup.Open(home, false, out var box, out gh, SubBar.H);
+            p = FullPopup.Open(home, false, out box, out gh, SubBar.H);
             stageH = StageMin + Mathf.Round(Mathf.Clamp((gh - MinH) * 0.3f, 0f, 70f));
             PxCanvas.Make(box, 0, 0, 360, StageEnd, DrawStage);
             still = UI.Rect(box, "still"); still.Fill();
@@ -73,11 +78,11 @@ namespace SB
             Build();
         }
 
-        void Switch(string id) { heroId = id; ownedForm = 0; upAt = starAt = formAt = -99f; BuildInfo(); Build(); }
+        void Switch(string id) { heroId = id; ownedForm = 0; away = false; upAt = starAt = formAt = -99f; BuildInfo(); Build(); }
 
         void Build()
         {
-            if (p == null || !p.root) return;
+            if (p == null || !p.root || away) return;       // the old numbers stay until the star has landed
             var hs = Save.GetHero(heroId);
             if (hs == null) { p.Close(); return; }
             var def = Db.Hero(heroId);
@@ -97,7 +102,7 @@ namespace SB
             for (int f = 1; f <= Db.MaxForm; f++)
             {
                 int n = f;
-                PxCanvas.Hot(still, FormX, FormY(f), FormSize, FormSize, () => { form = n; formAt = PxCanvas.Now; Build(); ScrollTo(n); });
+                PxCanvas.Hot(still, FormX, FormY(f), FormSize, FormSize, () => { form = n; formAt = PxCanvas.Now; Build(); });
             }
             UI.Panel(still, "panel_wood", true, "name").Px(156, StageY, 202, 34);
             UI.Label(still, def.name, 4, Pal.Cream, TextAnchor.MiddleCenter, true, true).Px(164, StageY + 3, 186, 26);
@@ -119,29 +124,46 @@ namespace SB
             UI.Icon(still, MetaUi.RoleIcon(def.role), 84).Px(13, y, 26, 26);
             UI.Label(still, def.role.ToString(), 3, Pal.Ink, TextAnchor.MiddleLeft, true, false).Px(43, y, 100, 26);
             y += 26f + gap;
-            UI.Panel(still, "panel_inset", false, "power").Px(12, y, 134, 28);
-            UI.Label(still, "Power " + Db.HeroCp(hs.level, hs.star), 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(16, y + 3, 126, 22);
+            bool rising = PxCanvas.Now - Mathf.Max(upAt, starAt) < 0.1f;
+            var pp = UI.Panel(still, "panel_inset", false, "power").Px(12, y, 134, 28);
+            if (rising) UpgradeFx.Lit(pp.transform);
+            int power = Db.HeroCp(hs.level, hs.star), oldPower = wasPower;
+            var pl = UI.Label(still, "Power " + power, 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(16, y + 3, 126, 22);
+            rows[0] = new Rect(12, y, 134, 28);
+            if (rising) Tw.To(pl, 0.5f, k => pl.text = "Power " + Mathf.RoundToInt(Mathf.Lerp(oldPower, power, k)), Tw.OutCubic);
             y += 28f + gap;
-            UI.Label(still, "Rank " + hs.level + "/" + cap, 3, Pal.Ink, TextAnchor.MiddleLeft, true, false).Px(15, y, 128, 20);
+            var rl = UI.Label(still, "Rank " + hs.level + "/" + cap, 3, Pal.Ink, TextAnchor.MiddleLeft, true, false).Px(15, y, 128, 20);
+            rows[1] = new Rect(12, y - 2, 134, 34);
+            if (rising)
+            {   // grows from its left end, the paper has no room there
+                rl.RT().pivot = new Vector2(0f, 0.5f); rl.RT().anchoredPosition -= new Vector2(0f, 30f);
+                Tw.To(rl, 0.32f, k => rl.transform.localScale = Vector3.one * (1f + 0.22f * Mathf.Sin(k * Mathf.PI)));
+                rl.color = LeafText; Tw.Delay(0.9f, () => { if (rl) rl.color = Pal.Ink; });
+            }
             var fill = UI.Bar(still, Pal.Gold, out var rankBar);
             rankBar.Px(15, y + 20, 128, 10);
             MetaUi.SetBar(fill, hs.level / (float)cap);
             y += 30f + gap;
             bool hasNext = hs.level < cap && hs.level < 100;
-            float sm = Db.StarMult(hs.star), k0 = Db.LevelMult(Mathf.Max(1, hs.level - 1)) * sm, k1 = Db.LevelMult(hs.level) * sm, k2 = Db.LevelMult(hs.level + 1) * sm;
+            float sm = Db.StarMult(hs.star), k1 = Db.LevelMult(hs.level) * sm, k2 = Db.LevelMult(hs.level + 1) * sm;
             string[] names = { "ATK", "HP", "ARMOR" };
             float[] bases = { def.atk, def.hp, def.amr };
-            bool rising = PxCanvas.Now - upAt < 0.1f;
             for (int i = 0; i < 3; i++)
             {
                 var cell = UI.Panel(still, "panel_inset", false, "stat").Px(12, y + i * (statH + gap), 134, statH);
+                if (rising) UpgradeFx.Lit(cell.transform);
                 float ty = Mathf.Floor((statH - 20f) / 2f);
                 UI.Label(cell.transform, names[i], 2, Pal.Light, TextAnchor.MiddleLeft, true, true).Px(8, ty, 34, 20);
-                int from = Mathf.RoundToInt(bases[i] * k0), to = Mathf.RoundToInt(bases[i] * k1), add = Mathf.RoundToInt(bases[i] * k2) - to;
+                rows[2 + i] = new Rect(12, y + i * (statH + gap), 134, statH);
+                int from = Mathf.RoundToInt(was[i]), to = Mathf.RoundToInt(bases[i] * k1), add = Mathf.RoundToInt(bases[i] * k2) - to;
                 string gain = hasNext && add > 0 ? " <#6fc457>+" + add + "</>" : "";
                 var l = UI.Label(cell.transform, to + gain, 3, Color.white, TextAnchor.MiddleRight, true, true).Px(44, ty, 83, 20);
                 if (rising)
-                    Tw.To(l, 0.5f, k => l.text = "<#6fc457>" + Mathf.RoundToInt(Mathf.Lerp(from, to, k)) + "</>" + gain, Tw.OutCubic, () => l.text = to + gain);
+                {   // first what this upgrade gave, in yellow, then what the next one will give
+                    string got = " <#ffe14a>+" + (to - from) + "</>";
+                    Tw.Punch(cell.transform, 0.07f, 0.24f);
+                    Tw.To(l, 0.4f, k => l.text = Mathf.RoundToInt(Mathf.Lerp(from, to, k)) + got, Tw.OutCubic, () => Tw.To(l, 0.9f, k => { }, null, () => l.text = to + gain));
+                }
             }
 
             // ---- rank up ----
@@ -158,7 +180,7 @@ namespace SB
                     int bk = Db.BreakthroughCost(hs.level);
                     cost.Add(MetaArt.Chip(lvBtn.transform, "token_break", d.tokenBreak + "/" + bk, d.tokenBreak >= bk ? Color.white : Pal.Pink));
                 }
-                MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, 52f);
+                MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, CostY);
             }
             else UI.Label(lvBtn.transform, lvBlock ?? "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).Px(4, 32, 168, 24);
 
@@ -169,9 +191,9 @@ namespace SB
             {
                 int ns = Db.EvolveSoul(hs.star + 1), nm = Db.EvolveMedal(hs.star + 1), have = Meta.Medals(def.role);
                 cost = new List<RectTransform>();
-                if (ns > 0) cost.Add(MetaArt.SoulChip(evBtn.transform, def, hs.souls + "/" + ns, hs.souls >= ns ? Color.white : Pal.Pink));
+                if (ns > 0) cost.Add(MetaArt.ShardChip(evBtn.transform, def, hs.souls + "/" + ns, hs.souls >= ns ? Color.white : Pal.Pink, ShardSize));
                 if (nm > 0) cost.Add(MetaArt.Chip(evBtn.transform, MetaUi.MedalIcon(def.role), have + "/" + nm, have >= nm ? Color.white : Pal.Pink));
-                MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, 52f);
+                MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, CostY);
             }
             else UI.Label(evBtn.transform, evBlock ?? "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).Px(4, 32, 168, 24);
 
@@ -203,7 +225,6 @@ namespace SB
             y += h + 2f;
             for (int s = 0; s < 3; s++)
             {
-                sectionY[s + 1] = y;
                 UI.Label(content, "BATTLE SKILL  <#ffd76e>Lv " + Db.EvolveLevel[s] + "</>", 3, Pal.Cyan, TextAnchor.MiddleLeft, true, true).Px(5, y, 200, 20);
                 UI.Label(content, "Choose 1 of 2 in battle", 2, Pal.Light, TextAnchor.MiddleRight, true, true).Px(190, y, W - 195f, 20);
                 y += 21f;
@@ -236,27 +257,29 @@ namespace SB
             var own = new List<string>();
             foreach (var x in Db.Heroes) if (Save.GetHero(x.id) != null) own.Add(x.id);
             int ix = own.IndexOf(heroId);
-            if (own.Count > 1)      // side by side on the right: a left arrow next to Back would read as Back
+            if (own.Count > 1)      // one switch on the right: a left arrow next to Back would read as Back
             {
-                Arrow("prev", 777, true, () => Switch(own[(ix + own.Count - 1) % own.Count]));
-                Arrow("next", 929, false, () => Switch(own[(ix + 1) % own.Count]));
+                UI.Panel(barItems, "panel_inset", false, "switch").TL(804, 50, 244, 96);
+                HomeUI.Label(barItems, (ix + 1) + "/" + own.Count, 36, Pal.Yellow).TL(866, 50, 120, 94);
+                Arrow("prev", 804, true, () => Switch(own[(ix + own.Count - 1) % own.Count]));
+                Arrow("next", 926, false, () => Switch(own[(ix + 1) % own.Count]));
             }
             if (Meta.InTeam(heroId))
             {
-                var on = HomeUI.Image(barItems, "inset").TL(333, 9, 432, 182).transform;
-                HomeUI.Image(on, "check").C(-122, 2, 72, 62);
-                HomeUI.Label(on, "In team", 44).Fill(140, 6, 34, 0);
+                HomeUI.Image(barItems, "check").TL(388, 64, 72, 68);
+                HomeUI.Label(barItems, "In team", 46, null, TextAnchor.MiddleLeft).TL(474, 38, 300, 120);
             }
             else if (home)
-                HomeUI.Label(HomeUI.Btn(barItems, "blue", () => { p.Close(); TeamPage.Open(home, heroId, true); }).TL(333, 9, 432, 182).transform, "+ TEAM", 48).Fill(40, 0, 40, 10);
+                HomeUI.Label(HomeUI.Btn(barItems, "wave", () => { p.Close(); TeamPage.Open(home, heroId, true); }).TL(340, 38, 400, 120).transform, "Deploy", 52).Fill(20, 10, 20, 0);
         }
         RectTransform barItems;
 
         void Arrow(string name, float x, bool left, System.Action click)
         {
-            var b = HomeUI.Btn(barItems, "frame", click).TL(x, 9, 140, 182);
+            var b = HomeUI.Btn(barItems, "inset", click).TL(x, 30, 122, 136);      // half of the switch, taller than it looks: easy to hit
             b.name = name;
-            HomeUI.Image(b.transform, "arrow").C(0, 2, 68, 68).transform.localScale = new Vector3(left ? -1 : 1, 1, 1);
+            b.image.color = Color.clear;
+            HomeUI.Image(b.transform, "arrow").C(left ? -10 : 10, 0, 56, 56).transform.localScale = new Vector3(left ? -1 : 1, 1, 1);
         }
 
         /// Wrapped text; returns the grid pixels it takes.
@@ -268,13 +291,7 @@ namespace SB
             return h;
         }
 
-        /// A tap on a form also brings up the skills that come with it.
-        void ScrollTo(int f)
-        {
-            float max = Mathf.Max(0f, list.content.sizeDelta.y - list.RT().sizeDelta.y);
-            list.StopMovement();
-            Tw.Move(list.content, new Vector2(0f, Mathf.Min(sectionY[f - 1] * 3f, max)), 0.2f);
-        }
+        static readonly Color LeafText = Art.Hex("1f8a34");
 
         static float StarX(int i) => X + (i - 2) * 17f;
 
@@ -288,7 +305,7 @@ namespace SB
         static Button BigButton(Transform parent, float x, float y, string sprite, string text, System.Action onClick)
         {
             var b = UI.Btn(parent, sprite, null, onClick).Px(x, y, 176, BtnH);
-            UI.Label(b.transform, text, 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 7, 168, 24);
+            UI.Label(b.transform, text, 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 5, 168, 24);
             return b;
         }
 
@@ -339,85 +356,42 @@ namespace SB
             MetaScene.Pedestal(c, X, y - 2, tint, 78);
             float pop = ff < 0.25f ? -Mathf.Round(Mathf.Sin(ff / 0.25f * Mathf.PI) * 8f) : 0f;
             const float On = 3f;         // from FeetY to the middle of the pedestal's top
-            float age = Mathf.Min(up, su);
-            Color glow = su < up ? Pal.Yellow : Pal.Cyan;
-            if (age < 0.9f)
+            bool gold = su < up; float age = Mathf.Min(up, su);
+            c.fps = age < UpgradeFx.RankTime ? 60f : 30f;
+            if (!away)
             {
-                float q = age / 0.9f;
-                float alpha = Mathf.Min(1f, q * 12f) * (1f - PxCanvas.Seg(q, 0.4f, 1f));
-                float radius = 34 + 28 * Tw.OutCubic(q);
-                c.Ell(X, y + On, radius + 4, 12, glow, 0.32f * alpha);
-                c.Ell(X, y + On, radius, 10, glow, alpha);
-                c.Ell(X, y + On, radius - 3, 8, Color.white, 0.95f * alpha);
-                c.Ell(X, y + On, radius - 6, 6, Pal.Navy, 0.8f * alpha);
+                float lift = 0f, sx = 1f, sy = 1f;
+                UpgradeFx.Hop(gold ? age + 0.35f : age, 30f, 0.74f, out lift, out sx, out sy);       // back from the show: only the landing
+                UpgradeFx.Back(c, age, X, y + On, y - (y - StageY - 6f) / PortraitScale, gold);
+                MetaScene.FootShadow(c, X, y + On);
+                MetaScene.Big(c, d, form, X, y + On + pop - lift, t, reach: 94, height: 122, sx: sx, sy: sy);
+                float flash = gold ? 0f : 0.95f * (1f - PxCanvas.Seg(age, 0.05f, 0.26f));
+                if (flash > 0f) MetaScene.Big(c, d, form, X, y + On + pop - lift, t, Color.white, a: flash, reach: 94, height: 122, sx: sx, sy: sy);
+                else if (ff < 0.12f) MetaScene.Big(c, d, form, X, y + On + pop, t, Color.white, reach: 94, height: 122);
+                UpgradeFx.Front(c, age, X, y + On, gold);
             }
-            MetaScene.FootShadow(c, X, y + On);
-            MetaScene.Big(c, d, form, X, y + On + pop, t, reach: 94, height: 122);
-            if (age < 0.38f)
-            {
-                // Match the idle frame and foot anchor so only the hero catches the light.
-                float fade = PxCanvas.Seg(age, 0.07f, 0.38f);
-                Color flash = Color.Lerp(glow, Color.white, 0.55f * (1f - PxCanvas.Seg(age, 0f, 0.12f)));
-                MetaScene.Big(c, d, form, X, y + On + pop, t, flash, a: 0.78f * (1f - fade), reach: 94, height: 122);
-            }
-            else if (ff < 0.12f) MetaScene.Big(c, d, form, X, y + On + pop, t, Color.white, reach: 94, height: 122);
             if (ff < 0.8f) c.Fx("smoke_poof", X, y - 16, ff, 2f, 0.8f);
             c.Pop();
-            // The sparks rise outside the silhouette, in unscaled screen pixels.
-            if (age < 1.25f)
-            {
-                for (int i = 0; i < 10; i++)
-                {
-                    float q = (age - i * 0.05f) / 0.8f;
-                    if (q <= 0 || q >= 1) continue;
-                    float side = i % 2 == 0 ? -1 : 1;
-                    float x = X + side * (26 + (i / 2 * 13) % 31 + 8 * q);
-                    float py = y + 2 - (36 + i % 4 * 12) * (1 - (1 - q) * (1 - q));
-                    c.Rect(Mathf.Round(x) - 1, Mathf.Round(py), 3, 12 * (1 - q), glow, 0.65f * (1 - q));
-                    Glint(c, x, py, q, glow);
-                }
-            }
         }
         static readonly float[] RampShade = { -0.86f, -0.74f, -0.6f, -0.46f, -0.3f };
         readonly Color[] ramp = new Color[5];
 
-        static void Glint(PxCanvas c, float x, float y, float phase, Color color)
-        {
-            if (phase <= 0 || phase >= 1) return;
-            float a = Mathf.Sin(phase * Mathf.PI);
-            int r = Mathf.RoundToInt(5 * a);
-            x = Mathf.Round(x); y = Mathf.Round(y);
-            c.Ell(x, y, r + 2, r + 2, color, 0.24f * a);
-            c.Rect(x - r, y, 2 * r + 1, 1, color, a);
-            c.Rect(x, y - r - 1, 1, 2 * r + 3, color, a);
-            c.Rect(x - 1, y - 1, 3, 3, Color.white, a);
-        }
-
         void DrawFront(PxCanvas c)
         {
-            float up = PxCanvas.Now - upAt, su = PxCanvas.Now - starAt;
-            if (up >= 1.2f && su >= 2.2f) return;
-            float age = up < su ? up : su - 1f;
-            if (age >= 0 && age < 1.2f)
-            {
-                float rise = Tw.OutCubic(PxCanvas.Seg(age, 0, 0.24f));
-                c.Text(up < su ? "RANK UP!" : "STAR UP!", X, FeetY - 92 - 6 * rise, 19,
-                    Pal.Yellow, 1, 1f, rise * (1f - PxCanvas.Seg(age, 0.85f, 1.2f)));
-            }
-            if (su < 0.55f || su >= 1.35f) return;
+            float up = PxCanvas.Now - upAt, su = PxCanvas.Now - starAt, age = Mathf.Min(up, su);
+            c.fps = age < UpgradeFx.RankTime ? 60f : 30f;
+            if (away || age > UpgradeFx.RankTime) return;
+            for (int i = 0; i < rows.Length; i++) UpgradeFx.Row(c, age - 0.04f - i * 0.05f, rows[i]);
+            if (up < su) { UpgradeFx.Title(c, "RANK UP!", X, FeetY - 98f, 31f, up - 0.03f, 1f, Pal.Yellow); return; }
             var hs = Save.GetHero(heroId); if (hs == null) return;
-            float ex = StarX(Mathf.Max(0, MetaArt.StarsInTier(hs.star) - 1));
-            if (su < 1f)
-            {
-                float q = PxCanvas.Seg(su, 0.55f, 1f);
-                Glint(c, Mathf.Lerp(X, ex, q), Mathf.Lerp(FeetY - 60, 90, q), q, Pal.Yellow);
-            }
-            else
-            {
-                float q = (su - 1f) / 0.35f;
-                Glint(c, ex - 6, 90 - 5 * q, q, Pal.Yellow);
-                Glint(c, ex + 6, 90 + 5 * q, q, Pal.Yellow);
-            }
+            UpgradeFx.Sparks(c, su, StarX(Mathf.Max(0, MetaArt.StarsInTier(hs.star) - 1)), 90f, 8, 26f, 0.7f, true);
+        }
+
+        /// Keeps the numbers of this moment, to count up from them.
+        void Remember(HeroSave hs)
+        {
+            var def = Db.Hero(heroId); float k = Db.LevelMult(hs.level) * Db.StarMult(hs.star);
+            was[0] = def.atk * k; was[1] = def.hp * k; was[2] = def.amr * k; wasPower = Db.HeroCp(hs.level, hs.star);
         }
 
         void OnLevelUp()
@@ -428,28 +402,42 @@ namespace SB
             if (block != null) { UI.Toast(block); return; }
             if (home) home.OnHeroLeveled();          // ends the guided step before the popup rebuilds itself
             else Save.SetFlag("tut_levelup");
+            Remember(hs);
             upAt = PxCanvas.Now; starAt = -99f;
             Meta.LevelUp(hs);                        // Meta.Changed rebuilds the widgets
-            Sfx.Play("level_up");
+            Sfx.Play("level_up"); Sfx.Play("hero_spawn", 0.6f);
         }
 
         void OnEvolve()
         {
             var hs = Save.GetHero(heroId);
-            if (hs == null) return;
+            if (hs == null || away) return;
             string block = Meta.EvolveBlock(hs);
-            if (block != null) { UI.Toast(block == "Not enough hero Souls" ? "Summon to find more Souls of " + Db.Hero(heroId).name : block); return; }
-            int cap = Db.LevelCap(hs.star);
-            starAt = PxCanvas.Now; upAt = -99f;
-            if (!Meta.Evolve(hs)) return;
-            Sfx.Play("skill_cast");
-            float mine = starAt;
-            Tw.Delay(1f, () =>
-            {
-                if (starAt != mine || !p.root) return;
-                Sfx.Play("level_up");
-                if (Db.LevelCap(hs.star) > cap) UI.Toast("New rank cap: " + Db.LevelCap(hs.star));
-            });
+            if (block != null) { UI.Toast(block == "Not enough hero Shards" ? "Summon to find more Shards of " + Db.Hero(heroId).name : block); return; }
+            var def = Db.Hero(heroId); int cap = Db.LevelCap(hs.star), oldForm = ownedForm;
+            Remember(hs);
+            upAt = starAt = -99f; away = true;
+            if (!Meta.Evolve(hs)) { away = false; return; }
+            int newForm = Mathf.Clamp(1 + hs.star / 4, 1, Db.MaxForm);
+            float k = Db.LevelMult(hs.level) * Db.StarMult(hs.star);
+            var gains = new List<StarUpShow.Gain>();
+            void Gain(string name, float from, float to) => gains.Add(new StarUpShow.Gain { name = name, before = Mathf.RoundToInt(from).ToString(), after = Mathf.RoundToInt(to).ToString() });
+            Gain("Power", wasPower, Db.HeroCp(hs.level, hs.star));
+            Gain("ATK", was[0], def.atk * k); Gain("HP", was[1], def.hp * k); Gain("ARMOR", was[2], def.amr * k);
+            if (Db.LevelCap(hs.star) > cap) Gain("Rank cap", cap, Db.LevelCap(hs.star));
+            if (newForm != oldForm) gains.Add(new StarUpShow.Gain { name = "New look", after = def.forms[newForm - 1] });
+            var show = StarUpShow.Make(p.root);
+            show.hero = def; show.star = hs.star; show.form0 = oldForm; show.form1 = newForm; show.gains = gains;
+            show.heroFrom = OnScreen(X, FeetY + 3f); show.shardFrom = OnScreen(181f + 88f, BtnY + BtnH / 2f);
+            show.done = () => { away = false; if (!p.root) return; starAt = PxCanvas.Now; Build(); };
+            show.Begin();
+        }
+
+        /// A place in the box as grid pixels of the whole popup.
+        Vector2 OnScreen(float x, float y)
+        {
+            Vector2 q = p.root.InverseTransformPoint(box.TransformPoint(new Vector3(box.rect.xMin + x * 3f, box.rect.yMax - y * 3f)));
+            return new Vector2(q.x - p.root.rect.xMin, p.root.rect.yMax - q.y) / 3f;
         }
     }
 }

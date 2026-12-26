@@ -32,7 +32,7 @@ namespace SB.EditorTools
                 {
                     var ps = ti.GetPlatformTextureSettings(platform);
                     ps.overridden = true; ps.maxTextureSize = 4096; ps.compressionQuality = 50;
-                    ps.format = TextureImporterFormat.ASTC_6x6;
+                    ps.format = p.Contains("/Art/Cutin/") ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6;     // cut-ins: large, flat colours, always in motion
                     ti.SetPlatformTextureSettings(ps);
                 }
             ti.isReadable = false;

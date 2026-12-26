@@ -135,7 +135,7 @@ namespace SB
                 case "medal_tanker": return "medal_tanker";
                 case "medal_attacker": return "medal_attacker";
                 case "medal_support": return "medal_support";
-                default: return "soul";
+                default: return "shard";
             }
         }
         public static string RewardName(Reward r)
@@ -151,7 +151,7 @@ namespace SB
                 case "medal_tanker": return "Tanker Medal";
                 case "medal_attacker": return "Attacker Medal";
                 case "medal_support": return "Support Medal";
-                case "soul": return "Soul: " + Db.Hero(r.heroId).name;
+                case "soul": return "Shard: " + Db.Hero(r.heroId).name;
                 case "hero": return Db.Hero(r.heroId).name;
                 default: return r.type;
             }
@@ -331,12 +331,13 @@ namespace SB
 
         // ---------------- campaign ----------------
         public static int CurrentCamp => Mathf.Min(Save.D.campCleared + 1, Db.MaxCampAvailable);
+        public static bool CampCleared(int camp) => camp <= Save.D.campCleared;
         public static bool AllCampsCleared => Save.D.campCleared >= Db.MaxCampAvailable;
         public static int BestWave(int camp) => Save.D.campBestWave[camp - 1];
         /// 0..3 stars from the best wave reached: 1/3, 2/3, full clear.
         public static int Stars(int camp)
         {
-            if (camp <= Save.D.campCleared) return 3;
+            if (CampCleared(camp)) return 3;
             var c = Db.Camp(camp); int b = BestWave(camp);
             if (b >= c.waves) return 3;
             if (b >= Mathf.CeilToInt(c.waves * 2f / 3f)) return 2;
@@ -432,7 +433,7 @@ namespace SB
         {
             if (h.star >= Db.MaxStar) return "Max stars reached";
             int soul = Db.EvolveSoul(h.star + 1), medal = Db.EvolveMedal(h.star + 1);
-            if (h.souls < soul) return "Not enough hero Souls";
+            if (h.souls < soul) return "Not enough hero Shards";
             if (Medals(Db.Hero(h.id).role) < medal) return "Not enough Medals";
             return null;
         }

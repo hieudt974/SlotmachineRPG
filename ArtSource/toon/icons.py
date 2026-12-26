@@ -2,7 +2,7 @@
 import re
 from kit import *
 from weapons import *
-import heroes, foes
+import heroes, foes, rig
 from heroes import flame, crown, wings, cog, PLUS
 from foes import crystals, tnt, bombi, YEL
 
@@ -55,7 +55,6 @@ def basic():
     put("refresh", "".join(g(L("M-32,8 A34,34 0 0 1 14,-32", BLUE_D, 27) + L("M-32,8 A34,34 0 0 1 14,-32", "#55b8ff", 13) + S(P((8, -50), (40, -28), (4, -10)), "#55b8ff", BLUE_D, 7, (0, 0)), 0, 0, .92, r) for r in (0, 180)))
     put("scroll", S(R(-30, -34, 60, 68, 4), CREAM, CREAM_D, 8, inner=L("M-18,-14 H18 M-18,2 H18 M-18,18 H4", "#c98a5a", 6)) + S(R(-42, -45, 84, 19, 9), "#e8c48a", CREAM_D, 8, (0, -5)) + S(R(-42, 27, 84, 19, 9), "#e8c48a", CREAM_D, 8, (0, -5)) + S(E(26, 24, 11), RED, RED_D, 6))
     put("skull", SKULL); put("skull_elite", foes_h() + SKULL); put("skull_boss", g(S(C((0, -36), (36, -22), (38, 10), (24, 24), (20, 40), (-20, 40), (-24, 24), (-38, 10), (-36, -22)), RED, RED_D, 8, (-6, -7)) + F(P((-28, -4), (-6, 4), (-26, 14)), YEL) + F(P((28, -4), (6, 4), (26, 14)), YEL) + L("M-10,28 V38 M0,28 V39 M10,28 V38", RED_D, 5), 0, 8, .88) + g(crown(y=0, w=30, h=28), 0, -20))
-    put("soul", F(C((0, -48), (36, 0), (26, 40), (0, 48), (-26, 40), (-36, 0)), "#7fe9ff", .3) + S("M2,-46 C34,-12 40,42 0,43 C-40,42 -34,2 -20,-10 C-18,2 -10,4 -8,-4 C-6,-18 -10,-30 2,-46Z", "#55d0ff", "#10407c", 8, (-5, -6)) + F("M0,-4 C18,14 18,34 0,35 C-18,34 -16,16 0,-4Z", "#e4fbff") + F(E(-6, 22, 3, 5), "#10407c") + F(E(6, 22, 3, 5), "#10407c"))
     tri = lambda x: S(P((x - 20, -34), (x + 24, 0), (x - 20, 34)), "#fff", INK, 9, (0, 0)); put("speed1", tri(-2)); put("speed2", tri(-20) + tri(18))
     put("star_gold", star5(GOLD, GOLD_D)); put("star_plat", star5("#6fdcff", "#10527c")); put("star_silver", star5("#d3ddec", "#4a5678"))
     put("swords", g(sword(84, 13), 26, 26, .7, -45) + g(sword(84, 13), -26, 26, .7, 45))
@@ -77,6 +76,20 @@ basic(); flags()
 
 # ------------------------------------------------------------------ skills
 HC = dict(H_KNIGHT="#3f7fe0", H_AXE="#d8533f", H_BLADE="#7a4bc2", H_BOW="#4a9a45", H_MAGE="#2f86d0", H_HOOK="#23929a", H_NECRO="#2f8a68", H_TINK="#d9813a", H_HEAL="#dba032", H_LUCK="#b8508f")
+def head(n, x, y, sc, rot=0):
+    """the head of a hero (first form), the middle of the face at x, y"""
+    u = {k: v for k, v in heroes.H[n + "_f1"].items() if k not in ("R", "L", "hc", "over", "tail", "behind", "under", "feet")}
+    sx, sy = u.get("size", (1, 1)); return g(g(rig.draw({**u, "noshadow": 1}, rig.Pose()), -3 * sx, 84 * sy), x, y, sc / sx ** .6, rot)
+def emblem(x, y, sc): return g(S(star(5, 30, 14.5), GOLD, GOLD_D, 6, (-4, -5)), x, y, sc)
+def rays(c, x=0, y=0): return "".join(F(P((x, y), (x + math.cos(a) * 110, y + math.sin(a) * 110), (x + math.cos(a + .26) * 110, y + math.sin(a + .26) * 110)), "#fff", .16) for a in [k * math.pi / 6 for k in range(12)])
+def SHARD(n=None):
+    """what a hero needs to star up: a piece of a puzzle with the hero's face, or with a star when it belongs to nobody yet"""
+    c = HC["H_" + n.upper()] if n else "#5a6ee0"
+    d = ("M-37,-29 H-17 C-13,-30 -14,-33 -16,-35 A12.5,12.5 0 1 1 4,-35 C2,-33 1,-30 5,-29 H25 Q31,-29 31,-23 V-3 C32,1 35,0 37,-2 A12.5,12.5 0 1 1 37,18 C35,16 32,15 31,19 V38 Q31,44 25,44"
+         " H0 C-3,43 -2,41 0,39 A8.5,8.5 0 1 0 -12,39 C-10,41 -9,43 -12,44 H-37 Q-43,44 -43,38 V-23 Q-43,-29 -37,-29Z")
+    s = g(F(d, dark(c, .5)) + L(d, INK, 6), 0, 3.6) + clip(d, F(d, c) + rays(c, -6, 6) + (head(n, -6, 5, .56) if n else emblem(-6, 5, .9)) + L(d, lite(c, .6), 9.5))
+    return g(s + L(d, INK, 6), -3.4, 2, .91, -6)
+I["shard"] = SHARD()
 def skill_owner():
     src = (ROOT / "SlotBattlerUnity/SlotBattler/Assets/Scripts/Core/Db.cs").read_text(encoding="utf8"); own, cur = {}, None
     for m in re.finditer(r'\bH\("(H_\w+)"|(?:Act|Pas|Atk)\("(\w+)"', src):
@@ -121,4 +134,4 @@ CD = dict(card_generic=lambda: note(BLUE, BLUE_D) + g(star5(GOLD, GOLD_D), 0, 0,
     slot_resonant_anvil=lambda: S(P((-44, -22), (38, -22), (30, -2), (12, 6), (14, 24), (30, 40), (-26, 40), (-10, 24), (-8, 6), (-30, 0)), "#7f8fb0", "#262c48", 8, (-4, -7)) + spark(0, -36, 14, "#ffe173") + spark(-22, -34, 9, "#ffe173") + spark(22, -36, 9, "#ffe173"), slot_rewind_clock=lambda: g(I["clock"], 4, 4, .92) + S(P((-46, -20), (-18, -44), (-14, -12)), "#55b8ff", BLUE_D, 7, (0, 0)), slot_spare_battery=lambda: S(R(-14, -46, 28, 14, 4), STEEL_S, STEEL_D, 7) + S(R(-28, -36, 56, 80, 10), "#4aa65a", "#0f3322", 8, inner=F(R(-40, -40, 90, 20, 0), "#3a3f60")) + g(BOLT(), 0, 10, .6), slot_torn_note=lambda: S(P((-32, -40), (32, -40), (32, 28), (20, 40), (10, 28), (-4, 42), (-16, 30), (-32, 40)), CREAM, CREAM_D, 8) + g(JOKERFACE(), 0, 2, .4), slot_twin_cherries=lambda: L("M-18,14 C-14,-14 0,-30 14,-38 M22,18 C22,-6 18,-24 14,-38", GREEN_D, 8) + S(C((12, -38), (-8, -48), (-28, -36), (-10, -28)), "#6fcc4a", GREEN_D, 6) + "".join(S(E(x, y, 20), RED, RED_D, 8) + F(E(x - 7, y - 8, 5, 4), "#fff") for x, y in ((-20, 24), (24, 26))), slot_twisted_bell=lambda: g(S(E(0, 38, 9), GOLD_D, GOLD_D, 4) + S("M-36,30 C-26,16 -30,-34 0,-38 C30,-34 26,16 36,30Z", GOLD, GOLD_D, 8, inner=F(R(-50, 4, 100, 12, 0), RED)) + S(E(0, -40, 7), GOLD, GOLD_D, 6), 0, 0, 1, 12), slot_wildcard=lambda: note("#8a5ae0", "#2a1048") + L(R(-22, -34, 44, 68, 5), GOLD, 4) + g(JOKERFACE(), 0, 8, .42),
     slot_witch_torch=lambda: g(S(R(-8, 0, 16, 46, 6), WOOD, WOOD_D, 7) + fit(flame("#7be05a", "#f0ffc0", "#1e5c22"), 1.15, 0, 0) + S(R(-14, -4, 28, 13, 5), GOLD, GOLD_D, 6), 0, 2, 1, 8), slot_x2=lambda: I["gold"].split("<g transform")[0] + T(0, 17, "X2", 46, "#fff", st=GOLD_D, sw=11))
 
-small_names = "gold diamond energy soul key_summon token_upgrade token_break medal_tanker medal_attacker medal_support role_tanker role_attacker role_support star_silver star_gold star_plat swords arrow_up close helmet".split()
+small_names = "gold diamond energy shard key_summon token_upgrade token_break medal_tanker medal_attacker medal_support role_tanker role_attacker role_support star_silver star_gold star_plat swords arrow_up close helmet".split()

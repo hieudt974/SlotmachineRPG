@@ -27,6 +27,7 @@ namespace SB
     public partial class RunController : MonoBehaviour
     {
         public const float PanelH = 860f;
+        const float BarH = 150f;             // top bar and battle bar, without the safe area
         public RunState run;
         public RunPhase phase = RunPhase.Busy;
         public BattleSim sim;
@@ -39,6 +40,7 @@ namespace SB
         readonly List<float> zoneAlpha = new List<float>();
         float marksAlpha = 1f, marksTarget = 1f, marksGlow;      // glow: the zone lights up while a hero is dragged
         float shakeT;
+        SpriteRenderer field;
 
         // hud
         RectTransform hud, topBar, battleBar, slotPanel;
@@ -50,19 +52,23 @@ namespace SB
         float camBottom;
 
         float BattleScale => (Save.D.speed2 && Meta.Unlocked("speed2") ? 2f : 1f) * Game.DevSpeed;
-        public float ReadyBottom => Db.WallY - 0.4f - PanelH * Game.I.TilesPerUnit;
-        public const float BattleBottom = -8.6f;
+        public float ReadyBottom => Db.WallY - 0.4f - (PanelH + Game.I.SafeBottom) * Game.I.TilesPerUnit;
+        public float BattleBottom => -8.6f - Game.I.SafeBottom * Game.I.TilesPerUnit;
+
+        /// The camp was cleared before this run: the home screen comes back to it, not to the current camp.
+        [System.NonSerialized] public bool replay;
 
         // ------------------------------------------------------------------ lifecycle
         public void Begin(int campIndex)
         {
             var camp = Db.Camp(campIndex);
             run = new RunState(camp, Save.D.deck, System.Environment.TickCount);
+            replay = Meta.CampCleared(campIndex);
             run.tutorial = campIndex == 1 && !Save.HasFlag("ftue_done");
-            Tutorial.BubbleFloor = 860f;
             BuildWorld();
             BuildHud();
             BuildSlotPanel();
+            FitScreen();
             run.BeginWave();
             camBottom = ReadyBottom;
             Game.I.SetCameraBottom(camBottom);
@@ -71,7 +77,28 @@ namespace SB
             EnterReady(true);
         }
 
-        public void OnAspectChanged() { Game.I.SetCameraBottom(camBottom); }
+        public void OnAspectChanged()
+        {
+            FitScreen();
+            camBottom = battleBar.gameObject.activeSelf ? BattleBottom : ReadyBottom;
+            Game.I.SetCameraBottom(camBottom);
+        }
+
+        /// Fit the run to the height and the safe area of the screen. The bars reach the edge of the screen, what is on them
+        /// stays clear of the camera hole and the gesture bar.
+        void FitScreen()
+        {
+            float top = Game.I.SafeTop, bottom = Game.I.SafeBottom;
+            void Height(RectTransform rt, float h) => rt.sizeDelta = new Vector2(rt.sizeDelta.x, h);
+            Height(topBar, BarH + top);
+            cardStrip.anchoredPosition = new Vector2(cardStrip.anchoredPosition.x, -(BarH + 8f + top));
+            Height(battleBar, BarH + bottom);
+            Height(slotPanel, PanelH + bottom);
+            Tutorial.BubbleFloor = PanelH + bottom;
+            // the picture of the field ends below the top of a very tall screen: enlarge it from its lower edge. 0.2 = the shake
+            float need = BattleBottom + Game.I.ViewH + 0.2f - field.transform.position.y;
+            field.transform.localScale = Vector3.one * Mathf.Max(1f, need / field.sprite.bounds.size.y);
+        }
 
         public void Dispose()
         {
@@ -99,8 +126,8 @@ namespace SB
         {
             worldRoot = new GameObject("RunWorld").transform;
             worldRoot.SetParent(Game.I.world, false);
-            var bg = WorldSprite(Art.World("Bg/Field/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
-            bg.name = "bg";
+            field = WorldSprite(Art.World("Bg/Field/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
+            field.name = "bg";
             WorldSprite(Art.World("Bg/Field/wall_" + run.camp.theme, 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall).name = "wall";
             // placement zone: a soft plate with a brighter rim, shown while the slot machine is open
             float x0 = Db.ZoneXMin - 0.7f, x1 = Db.ZoneXMax + 0.7f, y0 = Db.ZoneYMin - 0.35f, y1 = Db.ZoneYMax + 1.7f;
@@ -141,12 +168,13 @@ namespace SB
 
             // top bar
             var tb = UI.Panel(hud, "panel_dark", true, "top");
-            topBar = tb.RT(); tb.TopBar(0, 150);
-            var pause = UI.Btn(topBar, "btn_blue", null, OpenPause);
+            topBar = tb.RT(); tb.TopBar(0, BarH);
+            var row = UI.Rect(topBar, "row").BottomBar(0, BarH);      // the lower part of the bar, below a notch
+            var pause = UI.Btn(row, "btn_blue", null, OpenPause);
             pause.TL(16, 22, 104, 104);
             UI.Icon(pause.transform, "pause", 56).C(0, 4, 56, 56);
-            waveLabel = UI.Label(topBar, "", 4, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(-60, 10, 600, 60);
-            var pipRow = UI.Rect(topBar, "pips").TC(-60, 78, 600, 50);
+            waveLabel = UI.Label(row, "", 4, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(-60, 10, 600, 60);
+            var pipRow = UI.Rect(row, "pips").TC(-60, 78, 600, 50);
             int n = run.camp.waves;
             float step = Mathf.Min(40f, 580f / n);
             for (int w = 1; w <= n; w++)
@@ -161,26 +189,27 @@ namespace SB
                 else { im = UI.Icon(pipRow, t == WaveType.Boss ? "skull_boss" : "skull_elite", step + 6); im.C((w - (n + 1) / 2f) * step, 0, step + 6, step + 6); }
                 pips.Add(im);
             }
-            UI.Icon(topBar, "wall", 64).TR(246, 14, 64, 64);
-            var wf = UI.Bar(topBar, Pal.Green, out var barRoot);
-            wallFill = wf; barRoot.TR(16, 22, 224, 48);
+            UI.Icon(row, "wall", 60).TR(248, 12, 60, 60);
+            var wf = UI.Bar(row, Pal.Green, out var barRoot);
+            wallFill = wf; barRoot.TR(18, 18, 222, 48);
             wallLabel = UI.Label(barRoot, "", 2, Color.white, TextAnchor.MiddleCenter, true, true).Fill();
             // the two purses of the run: gold for spins, Essence for card rerolls
-            UI.Icon(topBar, "gold", 52).TR(252, 86, 52, 52);
-            gemLabel = UI.Label(topBar, "0", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TR(134, 84, 116, 56);
+            UI.Icon(row, "gold", 48).TR(254, 77, 48, 48);
+            gemLabel = UI.Label(row, "0", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TR(250 - GoldW, 76, GoldW, 50);
             gemLabel.wrap = false;
-            UI.Icon(topBar, "essence", 52).TR(78, 86, 52, 52);
-            essenceLabel = UI.Label(topBar, "0", 4, Pal.Essence, TextAnchor.MiddleLeft, true, true).TR(16, 84, 60, 56);
+            UI.Icon(row, "essence", 48).TR(24 + EssenceW, 77, 48, 48);
+            essenceLabel = UI.Label(row, "0", 4, Pal.Essence, TextAnchor.MiddleLeft, true, true).TR(20, 76, EssenceW, 50);
             essenceLabel.wrap = false;
 
             // owned roguelike cards
-            cardStrip = UI.Rect(hud, "cards").TopBar(158, 70, 12, 12);
+            cardStrip = UI.Rect(hud, "cards").TopBar(BarH + 8, 70, 12, 12);
 
             // battle bar
             var bb = UI.Panel(hud, "panel_dark", true, "battleBar");
-            battleBar = bb.RT(); bb.BottomBar(0, 150);
-            battleInfo = UI.Label(battleBar, "", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).Fill(30, 10, 320, 10);
-            speedBtn = UI.Btn(battleBar, "btn_yellow", "x1", ToggleSpeed, 4);
+            battleBar = bb.RT(); bb.BottomBar(0, BarH);
+            var low = UI.Rect(battleBar, "row").TopBar(0, BarH);
+            battleInfo = UI.Label(low, "", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).Fill(30, 10, 320, 10);
+            speedBtn = UI.Btn(low, "btn_yellow", "x1", ToggleSpeed, 4);
             speedBtn.BR(20, 20, 260, 110);
             battleBar.gameObject.SetActive(false);
             RefreshHud();
@@ -211,10 +240,20 @@ namespace SB
             }
         }
 
+        const float GoldW = 106f, EssenceW = 70f;      // room for the numbers of the two purses
+
         void RefreshPurse()
         {
-            gemLabel.text = run.gold.ToString();
-            essenceLabel.text = run.essence.ToString();
+            Purse(gemLabel, run.gold, GoldW);
+            Purse(essenceLabel, run.essence, EssenceW);
+        }
+
+        /// A number that would leave the bar gets a smaller font.
+        static void Purse(PixelLabel l, int amount, float room)
+        {
+            l.text = amount.ToString();
+            l.scale = 4;
+            while (l.scale > 2 && l.PreferredWidth() > room) l.scale--;
         }
 
         void RefreshCardStrip()
@@ -302,12 +341,12 @@ namespace SB
             phase = RunPhase.Busy;
             marksTarget = 0f;
             foreach (var p in run.units) if (p.view != null) p.view.pulse = 0;
-            Tw.Move(slotPanel, new Vector2(0, -PanelH - 40), 0.35f, null, () => slotPanel.gameObject.SetActive(false));
+            Tw.Move(slotPanel, new Vector2(0, -PanelH - Game.I.SafeBottom - 40), 0.35f, null, () => slotPanel.gameObject.SetActive(false));
             TweenCamera(BattleBottom, 0.4f);
             Sfx.Play("battle_start"); Sfx.Music("music_battle");
             battleBar.gameObject.SetActive(true);
             // a taller screen shows more of the road: the enemies then enter further up, always right below the top bar
-            float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - 150f * Game.I.TilesPerUnit - Db.ViewTop);
+            float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - (BarH + Game.I.SafeTop) * Game.I.TilesPerUnit - Db.ViewTop);
             sim = new BattleSim(run, false, entry);
             bview = new BattleView(sim);
             bview.onWallHit = d =>
@@ -365,21 +404,26 @@ namespace SB
         }
 
         const float WaveEndWait = 1.1f;
+        const float CheerTime = 1.4f, LastCheerTime = 2.4f;      // the heroes celebrate this long before the banner / before the result of the run
+        bool cheering;      // the last wave is won: the team goes on celebrating behind the result
 
         void EndWave()
         {
             phase = RunPhase.WaveEnd;
             Time.timeScale = 1f;
             bool lost = run.wallHp <= 0;
-            int alive = sim.AliveHeroes;
-            bool heroesDown = alive == 0;
+            bool heroesDown = sim.AliveHeroes == 0;
             sim.ApplyEndOfWave();
             Meta.Track("kill", sim.killed);
             RefreshHud();
             // the battle view keeps ticking (death fades, idle heroes) while the last effects play out
             bview.EndBattle();
+            bool last = !lost && run.wave >= run.camp.waves;
+            float cheer = lost || heroesDown ? 0f : last ? LastCheerTime : CheerTime;
+            if (cheer > 0f) bview.Cheer();
+            cheering = last;
             var oldView = bview;
-            Tw.Delay(WaveEndWait + 0.2f, () => { if (bview == oldView) bview = null; oldView.Dispose(); });
+            if (!last) Tw.Delay(cheer + WaveEndWait + 0.2f, () => { if (bview == oldView) bview = null; oldView.Dispose(); });
 
             if (lost)
             {
@@ -390,15 +434,22 @@ namespace SB
             int gold = Db.WaveGold(run.camp, run.wave);
             run.goldEarned += gold;                 // camp reward, paid out on the result screen
             int stored = run.chalice;
-            int ess = run.WinBattle(sim.time, alive, sim.HeroCount);
-            RefreshPurse();
+            int ess = run.WinBattle(sim.time);
             Meta.Track("wave");
             Sfx.Play("wave_clear");
-            WaveClearBanner(heroesDown, ess, stored);
-            // wait for the effects to finish, then heroes teleport home, revived and healed
-            Tw.Delay(WaveEndWait, () =>
+            if (last)
+            {   // the run ends where the heroes stand
+                RefreshPurse();
+                Tw.Delay(Mathf.Max(cheer, WaveEndWait), () => { if (!disposed && phase == RunPhase.WaveEnd) ShowResult(true); });
+                return;
+            }
+            void Clear() { RefreshPurse(); WaveClearBanner(heroesDown, ess, stored); }
+            if (cheer <= 0f) Clear();
+            else Tw.Delay(cheer, () => { if (!disposed && phase == RunPhase.WaveEnd) Clear(); });
+            // wait for the banner, then heroes teleport home, revived and healed
+            Tw.Delay(cheer + WaveEndWait, () =>
             {
-                if (disposed) return;
+                if (disposed || phase != RunPhase.WaveEnd) return;
                 Sfx.Play("summon", 0.6f);
                 foreach (var p in run.units)
                 {
@@ -412,11 +463,10 @@ namespace SB
                     Fx.Play("summon_beam", to, 0.8f);      // its pivot is the ground contact: play it on the feet
                 }
             });
-            bool last = run.wave >= run.camp.waves;
-            Tw.Delay(WaveEndWait + 0.75f, () =>
+            Tw.Delay(cheer + WaveEndWait + 0.75f, () =>
             {
                 if (disposed || phase != RunPhase.WaveEnd) return;   // the run ended from the pause menu
-                if (last) ShowResult(true); else ShowCards(run.WaveKind != WaveType.Normal);
+                ShowCards(run.WaveKind != WaveType.Normal);
             });
         }
 

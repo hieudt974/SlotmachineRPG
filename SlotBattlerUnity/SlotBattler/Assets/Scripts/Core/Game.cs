@@ -26,6 +26,7 @@ namespace SB
 
         public HomeScreen home;
         public RunController run;
+        public LoadingScreen loading;      // the first picture of the game, until the home screen or the tutorial replaces it
         Image fade;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -52,6 +53,7 @@ namespace SB
             SetupCanvas();
             UpdateCameraSize();       // again, now that the canvas exists
             world = new GameObject("World").transform;
+            FpsCounter.Refresh();
         }
 
         void Start()
@@ -62,8 +64,12 @@ namespace SB
                 if (SlotLab.CheckCases != null) SlotLab.Begin(); else SlotSandbox.Begin();
                 return;
             }
-            if (!Save.HasFlag("ftue_done")) StartRun(1);   // first launch goes straight into the tutorial battle
-            else ShowHome();
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == CutInLab.SceneName) { CutInLab.Begin(); return; }
+            Transition(() => loading = LoadingScreen.Show(screenLayer, () =>
+            {
+                if (!Save.HasFlag("ftue_done")) StartRun(1);   // first launch goes straight into the tutorial battle
+                else ShowHome();
+            }));
         }
 
         void SetupCamera()
@@ -87,13 +93,19 @@ namespace SB
 
         public Camera clearCam;
         int lastW, lastH;
+        Rect lastSafe;
+        /// Canvas units at the top / bottom edge that the camera hole, the notch or the gesture bar covers. Pictures go under
+        /// them, text and buttons stay out.
+        public float SafeTop { get; private set; }
+        public float SafeBottom { get; private set; }
+        public static Vector2? TestInsets;       // automated tests: top, bottom
         RenderTexture lastTarget;
 
         /// Portrait game: when the window (or render target) is wider than 9:16 - editor Game view, desktop build,
         /// tablets - render inside a centred 9:16 column with black bars. The canvas is always 1080 units wide.
         void UpdateCameraSize()
         {
-            lastW = Screen.width; lastH = Screen.height;
+            lastW = Screen.width; lastH = Screen.height; lastSafe = Screen.safeArea;
             var tt = cam.targetTexture; lastTarget = tt;
             float tw = tt ? tt.width : Screen.width, th = tt ? tt.height : Screen.height;
             float screenAspect = tw / Mathf.Max(1f, th);
@@ -118,6 +130,9 @@ namespace SB
             cam.orthographicSize = ViewW / 2f / Mathf.Max(0.1f, aspect);
             // CanvasScaler measures the whole display, not the camera's column, so the scale is set here instead
             if (canvas) canvas.scaleFactor = Mathf.Max(0.01f, tw * w / CanvasW);
+            float unit = CanvasW / Mathf.Max(1f, Screen.width * w);
+            SafeTop = TestInsets?.x ?? Mathf.Clamp((Screen.height - lastSafe.yMax) * unit, 0f, 200f);
+            SafeBottom = TestInsets?.y ?? Mathf.Clamp(lastSafe.yMin * unit, 0f, 200f);
         }
 
         /// Re-evaluate the viewport (after the camera target changed).
@@ -164,7 +179,7 @@ namespace SB
 
         void Update()
         {
-            if (Screen.width != lastW || Screen.height != lastH || cam.targetTexture != lastTarget) RefreshViewport();
+            if (Screen.width != lastW || Screen.height != lastH || Screen.safeArea != lastSafe || cam.targetTexture != lastTarget) RefreshViewport();
         }
 
         /// World position -> local position inside a full-screen layer (anchor centre).
@@ -189,10 +204,14 @@ namespace SB
                 Time.timeScale = 1f;
                 Tutorial.Clear();
                 Popup.CloseAll();
+                int replayed = run && run.replay ? run.run.camp.index : 0;
                 if (run) { run.Dispose(); run = null; }
                 SlotLab.Close();
+                CutInLab.Close();
+                EndLoading();
                 if (home) Destroy(home.gameObject);
                 home = UI.Rect(screenLayer, "Home").Fill().gameObject.AddComponent<HomeScreen>();
+                if (replayed > 0) home.SetViewCamp(replayed);
                 Sfx.Music("music_home");
             });
         }
@@ -211,6 +230,18 @@ namespace SB
             });
         }
 
+        /// Debug: the evolution cut-ins of every hero, one by one.
+        public void StartCutInLab()
+        {
+            Transition(() =>
+            {
+                Tutorial.Clear();
+                Popup.CloseAll();
+                if (home) { Destroy(home.gameObject); home = null; }
+                CutInLab.Begin();
+            });
+        }
+
         /// Debug: forget everything and start over with the tutorial, as on the first launch.
         public void ClearDataAndRestart() => StartRun(1, true);
 
@@ -224,16 +255,21 @@ namespace SB
                 if (home) { Destroy(home.gameObject); home = null; }
                 if (run) { run.Dispose(); run = null; }
                 SlotLab.Close();
+                CutInLab.Close();
+                EndLoading();
                 if (wipe)
                 {   // only now: the old screen is gone and cannot write into the new save any more
                     Save.Reset();
                     Meta.CheckDailyReset();
                     Sfx.RefreshMusic();
+                    FpsCounter.Refresh();
                 }
                 run = new GameObject("Run").AddComponent<RunController>();
                 run.Begin(camp);
             });
         }
+
+        void EndLoading() { if (loading) Destroy(loading.gameObject); loading = null; }
 
         void Transition(Action mid)
         {
@@ -260,5 +296,39 @@ namespace SB
 
         void OnApplicationPause(bool pause) { if (pause) Save.Write(); }
         void OnApplicationQuit() { Save.Write(); }
+    }
+    /// Debug: frames per second in the top left corner, over everything (Settings > Show FPS).
+    public class FpsCounter : MonoBehaviour
+    {
+        const float Every = 0.5f;      // seconds between two readings
+        static FpsCounter shown;
+        PixelLabel label;
+        float time; int frames;
+
+        /// Shows or removes it, as the save says.
+        public static void Refresh()
+        {
+            bool on = Save.D.showFps;
+            if (on == (bool)shown) return;
+            if (!on) { Destroy(shown.gameObject); shown = null; return; }
+            var l = UI.Label(Game.I.canvasRT, "-- FPS", 3, Pal.Green, TextAnchor.UpperLeft, true, true);
+            l.name = "fps"; l.wrap = false; l.raycastTarget = false;
+            shown = l.gameObject.AddComponent<FpsCounter>();
+            shown.label = l;
+            shown.Place();
+        }
+
+        void Place() => label.TL(8, Game.I.SafeTop + 2, 260, 48);
+
+        void Update()
+        {
+            time += Time.unscaledDeltaTime; frames++;
+            if (time < Every) return;
+            float fps = frames / time;
+            time = 0; frames = 0;
+            label.text = Mathf.RoundToInt(fps) + " FPS";
+            label.color = fps >= 50f ? Pal.Green : fps >= 28f ? Pal.Yellow : Pal.Red;
+            Place();
+        }
     }
 }

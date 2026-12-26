@@ -1,5 +1,5 @@
-"""Battle effects (Art/Vfx + vfx.json), projectiles and field marks (Art/Props), the light show of a summon (Art/Meta).
-python build_vfx.py [vfx,props,meta] [shard=i/n]   then   python build_vfx.py merge      (shards only draw vfx)
+"""Battle effects (Art/Vfx + vfx.json), projectiles and field marks (Art/Props), the light show of a summon and of an upgrade (Art/Meta).
+python build_vfx.py [vfx,props,meta,upgrade] [shard=i/n]   then   python build_vfx.py merge      (shards only draw vfx)
 
 Cartoon rules: a hit is one fat star that pops and falls apart, smoke is a handful of round puffs that squash, everything has an outline.
 Cells keep the sizes of the old sheets (16 logical px per tile): name, frames, fps, pivot and radius in vfx.json are what the battle code relies on.
@@ -103,14 +103,27 @@ V["hit_slash"] = lambda t, e: g(slash(t, 29, WHITE, -150, 20, 15), -4, 4) + bits
 V["crit_hit"] = lambda t, e: boom(t, 29, FIRE, 11, 7) + g(boom(t * .9, 17, WHITE, 8, 9), 0, 0) + bits(t, 38, GOLDC, 9, 8, "star", 8, q=.8)
 V["axe_whirl"] = lambda t, e: g("".join(slash(max(0, t - .02 * i), 50 - 9 * i, WHITE, 0 + 180 * i + 420 * t, 150 + 180 * i + 420 * t, 17) for i in range(2)), 0, 0, 1, sy=.62) + bits(t, 46, SMOKE, 7, 3, "dot", 7, .6, .3)
 V["explosion_small"] = lambda t, e: g(boom(t, 29, FIRE, 10, 2) + puffs(t, 24, SMOKE, 7, 4, 12, .75, .2, 12) + bits(t, 34, FIRE, 6, 3, "star", 6.5), 0, -18)
-V["explosion_big"] = lambda t, e: g(ring(t, 56, FIRE, 9, .5, t1=.5), 0, 4) + g(boom(t, 47, FIRE, 13, 12) + puffs(t, 38, SMOKE, 11, 14, 19, .8, .18, 24) + bits(t, 54, FIRE, 9, 13, "star", 9, .85), 0, -36)
+V["explosion_big"] = lambda t, e: g(boom(t, 43, FIRE, 13, 12) + puffs(t, 38, SMOKE, 11, 14, 19, .8, .18, 20) + bits(t, 54, FIRE, 9, 13, "star", 9, .85), 0, -42)
 V["smoke_poof"] = lambda t, e: puffs(t, 23, SMOKE, 8, 21, 14, .8, 0, 8) + bits(t, 29, WHITE, 5, 22, "star", 5, t0=.15)
 V["merge_burst"] = lambda t, e: ring(t, 38, GOLDC, 8, t1=.7) + boom(t, 27, GOLDC, 10, 31) + bits(t, 41, GOLDC, 10, 32, "star", 8)
 def beam(t, e, c=ICE):
-    x0, x1, y0, y1 = e["box"]; w = 25 * sin(pi * min(1, t * 1.15 + .12)) if t < .8 else 25 * (1 - seg(t, .8, 1)) * .6
-    if w < .6: return ""
-    s = L(E(0, 0, w * 1.2, w * .36), c[3], 7) + L(E(0, 0, w * 1.2, w * .36), c[1], 3.2) + F(R(-w - 1.6, y0, w * 2 + 3.2, -y0, 3), c[2], .55) + F(R(-w * .74, y0, w * 1.48, -y0 + 2, 3), c[1], .75) + F(R(-w * .36, y0, w * .72, -y0 + 3, 3), "#fff", .95)
-    return s + loopup((t * 1.6) % 1, 6, w * .9, -y0 * .85, 5, lambda i, k: S(star(4, 6.5, 2.3), "#fff", c[3], 1.6, (0, 0)))
+    """a pillar of light: opens at once, then thins out and is pulled up into the sky. No edge of the cell may cut it: the foot is round and
+    stands in the ring on the ground, the head melts into the air"""
+    top = e["box"][2] + 3; cl = seg(t, .5, .98) ** 1.5; w = 23 * out(seg(t, -.06, .22)) * (1 + .13 * sin(pi * seg(t, .08, .34))) * (1 - cl); foot = -3 - 44 * cl
+    def pillar(k, h, col, a):
+        x = w * k; y = foot + (top - foot) * h; H = foot - y; i = "beam" + col.strip("#")      # the same picture under the same id: one page holds all frames
+        d = f"M{-x:.1f},{foot:.1f} A{x:.1f},{x * .25:.1f} 0 0 0 {x:.1f},{foot:.1f} L{x * .8:.1f},{y:.1f} H{-x * .8:.1f}Z"
+        return f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{col}" stop-opacity="0"/><stop offset=".3" stop-color="{col}" stop-opacity=".42"/><stop offset=".72" stop-color="{col}"/></linearGradient>' + F(d, f"url(#{i})", a)
+    r = 27 * out(seg(t, -.04, .3)) * (1 + .12 * seg(t, .5, 1)); lw = 3 * (1 - seg(t, .55, .92)); s = ""
+    def rim(d): return L(d, c[3], lw + 3.6 * min(1, lw)) + L(d, c[1], lw)
+    if lw > .15: s += F(E(0, -3, r, r * .23), c[2], .35 * min(1, lw / 2)) + rim(E(0, -3, r, r * .23))
+    if w > .5: s += pillar(1, 1, c[2], .6) + pillar(.74, .95, c[1], .85) + pillar(.4, .88, "#ffffff", 1)
+    if lw > .15: s += rim(f"M{-r:.1f},-3 A{r:.1f},{r * .23:.1f} 0 0 0 {r:.1f},-3")      # the near half of the ring lies in front of the light
+    R_ = rnd(5)
+    for i in range(9):
+        x = (-1) ** i * R_.uniform(.3, 1) * 25; b = .02 + .055 * i; k = seg(t, b, b + .46); z = sin(pi * k) ** .7 * R_.uniform(.75, 1.15)
+        if 0 < k < 1 and z > .15: s += g(S(star(4, 6.4 * z, 2.3 * z), "#fff", c[3], 1.6 * z, (0, 0)), x * (1 - .25 * k), -9 - R_.uniform(52, 78) * k)
+    return s
 V["summon_beam"] = beam
 V["heal"] = lambda t, e: g(ring(t, 17, BONEC, 5, .4), 0, 2) + "".join(g(PLUS, x, -8 - 54 * out(seg(t, d, d + .8)), .34 * sin(pi * seg(t, d, d + .82)) ** .5 + .01) for x, d in ((-11, 0), (10, .1), (0, .2), (-6, .32), (12, .3)) if 0 < seg(t, d, d + .82) < 1)
 V["heal_ring"] = lambda t, e: disc(43, "#8dff9a", .22, .44) + runes(t, 43, BONEC, .44) + loopup(t, 6, 34, 44, 7, lambda i, k: g(PLUS, 0, 0, .3))
@@ -285,12 +298,36 @@ def meta():
         cols = max(1, 2040 // (w * k)); im = Image.new("RGBA", (cols * w * k, -(-cnt // cols) * h * k))
         for i in range(cnt): im.paste(ims[at + i], (i % cols * w * k, i // cols * h * k))
         save(pad4(im), ART / f"Meta/{n}.png"); fit = min(1, 1); sheets.append(dict(name=n, file=n, fw=w, fh=h, fps=o["fps"], loop=o["loop"], px=px, py=py if n != "jackpot_pillar" else 204, k=k, frames=[dict(x=i % cols * w, y=i // cols * h, w=w, h=h, ox=0, oy=0) for i in range(cnt)])); print(n, "was", o["fw"], o["fh"], o["px"], o["py"], o["fps"], cnt)
-    (ART / "meta_art.json").write_text(json.dumps({"sheets": sheets}), encoding="utf8")
+    (ART / "meta_art.json").write_text(json.dumps({"sheets": sheets}), encoding="utf8"); upgrade()
+
+# ------------------------------------------------------------------ rank up and star up of a hero (UpgradeFx.cs turns, scales and squashes these)
+def upgrade():
+    k = 4; W, H = 256, 224
+    def fat(c, hi, st, r=25):
+        """a star with round tips: the outline and the colour are both widened by a round stroke"""
+        d = star(5, r, r * .56, cy=2); inner = F(star(5, r * .62, r * .36, cy=0), hi, .55)
+        return L(d, st, 13) + L(d, dark(c, .78), 7) + F(d, dark(c, .78)) + g(L(d, c, 5) + F(d, c), -1.1, -1.5, .95) + g(inner, -.6, -.8) + L(f"M{-r * .5:.1f},{-r * .3:.1f} L{-r * .16:.1f},{-r * .36:.1f}", "#fff", 3.4, .95) + F(E(r * .06, -r * .56, 1.9, 2.6), "#fff", .95)
+    def burst(c, n=13, r=60, seed=5):
+        R_ = rnd(seed); pts = [(cos(i * pi / n) * q, sin(i * pi / n) * q) for i in range(2 * n) for q in (r * (R_.uniform(.84, 1) if i % 2 == 0 else .62),)]; d = P(*pts)
+        return L(d, c[3], 5) + F(d, c[2]) + g(F(d, c[1]), 0, 0, .8) + g(F(d, c[0]), 0, 0, .56)
+    arrow = lambda c, hi, st: (lambda d: L(d, st, 8.4) + L(d, dark(c, .76), 3.6) + F(d, dark(c, .76)) + g(L(d, c, 2.6) + F(d, c), -.6, -1.2, .95) + L("M-7,-4 L-1,-10.4", hi, 2.6))(P((0, -14), (13, 0), (6, 0), (6, 13), (-6, 13), (-6, 0), (-13, 0)))
+    twinkle = lambda c, st: (lambda d: L(d, st, 4.6) + L(d, c, 1.6) + F(d, c) + F(star(4, 4.6, 1.9), "#fff"))(star(4, 9, 3.2))
+    LEAF = ("#ffffff", "#c9ff8a", "#5fd045", "#14432b")
+    A = [("burst_gold", 0, 0, 128, 128, burst(("#ffffff", "#ffe173", "#ff9b2e", "#6b2410"))), ("burst_green", 128, 0, 128, 128, burst(LEAF, 13, 60, 8)),
+         ("star_silver", 0, 128, 72, 72, fat("#dbe5f4", "#ffffff", "#3c4768")), ("star_gold", 72, 128, 72, 72, fat("#ffc93a", "#fff0a0", "#6b3a10")), ("star_plat", 144, 128, 72, 72, fat("#6fdcff", "#d8f8ff", "#10437c")),
+         ("arrow", 216, 128, 40, 44, arrow("#6fe04e", "#f0ffd0", "#14432b")), ("spark_gold", 0, 200, 24, 24, twinkle("#ffe173", "#7a3a10")), ("spark_green", 24, 200, 24, 24, twinkle("#b8ff7a", "#14532b"))]
+    im = Image.new("RGBA", (W * k, H * k))
+    for (n, x, y, w, h, s), pic in zip(A, render([(g(s, w * k / 2, h * k / 2, k), w * k, h * k) for _, _x, _y, w, h, s in A])): im.paste(pic, (x * k, y * k))
+    save(pad4(im), ART / "Meta/upgrade.png"); f = ART / "meta_art.json"
+    sheets = [s for s in json.loads(f.read_text(encoding="utf8"))["sheets"] if not s["name"].startswith("up/")]
+    sheets += [dict(name="up/" + n, file="upgrade", fw=w, fh=h, fps=0, loop=False, px=w // 2, py=h // 2, k=k, frames=[dict(x=x, y=y, w=w, h=h, ox=0, oy=0)]) for n, x, y, w, h, _ in A]
+    f.write_text(json.dumps({"sheets": sheets}), encoding="utf8"); print("upgrade:", len(A), "pictures"); return im
 
 if "merge" in args: fs = sorted(TMP.glob("vfx_*.json")); merge([json.loads(f.read_text()) for f in fs]); [f.unlink() for f in fs]
 else:
     if "props" in part: ims, names = props(); (contact(ims, 12, 150, 100, args[-1], (120, 170, 100), names) if args[-1].endswith(".png") else 0)
     if "meta" in part: meta()
+    elif "upgrade" in part: upgrade()
     if "vfx" in part:
         ims, m = vfx()
         if args[-1].endswith(".png"):

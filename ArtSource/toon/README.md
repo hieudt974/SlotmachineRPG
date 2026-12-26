@@ -6,22 +6,41 @@ Edit the drawing, run the script, never touch the PNGs by hand. The pixel art it
 | Script | Draws | Time |
 |---|---|---|
 | `build_units.py [filter]` | heroes (40), monsters and bosses (48), summons (6): sheets, icons, faces, slot symbols, back view of the home march, `units.json` | 100 s for all (3 shards, then `merge`) |
-| `build_vfx.py [vfx,props,meta]` | battle effects + `vfx.json`, projectiles, light show of a summon | 40 s (2 shards, then `merge`) |
-| `build_ui.py [ui,icons,home,meta]` | frames, buttons, icons, skill tiles, slot cards, slot and gacha machine | 10 s |
-| `build_bg.py [field,wall,home,menu] [theme]` | battlefields, walls, road and castles of the home march, menu patterns | 20 s |
-| `font/bake_font.py` | label atlases from Be Vietnam Pro (OFL, `font/OFL.txt`) | 2 s |
+| `showcase.py` | the concept sheets shown on the dashboard page "Asset", made of the finished sprites: run it after `build_units.py` | 10 s |
+| `build_vfx.py [vfx,props,meta,upgrade]` | battle effects + `vfx.json`, projectiles, light show of a summon; `upgrade`: stars, arrow and bursts of RANK UP / STAR UP (`Art/Meta/upgrade`, moved by `UpgradeFx.cs`; film it with `SB_AUTOPLAY_META=upgrade`) | 40 s (2 shards, then `merge`) |
+| `build_ui.py [ui,icons,home,meta] [name]` | frames, buttons, icons, skill tiles, slot cards, slot and gacha machine | 10 s |
+| `build_bg.py [field,wall,home,menu] [theme]` | battlefields, walls, road and view of the home march, menu patterns | 20 s |
+| `vista.py`, `vista_lab.py OUTDIR [A,B,C,D]` | the boss's fortress in the distance behind the home march; the lab renders the takes that were not picked | 10 s |
+| `build_icon.py` | app icon + the two layers of Android's adaptive icon, `Assets/AppIcon` | 5 s |
+| `build_splash.py` | loading screen in three layers, `Art/Splash` (put together by `LoadingScreen.cs`) | 10 s |
+| `brand_lab.py OUTDIR [icons,splash,logo] [filter]`, `brand_board.py DIR` | logo and all takes of icon and splash; picked: icon 2, splash 3. The board shows them side by side | 20 s |
+| `subbar_lab.py OUTDIR SCREENSHOT` | takes for the bottom bar of the hero detail; picked: B (green Deploy, one switch for the heroes) | 5 s |
+| `topbar_lab.py OUTDIR CAMPAIGN HEROES SUMMON`, then `camptitle_lab.py OUTDIR`, then `homebtn_lab.py OUTDIR` | takes for the home screen without heavy plates: currencies, CAMP label, wave text, big buttons. Picked: A (floating pills), 2 (lines beside the label), a (yellow text) and 1 (two rows, narrower) | 5 s each |
+| `verge_lab.py OUTDIR SCREENSHOT [props]` | takes for the two sides of the marching road (fewer, smaller things, new trees); writes `preview.html` with the march in motion. Picked: B with tree 1 (`build_bg.VERGE`, placed by `HomeMarch.Verge`) | 60 s |
+| `build_cutins.py [hero,hero \| fx \| acts \| all]` | cut-ins of the 30 evolutions (before the EVOLUTION popup): `Art/Cutin` (a sheet of layers per hero and form, `fx.png`) and `Art/cutins.json`. Drawings: `cutin_art.py` (`python cutin_art.py OUT.png [hero]` shows them), acts: `cutin_acts.py`. `view OUT.html [SCREENSHOT]` plays all of them in a browser | all 60 s, acts 1 s |
+| `cutin_lab.py OUTDIR FIELD POPUP`, page in `cutin_lab.html` | the first concept with two takes; picked: A (slanted band) | 15 s |
+| `build_portraits.py [hero]` | pictures of the hero cards, `Art/Portraits` (one per hero, first form; `light.png` is laid over the colour of the card). `preview OUTDIR SCREENSHOT` shows old against new. The old faces stay in `Units`: `HeroesPage.CardPictures = false` brings them back | 10 s |
+| `crest.py` (no script, imported) | Rowan's plume and its holder, one drawing for his sprite, march, card, cut-ins and the app icon, traced from the user's concept `Concept/Rowan_v02/rowan_f3.webp` (from behind: `rowan_back_f1.webp`; his hair in the cut-in, `cutin_art.rowan_hair`: `rowan_cutin_f1.webp`; the cape seen from the front, `heroes.cape_low`: `rowan_cape_front.webp`). After a change: `build_units.py hero_knight`, `build_cutins.py knight`, `build_portraits.py knight`, `build_ui.py icons shard_knight`, `build_icon.py`, `build_splash.py`, `showcase.py` | - |
+| `nyx.py` (no script, imported) | everything of Nyx: sprites of her 4 forms, form 1 from behind, the busts of her cut-ins and card, dagger and scythe, traced from the user's concept in `Concept/Nyx_v02`. Forms 2 to 4 have only a plain back (`plain_back`), without a concept: the march shows form 1 of every hero (`HomeScreen.MarchFirstForm`; false: the form of the star rank). After a change: `build_units.py hero_blade`, `build_cutins.py blade`, `build_portraits.py blade`, `build_ui.py icons shard_blade`, `build_splash.py`, `showcase.py` (all side by side but the last: 40 s) | - |
+| `font/bake_font.py` | label atlases from Be Vietnam Pro (OFL, `font/OFL.txt`), each letter with its baked outline | 25 s |
 
 Check a drawing first: `python preview.py heroes out.png mage walk` (modules `heroes`, `foes`; clips `rest idle walk attack bash power skill back`).
 
 ## Rules of the style
 - Flat colour, ONE darker crescent lower right, outline in a dark shade of the same colour (`kit.S`). Bodies have an ink outline.
 - Eggs with tiny feet. Heroes: white angry eyes without pupils. Enemies: a black mask with glowing yellow eyes.
+- What belongs together is ONE piece: a tuft and its hood, ears and a head, hair and beard share one outline (`kit.union`). What is mounted sits in a holder on the hat (plume, horns), never on the skin. Rings and ribbons go around: far half behind the body, near half in front.
 - Funny first: waddling walk, big squash before a blow, wide open mouth on the hit (`rig.py`). Hits are fat stars, smoke is round puffs.
 - Attack clips have 6 frames and hit on the third (`Unit.StrikeAt`). Bosses: `skill=(kind, frames, hit frame, ms per frame)`.
 
 ## Sizes
+The far view of the home march is 540 x 760 rows: the 540 x 540 square of the 9:16 screen and `vista.HIGH` = 220 rows of sky above it for tall phones. The game never stretches it: `HomeMarch.ViewUv` zooms it a little around the crest and shows more sky (check: `SB_AUTOPLAY_META=views`, all camps from 1800 to 2640).
 Code counts in logical pixels, 1 = 3 canvas units, 80 canvas units = 1 tile. Files hold `K = 3` texels per logical pixel
 (`kit.K` = `Art.K`); sheets with another density say so (`k` in `vfx.json` / `meta_art.json`, `iconK` in `units.json`).
 Frames are trimmed and packed (`rects`: x, y, w, h, ox, oy). Sides of compressed textures divide by 4.
 
-A new hero: 4 entries in `heroes.py`. A new monster: one entry in `foes.py`. Then `python build_units.py <name>`.
+## Cut-ins
+An act is data: layers with keys (drop, pop, spring ...), timed from the BEAT, the moment the old form turns into the new one. `Scripts/Run/CutIn.cs` and `cutin_view.html` both play it: change one, change the other.
+Every hero has his own running gag (Rowan: things fall on his head, Nyx: eyes in the dark, Pip: spells go wrong ...); form 4 gets the longest and loudest act. Check in Unity: `SB_AUTOPLAY_META=cutins`.
+
+A new hero: 4 entries in `heroes.py` and a colour in `icons.HC` (also paints the hero shard: `python build_ui.py icons shard`). A new monster: one entry in `foes.py`. Then `python build_units.py <name>`. A hero also needs his four busts in `cutin_art.py` and three acts in `cutin_acts.py`; without them the popup simply comes at once.

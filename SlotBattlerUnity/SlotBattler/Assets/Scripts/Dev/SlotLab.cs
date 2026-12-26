@@ -56,7 +56,7 @@ namespace SB
         {
             gameObject.AddComponent<FieldSkin>();
             // over the wall: heroes land on the whole field above it, the slot machine is below
-            var bar = UI.Panel(transform, "panel_dark", true, "bar").BottomBar(RunController.PanelH - 4, BarH, 6, 6);
+            var bar = UI.Panel(transform, "panel_dark", true, "bar").BottomBar(RunController.PanelH - 4 + Game.I.SafeBottom, BarH, 6, 6);
             var b = bar.transform;
             UI.Btn(b, "btn_blue", "<", () => Play(index - 1), 4).TL(14, 12, 84, 78);
             UI.Btn(b, "btn_blue", ">", () => Play(index + 1), 4).TR(14, 12, 84, 78);
@@ -242,10 +242,10 @@ namespace SB
         {
             lab = LabBusy = true;
             run = c.NewRun(Save.D.deck);
-            Tutorial.BubbleFloor = 860f;
             BuildWorld();
             BuildHud();
             BuildSlotPanel();
+            FitScreen();
             camBottom = ReadyBottom;
             Game.I.SetCameraBottom(camBottom);
             phase = RunPhase.Ready;
@@ -282,7 +282,7 @@ namespace SB
                         yield return Tw.Wait(1.3f);
                         break;
                     case LabDo.Win:
-                        int stored = run.chalice, essence = run.WinBattle(30f, run.units.Count, run.units.Count);
+                        int stored = run.chalice, essence = run.WinBattle(30f);
                         RefreshPurse();
                         Sfx.Play("wave_clear");
                         WaveClearBanner(false, essence, stored);

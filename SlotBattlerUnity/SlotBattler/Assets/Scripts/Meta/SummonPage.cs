@@ -12,6 +12,9 @@ namespace SB
         const float MinH = 523f;           // page height of a 9:16 phone, grid pixels
         public const float Top = 44f;      // the scene's row under the top bar
 
+        /// The scene's row at the upper edge of the screen, behind the currencies.
+        public static float Head(HomeScreen home, float scale = 1f) => Top - (home ? home.PageTop : 150f) / 3f / scale;
+
         /// Row of the machine in the scene for a page of this height.
         public static float MachineY(float gh) => 78f + Mathf.Floor(Mathf.Max(0f, gh - MinH) * 0.5f);
 
@@ -21,13 +24,13 @@ namespace SB
             float gh = box.sizeDelta.y / 3f;
             var pool = Pool();
             var star = Db.Hero("H_BLADE"); if (!pool.Contains(star)) star = pool[0];
-            float my = MachineY(gh), end = gh + Top, payY = end - 155f;
+            float my = MachineY(gh), end = gh + Top, head = Head(home, box.localScale.y), payY = end - 155f;
             PxCanvas.Make(box, 0, 0, 360, gh, p =>
             {
                 float t = PxCanvas.Now;
                 p.Translate(0, -Top);
-                MetaScene.Tent(p, t, Top - 4f, end, my - 82f);
-                MetaScene.Awnings(p, t, Top - 4f);
+                MetaScene.Tent(p, t, head, end, my - 82f);
+                MetaScene.Awnings(p, t, head);
                 MetaScene.Machine(p, MetaScene.MachineX, my, t, -1f, SummonTier.Blue, star, pool, Save.D.summonSinceRare);
                 PayTable(p, payY);
             });
@@ -52,7 +55,7 @@ namespace SB
             int left = Mathf.Clamp(10 - Save.D.summonSinceRare, 1, 10);
             p.Nine("panel_dark", 2, y, 356, 88);
             p.Text(left == 1 ? "Jackpot on the next summon!" : "Jackpot in " + left + " summons", 13, y + 18, 13.5f, Pal.Yellow);
-            if (left > 1) p.Text("Souls raise your heroes' stars", 347, y + 18, 11.5f, Pal.Cream, 2);
+            if (left > 1) p.Text("Shards raise your heroes' stars", 347, y + 18, 11.5f, Pal.Cream, 2);
             for (int i = 0; i < 3; i++)
             {
                 var k = SummonTier.All[i]; float x = 10 + i * 114;
@@ -63,7 +66,7 @@ namespace SB
                     p.Rect(x + 9 + j * 15, y + 34, 13, 15, Pal.Ink); p.Rect(x + 10 + j * 15, y + 35, 11, 13, on ? k.c[4] : Pal.Slate);
                     if (on) p.Mid(PxCanvas.Of("s/helmet"), x + 15.5f + j * 15, y + 41.5f, 0.7f, 1f, k.c[0]);
                 }
-                p.Text(k.souls + (k.souls > 1 ? " Souls" : " Soul"), x + 58, y + 46, 13, Color.white);
+                p.Text(k.souls + (k.souls > 1 ? " Shards" : " Shard"), x + 58, y + 46, 13, Color.white);
                 p.Text(Rates[i], x + 56, y + 69, 13, k.c[4], 1);
             }
         }
@@ -107,7 +110,8 @@ namespace SB
         HomeScreen home;
         Popup p;
         RectTransform box;
-        float gh, t0, pageTop, machineY, sceneY;
+        float gh, t0, pageTop, head, machineY, sceneY;
+        static SummonResultPopup front;    // the latest one
         List<SummonResult> res;
         List<HeroDef> pool;
         int lamps;                         // pity lamps lit before this summon
@@ -136,9 +140,9 @@ namespace SB
             // the machine starts exactly where it stands on the page behind
             float barH = home ? (home.PageTop - home.SafeTop) / 3f : 50f;
             float page = Mathf.Max(523f, gh - barH - HomeScreen.TabBarH / 3f);
-            pageTop = barH - SummonPage.Top; machineY = SummonPage.MachineY(page); sceneY = Mathf.Floor((gh - 640f) / 2f);
+            pageTop = barH - SummonPage.Top; head = SummonPage.Head(home); front = this; machineY = SummonPage.MachineY(page); sceneY = Mathf.Floor((gh - 640f) / 2f);
             t0 = PxCanvas.Now;
-            // the currencies stay in sight while the reels turn
+            // the currencies stay in sight while the reels turn: they are lifted over the scene, see Update
             p.panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
             p.root.Find("dim").GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
             PxCanvas.Make(box, 0, 0, 360, gh, Draw, 60f);
@@ -150,7 +154,7 @@ namespace SB
         // The machine itself must stay loaded, the page behind is still drawing it.
         static int alive;
         void Awake() { alive++; }
-        void OnDestroy() { if (--alive <= 0) MetaArt.Unload("summon_circle_blue", "summon_circle_purple", "summon_circle_gold", "jackpot_pillar", "jackpot_firework"); }
+        void OnDestroy() { if (--alive > 0) return; if (home) home.LiftTopBar(false); MetaArt.Unload("summon_circle_blue", "summon_circle_purple", "summon_circle_gold", "jackpot_pillar", "jackpot_firework"); }
 
         /// Runs once, when the clock passes `at`. Sounds that a skip jumped over stay silent.
         void Once(string key, float at, System.Action a)
@@ -179,6 +183,7 @@ namespace SB
         void Update()
         {
             if (!skip) return;
+            if (home && front == this) home.LiftTopBar(single ? T < White(SummonTier.Of(res[0].souls)) - (grand ? 0.12f : 0f) : !Finale || T < GoldAt || AllShown);
             if (single)
             {
                 var k = SummonTier.Of(res[0].souls); float r = T - RevealAt(k);
@@ -238,18 +243,18 @@ namespace SB
             }
             // a jackpot in the making: the camera moves in on the last reel
             float reach = k == SummonTier.Gold ? PxCanvas.Seg(t, k.s2 + 0.15f, k.s2 + 0.5f) * (1f - PxCanvas.Seg(t, k.s3, k.s3 + 0.2f)) : 0f, e = Tw.OutCubic(reach);
-            float z = 1f + 0.55f * e + (reach > 0f ? 0.02f * Mathf.Sin(t * 14f) : 0f), dy = Mathf.Round(50f * Tw.OutCubic(PxCanvas.Seg(t, 0f, 0.35f))), my = machineY + dy, top = SummonPage.Top - 4f, bottom = gh - pageTop + 4f;
-            c.Push(); c.Translate(0, pageTop); c.ClipRect(0, SummonPage.Top, 360, gh - pageTop - SummonPage.Top + 60f);
+            float z = 1f + 0.55f * e + (reach > 0f ? 0.02f * Mathf.Sin(t * 14f) : 0f), dy = Mathf.Round(50f * Tw.OutCubic(PxCanvas.Seg(t, 0f, 0.35f))), my = machineY + dy, bottom = gh - pageTop + 4f;
+            c.Push(); c.Translate(0, pageTop); c.ClipRect(0, head, 360, gh - pageTop - head + 60f);
             c.Push(); c.Translate(180, my + 150); c.Scale(z); c.Translate(-180 - 54f * e, -my - 150);
-            MetaScene.Tent(c, now, top - 100f, bottom + 60f, my - 82f);
-            MetaScene.Awnings(c, now, top);
+            MetaScene.Tent(c, now, head - 100f, bottom + 60f, my - 82f);
+            MetaScene.Awnings(c, now, head);
             MetaScene.Machine(c, MetaScene.MachineX, my, now, t, k, hero, pool, Mathf.Min(10, lamps + (t > 0.24f ? 1 : 0)));
             if (reach > 0f) Reach(c, t, k, my, 0.72f * reach);
             c.Pop();
             float u = t - k.s3, mx = MetaScene.MachineX + MetaScene.MouthX, mouth = my + MetaScene.MouthY;
             if (grand && u >= 0f)
             {
-                if (u < 0.1f) c.Rect(0, 0, 360, bottom + 60f, col[5], 0.6f);
+                if (u < 0.1f) c.Rect(0, head, 360, bottom + 60f - head, col[5], 0.6f);
                 c.Fx("merge_burst", mx, my + 150, u, 3f);
                 if (k == SummonTier.Gold) { c.Fx("coin_burst", mx - 62, mouth - 8, u - 0.05f, 2f); c.Fx("coin_burst", mx + 62, mouth - 8, u - 0.18f, 2f); c.Fx("confetti", mx, my + 168, u - 0.1f, 2f); }
                 else if (k == SummonTier.Purple) c.Fx("star_fall", mx, mouth - 8, u);
@@ -324,11 +329,11 @@ namespace SB
                 return;
             }
             float dy = Mathf.Round(50f * Tw.OutCubic(PxCanvas.Seg(t, 0f, 0.35f))), my = machineY + dy, bottom = gh - pageTop + 64f, dark = PxCanvas.Seg(t, DealAt - 0.2f, DealAt + 0.3f);
-            c.Push(); c.Translate(0, pageTop); c.ClipRect(0, SummonPage.Top, 360, bottom - SummonPage.Top);
-            MetaScene.Tent(c, now, SummonPage.Top - 4f, bottom, my - 82f);
-            MetaScene.Awnings(c, now, SummonPage.Top - 4f);
+            c.Push(); c.Translate(0, pageTop); c.ClipRect(0, head, 360, bottom - head);
+            MetaScene.Tent(c, now, head, bottom, my - 82f);
+            MetaScene.Awnings(c, now, head);
             MetaScene.Machine(c, MetaScene.MachineX, my, now, t < DealAt + 0.2f ? Mathf.Min(t, 1.2f) : -1f, SummonTier.Purple, res[0].hero, pool, lamps);
-            if (dark > 0f) c.Rect(0, 0, 360, bottom, Pal.Ink, 0.84f * dark);
+            if (dark > 0f) c.Rect(0, head, 360, bottom - head, Pal.Ink, 0.84f * dark);
             c.Pop();
             if (dark <= 0f) return;
             float y0 = Mathf.Max(pageTop + 6f, sceneY - 6f);
@@ -365,7 +370,7 @@ namespace SB
                     if (turn >= 1f)
                     {
                         c.Text(d.name, x, y + 17, 14, Color.white, 1);
-                        c.Mid(PxCanvas.Of(Art.Icon("soul")), x - 11, y + 36); c.Text("x" + k.souls, x + 4, y + 41.5f, 15, col[4]);
+                        c.Mid(PxCanvas.Of(Art.Shard(d)), x - 13, y + 36, 0.75f); c.Text("x" + k.souls, x + 4, y + 41.5f, 15, col[4]);
                     }
                 }
                 if (!all) c.Fx(k == SummonTier.Blue ? "hit_spark" : "merge_burst", x, y - 10, t - at - 0.13f, k == SummonTier.Blue ? 1f : 2f);
@@ -397,7 +402,7 @@ namespace SB
                     UI.Label(row.transform, MetaArt.StarsInTier(s.star).ToString(), 3, Color.white, TextAnchor.MiddleLeft, true, true).Px(127, 7, 16, 22);
                     int ns = Db.EvolveSoul(s.star + 1), nm = Db.EvolveMedal(s.star + 1);
                     var cost = new List<RectTransform>();
-                    if (ns > 0) cost.Add(MetaArt.SoulChip(row.transform, d, s.souls + "/" + ns, Color.white));
+                    if (ns > 0) cost.Add(MetaArt.ShardChip(row.transform, d, s.souls + "/" + ns, Color.white));
                     if (nm > 0) cost.Add(MetaArt.Chip(row.transform, MetaUi.MedalIcon(d.role), Meta.Medals(d.role) + "/" + nm, Color.white));
                     MetaUi.Row(cost, 12f, 0f, 0.5f, 201f * 3f, 0f);
                     var go = UI.Btn(row.transform, "btn_yellow", "GO", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, d.id); }, 3).Px(262, 4, 62, 28);

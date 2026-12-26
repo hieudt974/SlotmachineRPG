@@ -111,15 +111,15 @@ namespace SB
         public const float StrikeAt = 2f / 6f;
         public float animAttackT, animDur = 0.3f;      // time left and length of the swing
         public Action strike;                          // what the running swing does on its contact frame (see BattleSim.Strike)
-        /// A skill with poses of its own (ArtSource/stylea/skills.py). `until`: when each pose ends, in seconds; the blow lands when the last one starts.
+        /// A skill with poses of its own (ArtSource/stylea/skills.py). `until`: when each pose ends, in seconds; the blow lands when pose number `hit` starts.
         public class Pose
         {
-            public readonly float[] until; public readonly float dur;
-            public Pose(float dur, params float[] until) { this.dur = dur; this.until = until; }
-            public float Hit => until[until.Length - 2];
+            public readonly float[] until; public readonly float dur; public readonly int hit;
+            public Pose(float dur, int hit, params float[] until) { this.dur = dur; this.hit = hit; this.until = until; }
+            public float Hit => until[hit - 1];
         }
-        public static readonly Pose Bash = new Pose(0.6f, 0.22f, 0.32f, 0.6f);              // coil, launch, slam
-        public static readonly Pose PowerShot = new Pose(0.72f, 0.15f, 0.5f, 0.6f);         // draw, charge, release, then the end of the normal shot
+        public static readonly Pose Bash = new Pose(0.6f, 3, 0.09f, 0.22f, 0.32f, 0.41f, 0.51f, 0.6f);      // duck, coil, fly, slam, press, stand up (rig.bash)
+        public static readonly Pose PowerShot = new Pose(0.72f, 2, 0.15f, 0.5f, 0.6f);         // draw, charge, release, then the end of the normal shot
         public Pose pose;
         float strikeAt = StrikeAt;
         public void Swing(float dur, Pose p = null)
@@ -129,16 +129,15 @@ namespace SB
             animAttackT = animDur = dur; releaseT = -1f;
         }
         public float SwingT => animDur - animAttackT;
-        /// Which pose shows now, -1 for none. The last one never starts before the blow has landed.
+        /// Which pose shows now, -1 for none. The poses of the hit never start before the blow has landed.
         public int PoseFrame
         {
             get
             {
                 if (pose == null || animAttackT <= 0) return -1;
-                int last = pose.until.Length - 1;
-                if (!WindingUp) return SwingT < pose.until[last] ? last : -1;
-                for (int i = 0; i < last; i++) if (SwingT < pose.until[i]) return i;
-                return last - 1;
+                bool winding = WindingUp; int from = winding ? 0 : pose.hit, to = winding ? pose.hit : pose.until.Length;
+                for (int i = from; i < to; i++) if (SwingT < pose.until[i]) return i;
+                return winding ? pose.hit - 1 : -1;
             }
         }
         public bool Bashing => pose == Bash && animAttackT > 0;

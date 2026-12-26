@@ -1,6 +1,7 @@
 """10 heroes x 4 forms. Every entry is a unit dict for rig.draw. `backview` is the body seen from behind (home march)."""
 from rig import *
 from weapons import *
+import crest, nyx
 
 H = {}
 def hero(name, **k):
@@ -16,6 +17,9 @@ def wings(p, col="#f6f8ff", st="#4a5a86", sh="#c9d6f2", sc=1, x=34, y=-86):
 def scarf(col="#ff4f86", st="#6b1436", d2="#d42e68", big=1):
     return g(S(C((0, 0), (-40, -4), (-82, -32), (-74, -6), (-98, 10), (-52, 22), (-4, 18)), col, st, 8, inner=L("M-10,8 Q-46,8 -78,-12", d2, 6)), -30, -60, big)
 def cape(col, st=None, w=62, h=96): return S(f"M-30,-110 C{-w},-90 {-w - 14},-40 {-w - 8},-6 L{-w * .55:.0f},-16 L{-w * .2:.0f},-4 L{w * .2:.0f},-16 L{w * .55:.0f},-4 L{w + 8},-6 C{w + 14},-40 {w},-90 30,-110Z", col, st or line(col), 8)
+def cape_low(col, st=None):
+    """a cape seen from the front: it hangs behind the back and the feet, only its lower edge looks out on both sides (concept: Concept/Rowan_v02/rowan_cape_front.webp)"""
+    return S("M-34,-104 C-54,-84 -60,-46 -66,-20 Q-67,-14 -61,-12 Q0,2 61,-12 Q67,-14 66,-20 C60,-46 54,-84 34,-104Z", col, st or line(col), 8, (0, -5))
 def horns(col=BONE, st=BONE_D, x=48, y=-132, sc=1):
     h = S("M0,8 C22,2 34,-14 32,-46 C56,-22 50,18 6,28Z", col, st, 7, (-4, -4)); return g(h, x, y, sc) + g(h, -x, y, sc, 0, True)
 def antlers(col=GOLD, st=GOLD_D, x=26, y=-150, sc=1, tip=None):
@@ -33,27 +37,38 @@ def fringe(col, st=None, y=0): return S(C((-57, -50), (-60, -108), (-34, -140), 
 
 
 # ================================================================== ROWAN, knight
+def plume(p, col, st, y=-180, sc=1, cup=(GOLD, GOLD_D)):
+    """Rowan's plume (crest.py) in its holder on the crest: behind the helmet seen from the front, over it seen from behind. (under the helmet, holder, over the helmet)"""
+    if p.back: a, b = crest.plume(col, st, sw=6.6, back=True); return g(a, 0, y + 1), "", g(b, 0, y + 1)
+    return g(crest.plume(col, st, sw=7.4 / sc), 0, y, sc), g(crest.holder(*cup), 0, y), ""
 def helm_f1(p):
-    s = S(C((-22, -150), (-40, -186), (-78, -204), (-96, -184), (-78, -178), (-84, -160), (-56, -156), (-36, -136)), "#ff8f2e", "#7c2d0c", 7, inner=L("M-32,-150 Q-54,-176 -84,-186", "#ffbf5c", 6))
+    s, cup, top = plume(p, "#ff8f2e", "#7c2d0c", -176, .82)
     s += S("M-57,-98 C-60,-150 -32,-172 0,-172 C32,-172 60,-150 57,-98Z", STEEL, STEEL_D, 8, inner=F("M-38,-114 C-38,-140 -26,-154 -12,-156 C-26,-140 -27,-126 -27,-114Z", "#f3f9ff"))
-    return s + S(R(-7, -174, 14, 74, 5), GOLD, GOLD_D, 6, (-4, 0)) + S(R(-70, -110, 140, 22, 10), STEEL_S, STEEL_D, 8, (0, -7)) + "".join(F(E(x, -99, 4), STEEL_D) for x in (-48, -24, 24, 48))
-hero("knight_f1", size=(1.04, 1), body=lambda p: egg(SKIN, cloth(-56, BLUE, "#8a4b2a", GOLD)) + fringe("#8a4b2a") + face(p, -79, 8, mouth=(12, -58, 18)) + ("" if p.mouth else L("M2,-58 Q12,-62 22,-58", "#8a4428", 5)), backview=bk(SKIN, cloth(-56, BLUE, "#8a4b2a", GOLD), "#8a4b2a"), hat=helm_f1,
-     R=sword(), Rrot=20, Rsc=1.02, L=g(round_shield(), 0, 0, .9), Lat=(-62, -40), Lnohand=True, trail=(60, 132, "#ffffff"))
-def helm_full(col, st, face_, cross, plume, pst, long=False, sh=None):
+    return s + (top if p.back else cup + S(R(-7, -169, 14, 69, 5), GOLD, GOLD_D, 6, (-4, 0))) + S(R(-70, -110, 140, 22, 10), STEEL_S, STEEL_D, 8, (0, -7)) + "".join(F(E(x, -99, 4), STEEL_D) for x in (-48, -24, 24, 48))
+def nape(p):
+    """form 1 from behind: the hair ends in a zigzag on the collar"""
+    z = "M-80,-150 H80 V-62 L51,-58 L27,-66 L6,-49 L-19,-65 L-39,-51 L-60,-68 H-80Z"
+    return egg(SKIN, F(R(-90, -80, 180, 38, 0), GOLD) + cloth(-43, BLUE, "#8a4b2a") + S(z, "#8a4b2a", "#4a2415", 5, (0, -6)))
+def off_hand(shield):
+    """the shield; from behind its inside, with the hand in the straps"""
+    return lambda p: shield(p.back) + (hand(SKIN, 13) if p.back else "")
+hero("knight_f1", size=(1.04, 1), body=lambda p: egg(SKIN, cloth(-56, BLUE, "#8a4b2a", GOLD)) + fringe("#8a4b2a") + face(p, -79, 8, mouth=(12, -58, 18)) + ("" if p.mouth else L("M2,-58 Q12,-62 22,-58", "#8a4428", 5)), backview=nape, hat=helm_f1,
+     R=sword(), Rrot=20, Rsc=1.02, L=off_hand(lambda b: g(round_shield(back=b), 0, 0, .9)), Lat=(-62, -40), Lnohand=True, Rbehind=True, trail=(60, 132, "#ffffff"))
+def helm_full(col, st, face_, cross, pcol, pst, long=False, sh=None):
     def f(p):
-        s = S(C((6, -168), (-20, -204), (-66, -210), (-100, -176), (-108, -120) if long else (-96, -146), (-84, -132) if long else (-80, -140), (-74, -160), (-40, -172), (-10, -158)), plume, pst, 8, inner=L("M-4,-172 Q-46,-198 -82,-168", lite(plume), 7))
-        s += S("M-60,-62 C-64,-150 -34,-176 0,-176 C34,-176 64,-150 60,-62 C30,-48 -30,-48 -60,-62Z", col, st, 8, shade=sh, inner=F("M-42,-112 C-42,-142 -28,-156 -14,-158 C-28,-142 -30,-126 -30,-112Z", "#ffffff", .7))
+        s, cup, top = plume(p, pcol, pst, -181, 1 if long else .9, (cross, GOLD_D if cross != STEEL else STEEL_D))
+        s += S("M-60,-62 C-64,-150 -34,-176 0,-176 C34,-176 64,-150 60,-62 C30,-48 -30,-48 -60,-62Z", col, st, 8, shade=sh, inner=L("M-52,-108 C-52,-146 -30,-166 4,-169", lite(col, .45), 5) + F("M-43,-124 C-41,-142 -32,-155 -20,-159 C-12,-161 -10,-155 -14,-150 C-21,-142 -25,-134 -27,-124 C-29,-116 -44,-115 -43,-124Z", "#ffffff", .7))
         if not p.back: s += S(P((-46, -104), (-6, -94), (4, -94), (52, -104), (52, -78), (4, -70), (-6, -70), (-46, -78)), "#1f2438", st, 6, (0, 0)) + face(p, -84, 3, slant=8, h=7, sock=None, col=face_, glow=face_, sc=.92)
-        s += S(R(-8 + 3 * (not p.back), -176, 14, 128, 5), cross, GOLD_D if cross != STEEL else STEEL_D, 6, (-4, 0))
+        if not p.back: s += cup + S(R(-5, -173, 14, 125, 5), cross, GOLD_D if cross != STEEL else STEEL_D, 6, (-4, 0))
         if p.mouth and not p.back: s += "".join(F(E(x, -58, 3), "#1f2438") for x in (-26, -14, 20, 32))
-        return s
+        return s + top
     return f
 hero("knight_f2", size=(1.08, 1.02), body=lambda p: egg(SKIN, cloth(-60, BLUE, "#8a4b2a", GOLD) + S(P((3, -46), (14, -32), (3, -18), (-8, -32)), GOLD, GOLD_D, 5)), hat=helm_full(STEEL, STEEL_D, "#9fe9ff", GOLD, BLUE, BLUE_D), hatAt=(0, -60),
-     R=sword(112, 12), Rrot=20, L=kite(sc=.92), Lat=(-62, -46), Lnohand=True, trail=(60, 142, "#dff2ff"), behind=cape("#2f5fc0"), cape=cape("#2f5fc0"))
-hero("knight_f3", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#d8433f", GOLD, GOLD) + S(P((-7, -52), (9, -52), (9, -40), (20, -40), (20, -28), (9, -28), (9, -14), (-7, -14), (-7, -28), (-18, -28), (-18, -40), (-7, -40)), GOLD_L, GOLD_D, 5)), hat=helm_full("#ffc93e", GOLD_D, "#fff3a8", STEEL, "#e8343c", RED_D, True, "#e2952a"), hatAt=(0, -60),
-     R=sword(120, 13, guard="#e8343c", gst=RED_D), Rrot=20, L=kite(BLUE, BLUE_D, GOLD, GOLD_D, GOLD_L, 1.04), Lat=(-66, -48), Lnohand=True, trail=(60, 152, "#ffe9a8"), behind=cape("#b62a3a"), cape=cape("#b62a3a"))
-hero("knight_f4", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#f6f8ff", GOLD, GOLD) + S(star(4, 20, 8, cx=2, cy=-34), "#6fe0ff", "#1d5a78", 5)), hat=helm_full("#ffd65a", GOLD_D, "#b8f4ff", "#f6f8ff", "#55d6ff", "#10527c", True, "#eba32e"), hatAt=(0, -60),
-     R=sword(126, 13, "#fff6c8", "#ffd23f", GOLD_D, "#55d6ff", "#10527c", glowc="#ffe173"), Rrot=20, L=kite("#55b8ff", "#10527c", GOLD, GOLD_D, "#ffffff", 1.06), Lat=(-66, -48), Lnohand=True, trail=(60, 164, "#fff1a8"), behind=lambda p: wings(p, sc=1.05), cape=lambda p: wings(p, sc=1.05))
+     R=sword(112, 12), Rrot=20, L=off_hand(lambda b: kite(sc=.92, back=b)), Lat=(-62, -46), Lnohand=True, Rbehind=True, trail=(60, 142, "#dff2ff"), under=cape_low("#2f5fc0"), cape=cape("#2f5fc0"))
+hero("knight_f3", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#e2343a", GOLD, GOLD) + S(P((-7, -52), (9, -52), (9, -40), (20, -40), (20, -28), (9, -28), (9, -14), (-7, -14), (-7, -28), (-18, -28), (-18, -40), (-7, -40)), GOLD_L, GOLD_D, 5)), hat=helm_full("#ffc93e", GOLD_D, "#fff3a8", STEEL, "#e52d39", RED_D, True, "#e2952a"), hatAt=(0, -60),
+     R=sword(120, 13, guard="#e8343c", gst=RED_D), Rrot=20, L=off_hand(lambda b: kite(BLUE, BLUE_D, GOLD, GOLD_D, GOLD_L, 1.04, b)), Lat=(-66, -48), Lnohand=True, Rbehind=True, trail=(60, 152, "#ffe9a8"), under=cape_low("#c5202f", RED_D), cape=cape("#c5202f", RED_D))
+hero("knight_f4", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#f6f8ff", GOLD, GOLD) + ("" if p.back else S(star(4, 20, 8, cx=2, cy=-34), "#6fe0ff", "#1d5a78", 5))), hat=helm_full("#ffd65a", GOLD_D, "#b8f4ff", "#f6f8ff", "#55d6ff", "#10527c", True, "#eba32e"), hatAt=(0, -60),
+     R=sword(126, 13, "#fff6c8", "#ffd23f", GOLD_D, "#55d6ff", "#10527c", glowc="#ffe173"), Rrot=20, L=off_hand(lambda b: kite("#55b8ff", "#10527c", GOLD, GOLD_D, "#ffffff", 1.06, b)), Lat=(-66, -48), Lnohand=True, Rbehind=True, trail=(60, 164, "#fff1a8"), behind=lambda p: wings(p, sc=1.05), cape=lambda p: wings(p, sc=1.05))
 
 # ================================================================== BRUNN, axe
 def beanie(p):
@@ -62,8 +77,12 @@ def beanie(p):
 def dwarf(cl, bc="#ff8a2b", bs="#7c2d0c", eye=-86, **k):
     return lambda p: egg(SKIN, cl) + face(p, eye, slant=11, **k) + beard(bc, bs, -72, lo=-16 + 4 * p.mouth) + face(replace(p, eye="blink"), 999, mouth=(3, -999 - 52, 22)) * 0 + (S(E(3, -50, 13, 6 + 8 * p.mouth), "#7c2f36", bs, 5, (0, 0)) if p.mouth and not p.back else "") + stache(lite(bc, .3), bs) + nose()
 hero("axe_f1", size=(1.16, .98), feet="#5b3524", hr=17, body=dwarf(cloth(-50, "#d8433f", "#6b3a22")), backview=bk(SKIN, cloth(-50, "#d8433f", "#6b3a22"), "#d9601a"), hat=beanie, hatAt=(0, -116), R=axe(n=112, sc=.92), Rrot=10, L=None, trail=(50, 138, "#fff"), atk="chop")
-def vhelm(p):
-    return horns(sc=1.25, y=-126, x=44) + S("M-56,-108 C-58,-158 -30,-174 0,-174 C30,-174 58,-158 56,-108Z", "#6a76a0", "#262c48", 8, inner=F(R(-60, -150, 22, 60, 0), "#8d9bc4")) + S(R(-9, -176, 18, 78, 6), GOLD, GOLD_D, 6) + S(R(-64, -122, 128, 24, 9), GOLD, GOLD_D, 8, (0, -7))
+def vhorns():
+    """horns that sit in rings on the sides of the helmet, above its rim"""
+    h = S("M-4,-16 C26,-18 40,-34 36,-68 C64,-40 58,8 -2,14Z", BONE, BONE_D, 7, (-4, -4)) + S(P((-12, -21), (5, -20), (7, 16), (-10, 19)), GOLD, GOLD_D, 6, (-4, 0))
+    return g(h, 53, -139, 1.05, -6) + g(h, -53, -139, 1.05, 6, True)
+def vhelm(p, horns_=True):
+    return ("" if not horns_ else vhorns()) + S("M-56,-108 C-58,-158 -30,-174 0,-174 C30,-174 58,-158 56,-108Z", "#6a76a0", "#262c48", 8, inner=F(R(-60, -150, 22, 60, 0), "#8d9bc4")) + S(R(-9, -176, 18, 78, 6), GOLD, GOLD_D, 6) + S(R(-64, -122, 128, 24, 9), GOLD, GOLD_D, 8, (0, -7))
 hero("axe_f2", size=(1.2, 1), feet="#5b3524", hr=18, body=dwarf(cloth(-50, "#8794b8", "#6b3a22") + "".join(F(E(x, y, 4), "#5a6690") for y in (-46, -20) for x in range(-50, 60, 14))), backview=bk(SKIN, cloth(-50, "#8794b8", "#6b3a22"), "#d9601a"), hat=vhelm, hatAt=(0, -110), R=axe(n=118, sc=.92, double=True), Rrot=24, Rat=(68, -48), trail=(50, 150, "#fff"), atk="chop")
 def bear(p):
     ear = S(E(0, 0, 19), "#7a4a30", "#2e1810", 8, inner=F(E(0, 3, 10), "#d99a6a")); s = g(ear, -44, -160) + g(ear, 44, -160)
@@ -77,26 +96,14 @@ def jarl(p):
 hero("axe_f4", size=(1.26, 1.07), feet="#2c2340", hr=19, body=dwarf(cloth(-52, "#c7302f", GOLD) + S(P((-12, -50), (16, -50), (2, -28)), GOLD, GOLD_D, 5), "#5a5f8c", "#15172b", glow="#ffb02e", col="#fff1b8", sock=None), backview=egg("#474b70", cloth(-46, "#c7302f", GOLD)), hat=jarl, hatAt=(0, -110), behind=cape("#8a1f30", None, 68), cape=cape("#8a1f30", None, 68),
      R=axe("#ffb545", "#ff7a2b", "#7a1a0c", double=True, n=126, sc=1.02, collar="#ffe173", fire=True), Rrot=28, Rat=(70, -48), trail=(50, 176, "#ffb545"), atk="chop")
 
-# ================================================================== NYX, blade
-def ninja(hood, st, robe, sc="#ff4f86", ss="#6b1436", eyecol="#fff", gl="#c77bff"):
-    def f(p):
-        s = egg(hood, F(R(-70, -40, 140, 60, 0), robe) + F(R(-70, -26, 140, 9, 0), sc), st)
-        if not p.back: s += S(C((2, -114), (36, -104), (46, -80), (34, -58), (2, -54), (-30, -58), (-42, -80), (-32, -104)), "#2b1740", st, 7, (0, 0)) + face(p, -80, slant=17, h=9, sock=None, col=eyecol, glow=gl)
-        return s + S(C((-52, -66), (0, -58), (54, -66), (56, -44), (0, -32), (-54, -44)), sc, ss, 8, (0, -9), inner=L("M-30,-46 Q0,-36 34,-46", dark(sc, .82), 5))
-    return f
-tip = S(C((-20, -132), (-34, -160), (-62, -172), (-46, -178), (-14, -168), (8, -138)), PURPLE, PURPLE_D, 8)
-hero("blade_f1", size=(.98, .96), hc="#4d2f86", hr=14, feet="#2a1b44", body=ninja(PURPLE, PURPLE_D, "#4d2f86"), hat=tip, hatAt=(0, -134), tail=scarf(), tailAt=(-30, -56), R=dagger(), Rrot=34, Rsc=1.08, Rat=(66, -48), L=dagger(), Lrot=-58, Lat=(-55, -32), Lback=True, trail=(44, 92, "#ffd1e2"))
-tie = S(C((-34, -138), (-64, -172), (-100, -176), (-80, -156), (-96, -138), (-62, -138), (-40, -118)), PURPLE, PURPLE_D, 8)
-hero("blade_f2", size=(1.02, 1), hc="#5f35a8", hr=14, feet="#2a1b44", body=ninja("#8a55d6", PURPLE_D, "#5a2f9a", "#ff3f8f"), hat=tie + S(R(-50, -128, 100, 13, 6), "#ff3f8f", "#6b1436", 6, (0, -4)), hatAt=(0, -128), tail=scarf(big=1.25), tailAt=(-30, -56), R=dagger(74), Rrot=34, Rsc=1.12, Rat=(66, -50), L=dagger(74), Lrot=-64, Lsc=1.1, Lat=(-57, -34), Lback=True, trail=(48, 108, "#ffb6dc"))
-def cat(p):
-    ear = S(P((-18, 12), (-8, -34), (20, 6)), "#474a72", "#15172b", 8, inner=F(P((-8, 6), (-4, -18), (8, 4)), "#ff7fae")); s = g(ear, -34, -138, 1, -8) + g(ear, 34, -138, 1, 8, True)
-    if p.back: return s
-    m = S(C((2, -118), (40, -110), (50, -84), (36, -58), (2, -50), (-32, -58), (-46, -84), (-36, -110)), "#f6f3ff", "#2a2440", 7, shade="#d5cdea")
-    m += "".join(L(d, "#ff4f86", 5) for d in ("M-40,-70 L-24,-66", "M-38,-58 L-22,-60", "M44,-70 L28,-66", "M42,-58 L26,-60")) + face(p, -84, slant=15, h=9, sock="#2a2440", col="#ffe173", sc=.92) + F(P((-4, -68), (8, -68), (2, -61)), "#ff4f86")
-    return s + m + (S(E(2, -54, 8, 4 + 7 * p.mouth), "#7c2f36", "#2a2440", 4, (0, 0)) if p.mouth else "")
-hero("blade_f3", size=(1.05, 1.04), hc="#33365a", hr=14, feet="#1c1e36", body=ninja("#474a72", "#15172b", "#33365a"), hat=cat, hatAt=(0, -110), tail=scarf(big=1.3), tailAt=(-30, -56), R=sword(96, 8, guard="#ff4f86", gst="#6b1436", grip="#33365a", gw=20), Rrot=36, L=dagger(76), Lrot=-64, Lsc=1.1, Lat=(-58, -34), Lback=True, trail=(48, 124, "#ff9cc8"))
-hero("blade_f4", size=(1.05, 1.1), hc="#4d2f86", hr=14, feet="#2a1b44", body=ninja("#6a35b8", "#1c0a34", "#43207c", "#ff3f8f", eyecol="#ffd9ff", gl="#ff6be0"), hat=S(P((-34, -128), (-38, -164), (-16, -146), (0, -176), (16, -146), (38, -164), (34, -128)), "#c79bff", "#3a1868", 7, (-5, -4)), hatAt=(0, -128), tail=scarf(big=1.35), tailAt=(-30, -56), behind=cape("#4d2394", "#1c0a34", 58), cape=cape("#4d2394", "#1c0a34", 58),
-     R=scythe("#f3e2ff", "#c79bff", "#3a1868", glowc="#d08aff"), Rrot=10, Rsc=1.04, trail=(56, 168, "#e2b8ff"), atk="slash")
+# ================================================================== NYX, blade: all drawings in nyx.py, after the user's concept Concept/Nyx_v02
+def nyx_form(front, back): return lambda p: back(p) if p.back else front(p)
+def nyx_tail(f, x, y): return lambda p: nyx.px(f(), x, y)
+NYX = dict(hc=nyx.HAND, hr=14.5, feet="#381c59", Lat=(-45, -32), Rat=(49, -33), R=lambda p: nyx.dagger(), Rrot=32, tailAt=(-42, -56))
+hero("blade_f1", **{**NYX, "body": nyx.form1, "backview": nyx.back1, "tail": lambda p: "" if p.back else nyx.px(nyx.tail1(), 427, 768), "Rbehind": True, "Ratback": (54, -44), "Latback": (-51, -25), "trail": (44, 92, "#ffd1e2")})
+hero("blade_f2", **{**NYX, "size": (1.02, 1.02), "body": nyx.form2, "backview": nyx.plain_back(2), "tail": nyx_tail(nyx.tail2, 1148, 768), "taillag": 1, "trail": (46, 98, "#ffb6dc")})
+hero("blade_f3", **{**NYX, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
+hero("blade_f4", **{**NYX, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": lambda p: nyx.scythe(), "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), "atk": "slash"})
 
 # ================================================================== FERN, bow
 def quiver(col="#8a4b2a", band=GOLD, f1c="#fff0cf", f2c="#ee4a4a", st=WOOD_D):
@@ -109,7 +116,7 @@ BOWK = dict(Rat=(72, -54), Rrot=-8, Rsc=.88, atk="shoot", Rnohand=False)
 hero("bow_f1", size=(.96, 1), feet="#6b4028", body=lambda p: egg(SKIN, cloth(-56, GREEN, "#8a4b2a") + L("M-46,-54 L40,-22", "#6b3a22", 9)) + fringe("#f0692b", "#6e2408") + face(p, -78, mouth=(4, -58, 20)) + (freck if not p.back else ""), backview=bk(SKIN, cloth(-56, GREEN, "#8a4b2a"), "#f0692b"), hat=robin, behind=quiver(), cape=quiver(), R=lambda p: bow(p), **BOWK)
 def dhood(p):
     s = S("M-58,-62 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-62 C52,-92 40,-112 2,-114 C-36,-112 -50,-92 -58,-62Z", "#2f8a4a", "#0f3322", 8)
-    return s + S(R(-46, -138, 98, 12, 6), GOLD, GOLD_D, 6, (0, -4)) if not p.back else S("M-58,-52 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-52Z", "#2f8a4a", "#0f3322", 8)
+    return s if not p.back else S("M-58,-52 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-52Z", "#2f8a4a", "#0f3322", 8)
 hero("bow_f2", size=(1, 1.02), feet="#4a3020", body=lambda p: egg(SKIN, cloth(-56, "#2f8a4a", GOLD) + L("M-46,-54 L40,-22", "#6b3a22", 9)) + fringe("#f0692b", "#6e2408") + face(p, -78, mouth=(4, -58, 20)) + (S(C((-44, -66), (2, -60), (48, -66), (46, -44), (2, -36), (-42, -44)), "#5cc46a", "#0f3322", 6) if not p.back else ""), hat=dhood, behind=cape("#25703c", "#0f3322") + quiver(), cape=cape("#25703c", "#0f3322") + quiver(), R=lambda p: bow(p, "#a3633a", h=86, tip="#c9ffd2"), **BOWK)
 def leafcrown(p):
     lf = "M0,10 C-14,-2 -12,-24 0,-34 C12,-24 14,-2 0,10Z"; return "".join(g(S(lf, c, GREEN_D, 6, (-4, -3)), x, y, 1, r) for x, y, r, c in ((-46, -128, -40, "#5cb544"), (-24, -142, -20, "#8fdc5a"), (0, -148, 0, "#5cb544"), (24, -142, 20, "#8fdc5a"), (46, -128, 40, "#5cb544")))
@@ -120,7 +127,7 @@ def leafwings(p):
     lf = S("M0,0 C20,-40 70,-58 110,-46 C104,-10 60,22 0,12Z", "#8fe07a", "#1e5c3a", 7, (-4, -8), inner=L("M6,2 Q50,-18 98,-40", "#5cb85a", 6)); lo = S("M0,0 C24,-14 60,-10 82,14 C56,34 20,30 0,12Z", "#5cc8a0", "#124a44", 7, (-4, -6)); o = ""
     for f in (0, 1): o += g(g(lf, 0, 0, 1, -12 * p.wing) + g(lo, 0, 12, 1, 8 * p.wing), -32 if f else 32, -88, 1, 0, bool(f))
     return o
-hero("bow_f4", size=(1, 1.06), feet="#4a3020", body=lambda p: elfears("#c9f5dc") + egg("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0")) + fringe("#7fe8c0", "#145048") + face(p, -78, sock="#3f9a80", glow="#c9ffd2", mouth=(4, -58, 20)), backview=bk("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0"), "#7fe8c0"), hat=lambda p: antlers("#a3633a", WOOD_D, y=-134, sc=.95, tip="#ff9cc0") + S(R(-52, -132, 104, 13, 6), GOLD, GOLD_D, 6, (0, -4)), hatAt=(0, -128), behind=leafwings, cape=leafwings, hc="#c9f5dc",
+hero("bow_f4", size=(1, 1.06), feet="#4a3020", body=lambda p: elfears("#c9f5dc") + egg("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0")) + fringe("#7fe8c0", "#145048") + face(p, -78, sock="#3f9a80", glow="#c9ffd2", mouth=(4, -58, 20)), backview=bk("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0"), "#7fe8c0"), hat=lambda p: antlers("#a3633a", WOOD_D, y=-128, sc=.95, tip="#ff9cc0"), hatAt=(0, -128), behind=leafwings, cape=leafwings, hc="#c9f5dc",
      R=lambda p: bow(p, "#ff9cc0", "#7a2a50", "#d8ff9a", h=94, grip="#3fae8a", orn="".join(S(cloud(9, 9, 5, 22, y), "#ffd1e2", "#7a2a50", 5, (-2, -2)) for y in (-52, 52))), **BOWK)
 
 # ================================================================== PIP, mage
@@ -138,9 +145,15 @@ def sage(cl, bc, bs, sk=SKIN, lo=-6, **k): return lambda p: egg(sk, cl) + face(p
 hero("mage_f2", size=(1.02, 1), feet="#5b3524", atk="cast", body=sage(cloth(-54, "#3b66d9", GOLD), "#eef2fb", "#5a6690"), backview=bk(SKIN, cloth(-56, "#3b66d9", GOLD), "#eef2fb"), hat=whathat("#3b66d9", "#14204f", "#4c7bf0", GOLD, starorn, big=1.06), R=lambda p: staff(claw("#a3633a") + orb("#8fe9ff", "#10527c", 25) + (burst_c("#d8f8ff") if p.smear else "")), Rrot=8, Rat=(76, -44), behind=cape("#2c4cad", "#14204f"), cape=cape("#2c4cad", "#14204f"))
 hero("mage_f3", size=(1.04, 1.04), feet="#3a2458", atk="cast", body=sage(cloth(-54, "#7a3fc4", GOLD, GOLD), "#eef2fb", "#5a5290"), backview=bk(SKIN, cloth(-56, "#7a3fc4", GOLD), "#eef2fb"), hat=whathat("#7a3fc4", "#2a0f50", "#9a5fe4", GOLD, moonorn, big=1.1), hc=SKIN, R=lambda p: staff(L(E(0, 0, 34), GOLD_D, 15) + L(E(0, 0, 34), GOLD, 7) + orb("#d08aff", "#4a1a7c", 21) + (burst_c("#ecc8ff") if p.smear else ""), wood=GOLD, st=GOLD_D, straight=True), Rrot=8, Rat=(78, -44),
      L=g(S(P((-30, -20), (0, -12), (30, -20), (30, 18), (0, 26), (-30, 18)), CREAM, CREAM_D, 7, (0, -4), inner=L("M0,-12 V24 M-22,-6 L-8,-2 M-22,6 L-8,10 M22,-6 L8,-2 M22,6 L8,10", "#c98a5a", 4)), 0, -14), Lat=(-66, -44), behind=cape("#5c2a9c", "#2a0f50"), cape=cape("#5c2a9c", "#2a0f50"))
-def orbit(p):
-    a = p.t * 2 * math.pi; return L(E(0, -40, 92, 22), "#6b3a10", 11) + L(E(0, -40, 92, 22), GOLD, 5) + S(E(-math.cos(a) * 92, -40 + math.sin(a) * 22, 14), "#d08aff", "#4a1a7c", 6, (-3, -4)) + S(E(math.cos(a) * 92, -40 - math.sin(a) * 22, 10), "#8fe9ff", "#10527c", 5, (-3, -3))
-hero("mage_f4", size=(1.02, 1.06), feet="#1d2a5c", atk="cast", hc="#8fd8ff", body=sage(cloth(-54, "#26357c", GOLD, GOLD) + "".join(F(E(x, y, 2.6), "#fff") for x, y in ((-34, -40), (-12, -24), (24, -44), (38, -22), (6, -18))), "#7fe4ff", "#134a78", "#8fd8ff", glow="#e4fbff", sock="#2f7ab0"), backview=bk("#8fd8ff", cloth(-56, "#26357c", GOLD), "#7fe4ff"), hat=whathat("#26357c", "#0b1236", "#3a50b8", GOLD, starorn, GOLD_L, big=1.12), front=orbit, cape=orbit,
+def orbit(near):
+    """the ring goes around him: its far half is behind the body, the near half in front, and so are the planets on it"""
+    def f(p):
+        a = p.t * 2 * math.pi + .5; d = f"M-92,-40 A92,22 0 0 {0 if near else 1} 92,-40"; s = L(d, "#6b3a10", 11) + L(d, GOLD, 5)
+        for q, r, c, st in ((a, 14, "#d08aff", "#4a1a7c"), (a + math.pi, 10, "#8fe9ff", "#10527c")):
+            if (math.sin(q) >= 0) == near: s += S(E(-math.cos(q) * 92, -40 + math.sin(q) * 22, r), c, st, 6, (-3, -4))
+        return s
+    return f
+hero("mage_f4", size=(1.02, 1.06), feet="#1d2a5c", atk="cast", hc="#8fd8ff", body=sage(cloth(-54, "#26357c", GOLD, GOLD) + "".join(F(E(x, y, 2.6), "#fff") for x, y in ((-34, -40), (-12, -24), (24, -44), (38, -22), (6, -18))), "#7fe4ff", "#134a78", "#8fd8ff", glow="#e4fbff", sock="#2f7ab0"), backview=bk("#8fd8ff", cloth(-56, "#26357c", GOLD), "#7fe4ff"), hat=whathat("#26357c", "#0b1236", "#3a50b8", GOLD, starorn, GOLD_L, big=1.12), behind=orbit(False), front=orbit(True), cape=orbit(True),
      R=lambda p: staff(L(E(0, 0, 38), GOLD_D, 15) + L(E(0, 0, 38), GOLD, 7) + glow(0, 0, 50, "#8fe9ff") + S(star(4, 30, 11), "#d8f8ff", "#10527c", 6, (-3, -4)) + (burst_c("#ffffff") if p.smear else ""), wood=GOLD, st=GOLD_D, straight=True), Rrot=8, Rat=(80, -46))
 
 # ================================================================== BO, hook

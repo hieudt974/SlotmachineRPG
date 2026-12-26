@@ -50,6 +50,9 @@ namespace SB
                     for (int i = 0; i < 3 && i < later.Count; i++) d.deck[4 - i] = later[later.Count - 1 - i];
                 };
             if (MetaTour.On) { Save.devProfile = MetaTour.Profile; Game.DevSpeed = 1f; }
+            // SB_AUTOPLAY_INSETS=110,60: a phone with a camera hole of 110 and a gesture bar of 60 canvas units
+            var ins = (Environment.GetEnvironmentVariable("SB_AUTOPLAY_INSETS") ?? "").Split(',');
+            if (ins.Length == 2 && float.TryParse(ins[0], out float it) && float.TryParse(ins[1], out float ib)) Game.TestInsets = new Vector2(it, ib);
             var go = new GameObject("AutoPlay");
             DontDestroyOnLoad(go);
             go.AddComponent<AutoPlay>();
@@ -125,6 +128,7 @@ namespace SB
                 rt = wide ? new RenderTexture(1920, 1080, 24) : new RenderTexture(1080, tall, 24); rt.Create();
             }
             if (Game.I.cam.targetTexture != rt) { Game.I.cam.targetTexture = rt; Game.I.RefreshViewport(); }
+            if (Game.I.loading) { LoadingShots(Game.I.loading); nextAct = Time.realtimeSinceStartup + 0.6f; return; }      // then let the fade finish
             float now = Time.realtimeSinceStartup;
             if (now - startT > 900f) { Finish("timeout"); return; }
             if (now - startT < 3f) return;      // let the first fade finish
@@ -136,11 +140,27 @@ namespace SB
                 return;
             }
             if (SlotLab.I && !touring) { touring = true; StartCoroutine(SlotLab.Check(this, Finish)); }
+            if (CutInLab.I && !touring) { touring = true; StartCoroutine(CutInLab.Check(this, Finish)); }
             if (touring) return;
             if (now < nextAct) return;
             nextAct = now + 0.12f;
             try { Step(); }
             catch (Exception e) { Errors++; Log("EXCEPTION in bot: " + e); Finish("bot exception"); }
+        }
+
+        float loadT = -1f; bool loadDone; int loadFrames;
+        float loadShots;
+        /// The loading screen: half way on every phone height, then full, and how long it took.
+        void LoadingShots(LoadingScreen l)
+        {
+            if (++loadFrames == 3) loadT = Time.realtimeSinceStartup;
+            if (l.Progress >= 0.5f && shotKeys.Add("loading"))
+            {
+                int was = Tall; float t0 = Time.realtimeSinceStartup;
+                foreach (int tall in new[] { 1920, 2160, 2400, 2640 }) { Resize(tall); l.Layout(); Shot("loading_" + tall); }
+                Resize(was); l.Layout(); loadShots = Time.realtimeSinceStartup - t0;
+            }
+            if (l.Progress >= 1f && !loadDone) { loadDone = true; Shot("loading_full"); Log("loading took " + (Time.realtimeSinceStartup - loadT).ToString("0.00") + " s, screenshots " + loadShots.ToString("0.00") + " s of it"); }
         }
 
         void Step()
@@ -187,6 +207,7 @@ namespace SB
                 if (p.root) p.Close();
                 return;
             }
+            if (CutIn.On) { ShotOnce("cutin"); return; }                  // it ends by itself, then the popup asks
             if (g.run) { homeT = -1; g.run.BotStep(this); return; }
             if (g.home) HomeStep(g.home);
         }

@@ -40,7 +40,7 @@ namespace SB
         // summon
         public int summonCount, summonSinceRare;
         // settings
-        public bool sfxOn = true, musicOn = true, speed2;
+        public bool sfxOn = true, musicOn = true, speed2, showFps;
     }
 
     public static class Save

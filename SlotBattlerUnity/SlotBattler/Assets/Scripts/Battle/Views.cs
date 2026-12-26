@@ -35,6 +35,99 @@ namespace SB
         }
     }
 
+    /// The light streak behind a projectile: thin, see-through and fading out towards its tail. Its length is a distance, not a time,
+    /// so it looks the same at every battle speed. After the hit the tail catches up with the head.
+    public class ProjTrail
+    {
+        const float Length = 2.5f, Alpha = 0.7f, FadeTime = 0.12f, MinStep = 0.06f;
+        /// Colour and width (tiles) per picture in Art/Props. What is not listed gets the white streak of an arrow.
+        static readonly Dictionary<string, (Color color, float width)> looks = new Dictionary<string, (Color, float)>();
+        static ProjTrail()
+        {
+            void Look(int rgb, float width, params string[] names)
+            {
+                var c = new Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
+                foreach (var n in names) looks[n] = (c, width);
+            }
+            Look(0xA8ECFF, 0.2f, "arrow_frost");
+            Look(0xC8F58A, 0.2f, "arrow_leaf", "arrow_thorn", "mon_thorn_archer", "knife_venom", "stinger");
+            Look(0xC9A8FF, 0.2f, "mon_band_raven", "mon_mire_dartfly");
+            Look(0xFFE08A, 0.2f, "shell", "spark");
+            Look(0xFFE9A0, 0.34f, "card_royal");
+            Look(0xFFFFFF, 0.3f, "card", "die");
+            Look(0xFFFFFF, 0.42f, "boulder", "pot", "mon_sand_mummy", "mon_fort_thrower");
+            Look(0xBFE8FF, 0.42f, "mon_fort_king");
+            Look(0xFFC27A, 0.34f, "bomb", "mon_band_powder", "dynamite", "mon_rock_blaster");
+            Look(0xFF9A3C, 0.6f, "fireball");
+            Look(0xFF9A3C, 0.46f, "orb_fire");
+            Look(0xCF8BFF, 0.46f, "orb_arcane");
+            Look(0x7FD4FF, 0.46f, "orb_ice", "mon_fort_shaman");
+            Look(0xFFE27A, 0.46f, "orb_holy", "orb_sun", "mon_sand_tyrant");
+            Look(0x9BE05A, 0.46f, "orb_poison", "mon_mire_hexer");
+            Look(0xFF9AD0, 0.46f, "mon_howl_banshee");
+            Look(0x6BE8AE, 0.46f, "skull_bolt");
+        }
+
+        readonly Projectile p;
+        readonly LineRenderer line;
+        readonly float width;
+        readonly List<Vector2> pts = new List<Vector2>();      // tail first, the last one is the head
+        bool ended; float fade = 1f;
+
+        /// Null for a picture with a trail of its own (Power Shot).
+        public static ProjTrail For(Projectile p, string graphic) => graphic == "arrow_power" ? null : new ProjTrail(p, graphic);
+
+        ProjTrail(Projectile p, string graphic)
+        {
+            this.p = p;
+            var look = looks.TryGetValue(graphic, out var l) ? l : (color: Color.white, width: 0.2f);
+            width = look.width;
+            var go = new GameObject("proj_trail");
+            go.transform.SetParent(Game.I.world, false);
+            line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;      // shakes with the world
+            line.sharedMaterial = Art.MatFor(Art.WhiteSprite); line.sortingOrder = Z.Proj - 1;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; line.receiveShadows = false;
+            line.positionCount = 0;
+            var g = new Gradient();      // at its full strength already where it comes out from under the picture
+            g.SetKeys(new[] { new GradientColorKey(look.color, 0), new GradientColorKey(look.color, 1) },
+                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(Alpha, 0.65f), new GradientAlphaKey(Alpha, 1) });
+            line.colorGradient = g;
+        }
+
+        /// The projectile is gone without a hit (battle over): only the fade is left.
+        public void End() => ended = true;
+
+        /// False once nothing is left to draw.
+        public bool Tick(float dt)
+        {
+            if (!ended)
+            {
+                if (pts.Count == 0) { pts.Add(p.from); pts.Add(p.pos); }      // the start is set after the shot is reported, so it is read here
+                else if ((pts[pts.Count - 1] - pts[pts.Count - 2]).sqrMagnitude < MinStep * MinStep) pts[pts.Count - 1] = p.pos;
+                else pts.Add(p.pos);
+                ended = p.done;
+            }
+            else fade -= dt / FadeTime;
+            if (fade <= 0 || pts.Count < 2) return false;
+
+            float left = Length * p.scale * fade;
+            int i = pts.Count - 1;
+            for (; i > 0 && left > 0; i--)
+            {
+                float d = Vector2.Distance(pts[i], pts[i - 1]);
+                if (d >= left) { pts[i - 1] = Vector2.Lerp(pts[i], pts[i - 1], left / d); left = 0; } else left -= d;
+            }
+            if (i > 0) pts.RemoveRange(0, i);
+            line.positionCount = pts.Count;
+            for (int k = 0; k < pts.Count; k++) line.SetPosition(k, pts[k]);
+            line.endWidth = width * p.scale * (0.5f + 0.5f * fade); line.startWidth = line.endWidth * 0.25f;
+            return true;
+        }
+
+        public void Destroy() { if (line) Object.Destroy(line.gameObject); }
+    }
+
     public static class Fx
     {
         /// Effects worn by one unit have its size; all others cover an area. The sheets (ArtSource/stylea/effects.py, the same list as ON_UNIT)
@@ -486,6 +579,7 @@ namespace SB
             else if (mark != null && u.casting == null) SetFlash(art.skill != null ? mark.a * 0.4f : mark.a, mark.tint);
             else if (u.casting != null && !u.isHero) SetFlash(art.skill != null ? 0.05f + 0.05f * Mathf.Sin(animT * 20f) : 0.25f + 0.2f * Mathf.Sin(animT * 20f), Pal.Red);      // a boss shows its wind-up, the tint only helps (colours are linear: 0.1 already shows as a third)
             else SetFlash(0, Color.white);
+            if (cheering) TickCheer(dt);
 
             if (!revealed && (u.hp < u.maxHp - 0.5f || u.hitFlash > 0)) revealed = true;
             bool show = u.spawnT <= 0 && u.maxHp < 900000f && (isHero && !u.summon || revealed);
@@ -506,7 +600,7 @@ namespace SB
         /// Shield Bash: how far the body is from where the hero stands, along the blow. He pulls back and flies in; the unit itself does not move.
         static float BashStep(float t)
         {
-            float coil = Unit.Bash.until[0], hit = Unit.Bash.until[1];
+            float hit = Unit.Bash.Hit, coil = Unit.Bash.until[Unit.Bash.hit - 2];
             if (t < coil) return -0.7f * Tw.OutCubic(Mathf.Clamp01(t / 0.12f));
             if (t < hit) return Mathf.Lerp(-0.7f, 0f, (t - coil) / (hit - coil));
             return 0f;
@@ -533,10 +627,35 @@ namespace SB
             return art.idle[(int)(animT * art.idleFps) % art.idle.Length];
         }
 
+        bool cheering; float cheerT;
+        const float CheerHop = 0.44f, CheerCrouch = 0.28f, CheerLift = 0.4f, CheerTilt = 9f;      // seconds per hop, the share of it on the ground, tiles, degrees
+
+        /// The wave is won: from now on the hero bounces on the spot. delay = so that the team does not hop as one.
+        public void Cheer(float delay) { cheering = true; cheerT = -delay; }
+
+        /// Crouch, jump with a lean to one side, land; every second hop the hero turns around.
+        void TickCheer(float dt)
+        {
+            cheerT += dt;
+            if (cheerT < 0f) return;
+            int hop = (int)(cheerT / CheerHop);
+            float k = cheerT / CheerHop - hop, squash, lift = 0f, tilt = 0f;
+            if (k < CheerCrouch) squash = 0.17f * Mathf.Sin(k / CheerCrouch * Mathf.PI);
+            else
+            {
+                float air = Mathf.Sin((k - CheerCrouch) / (1f - CheerCrouch) * Mathf.PI);
+                lift = CheerLift * air; squash = -0.08f * air; tilt = (hop % 2 == 0 ? CheerTilt : -CheerTilt) * air;
+            }
+            body.transform.localPosition = new Vector3(0, lift, 0);
+            body.transform.localRotation = Quaternion.Euler(0, 0, tilt);
+            body.transform.localScale = new Vector3(baseScale * (1f + squash), baseScale * (1f - squash), 1f);
+            if (hop / 2 % 2 == 1 && !art.front) body.flipX = !body.flipX;      // TickBattle has just set it to where the hero looks
+        }
+
         /// Back to the board look after a battle.
         public void ResetLook()
         {
-            unit = null; deathT = 0; revealed = false;
+            unit = null; deathT = 0; revealed = false; cheering = false;
             body.color = Color.white; shadow.color = new Color(1, 1, 1, ShadowA);
             body.transform.localPosition = Vector3.zero;
             body.transform.localRotation = Quaternion.identity;
@@ -562,6 +681,7 @@ namespace SB
         public readonly BattleSim sim;
         readonly List<UnitView> enemyViews = new List<UnitView>();
         readonly Dictionary<Projectile, SpriteRenderer> projs = new Dictionary<Projectile, SpriteRenderer>();
+        readonly List<ProjTrail> trails = new List<ProjTrail>();
         readonly Dictionary<Zone, GameObject> zoneViews = new Dictionary<Zone, GameObject>();
         readonly List<Projectile> tmpP = new List<Projectile>();
         readonly List<Zone> tmpZ = new List<Zone>();
@@ -612,7 +732,7 @@ namespace SB
             {
                 if (amt < 3f || textBudget <= 0) return;
                 textBudget--;
-                Fx.Text(u.pos + new Vector2(0, 1.5f), "+" + UI.Num(Mathf.RoundToInt(amt)), Pal.Green, 2, 70f);
+                Fx.Text(u.pos + new Vector2(0, 1.5f), "+" + UI.Num(Mathf.RoundToInt(amt)), Pal.Green, 3, 80f);
             };
             sim.onText = (u, s, c) => Fx.Text(u.pos + new Vector2(0, (u.view != null ? u.view.height : 1.7f) + 0.6f), s, c, 2);
             sim.onAreaVfx = (key, middle, radius) =>
@@ -658,6 +778,8 @@ namespace SB
                 go.transform.localScale = Vector3.one * p.scale;
                 go.transform.position = p.pos;
                 projs[p] = sr;
+                var trail = ProjTrail.For(p, graphic);
+                if (trail != null) trails.Add(trail);
             };
             sim.onZone = z =>
             {
@@ -827,7 +949,7 @@ namespace SB
                 float h = u.view != null ? u.view.height : 1.6f;
                 bool heavy = u.isHero && !u.summon && dmg > u.maxHp * 0.2f;      // an elite or a boss got through
                 Color c = heavy ? Pal.Red : u.isHero ? Pal.Pink : skill ? Pal.Yellow : Color.white;
-                Fx.Text(u.pos + new Vector2(0, h + 0.3f), UI.Num(Mathf.RoundToInt(dmg)), c, heavy ? 4 : skill ? 3 : 2, 70f);
+                Fx.Text(u.pos + new Vector2(0, h + 0.3f), UI.Num(Mathf.RoundToInt(dmg)), c, heavy ? 6 : skill ? 5 : 4, 80f);
             }
             foreach (var u in tmpU) hits.Remove(u);
         }
@@ -854,6 +976,8 @@ namespace SB
                 kv.Value.transform.rotation = Quaternion.Euler(0, 0, spin ? Time.time * 500f : p.rot);
             }
             foreach (var p in tmpP) projs.Remove(p);
+            for (int i = trails.Count - 1; i >= 0; i--)
+                if (!trails[i].Tick(dt)) { trails[i].Destroy(); trails.RemoveAt(i); }
             tmpZ.Clear();
             foreach (var kv in zoneViews)
             {
@@ -876,6 +1000,7 @@ namespace SB
         {
             foreach (var kv in projs) if (kv.Value) Object.Destroy(kv.Value.gameObject);
             projs.Clear();
+            foreach (var t in trails) t.End();
             foreach (var kv in zoneViews) if (kv.Value) Object.Destroy(kv.Value);
             zoneViews.Clear();
             foreach (var h in sim.heroes)
@@ -888,12 +1013,22 @@ namespace SB
         }
         bool ended;
 
+        /// The heroes still standing celebrate where they are, until their look is reset.
+        public void Cheer()
+        {
+            int i = 0;
+            foreach (var h in sim.heroes)
+                if (!h.dead && !h.summon && h.view != null) { h.stealthT = 0; h.view.Cheer(0.07f * (i++ * 2 % 5)); }
+        }
+
         public void Dispose()
         {
             foreach (var v in enemyViews) v.Destroy();
             enemyViews.Clear();
             foreach (var kv in projs) if (kv.Value) Object.Destroy(kv.Value.gameObject);
             projs.Clear();
+            foreach (var t in trails) t.Destroy();
+            trails.Clear();
             foreach (var kv in zoneViews) if (kv.Value) Object.Destroy(kv.Value);
             zoneViews.Clear();
         }

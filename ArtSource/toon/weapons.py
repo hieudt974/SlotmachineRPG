@@ -50,10 +50,16 @@ def die(sc=1, col="#e8343c", st="#5e1016"): return g(S(R(-24, -24, 48, 48, 11), 
 def lantern(col="#3ddc8a", lite_="#c9ffdd", frame="#6a6f96", st="#152036", halo="#6dffb0"):
     return (L("M0,-52 C-16,-52 -16,-34 0,-34 C16,-34 16,-52 0,-52", st, 6) + glow(0, 0, 54, halo) + S(R(-20, -24, 40, 48, 8), "#2b5b52", st, 7, (0, 0), inner=F(R(-13, -20, 26, 40, 6), lite_) + F("M0,-18 C14,-2 12,16 0,16 C-12,16 -14,-2 0,-18Z", col))
             + S(R(-25, -35, 50, 14, 5), frame, st, 6, (0, -4)) + S(R(-25, 20, 50, 12, 5), frame, st, 6, (0, -4)))
-def round_shield(col=BLUE, st=BLUE_D, rim=STEEL, rst=STEEL_D, r=47, emblem="cross", ec="#fff3d6"):
+def planks(): return L("M-20,-60 V70 M0,-60 V70 M20,-60 V70", dark(WOOD, .74), 4)
+def straps():
+    """inside of a shield: two leather straps with rivets, the hand goes through them"""
+    return "".join(S(R(-27, y - 6, 54, 12, 4), "#6b3a22", "#2e1810", 5, (0, -3)) + "".join(F(E(x, y, 3), GOLD) for x in (-21, 21)) for y in (-15, 15))
+def round_shield(col=BLUE, st=BLUE_D, rim=STEEL, rst=STEEL_D, r=47, emblem="cross", ec="#fff3d6", back=False):
     q = r / 47
+    if back: return S(E(0, 0, r), rim, rst, 8, (-5, -6)) + S(E(0, 0, r * .76), WOOD, WOOD_D, 6, (-5, -6), inner=planks()) + g(straps(), 0, 0, q)
     e = {"cross": S(P((-7, -26), (7, -26), (7, -7), (26, -7), (26, 7), (7, 7), (7, 26), (-7, 26), (-7, 7), (-26, 7), (-26, -7), (-7, -7)), ec, st, 5, (-3, -3)), "star": S(star(5, 25, 11), ec, st, 5, (-3, -3)), "": ""}[emblem]
     return S(E(0, 0, r), rim, rst, 8, (-5, -6)) + S(E(0, 0, r * .7), col, st, 6, (-6, -7)) + g(e, 0, 0, q)
-def kite(col=BLUE, st=BLUE_D, rim=GOLD, rst=GOLD_D, ec="#fff3d6", sc=1):
+def kite(col=BLUE, st=BLUE_D, rim=GOLD, rst=GOLD_D, ec="#fff3d6", sc=1, back=False):
     d = "M-42,-56 Q0,-72 42,-56 C48,-6 34,34 0,62 C-34,34 -48,-6 -42,-56Z"
+    if back: return g(S(d, rim, rst, 8, (-5, -6)) + g(S(d, WOOD, WOOD_D, 7, (-6, -7), inner=planks()), 0, 0, .78) + g(straps(), 0, -8), 0, 0, sc)
     return g(S(d, rim, rst, 8, (-5, -6)) + g(S(d, col, st, 6, (-8, -8)), 0, 0, .74) + S(P((-7, -36), (7, -36), (7, -14), (22, -14), (22, 0), (7, 0), (7, 28), (-7, 28), (-7, 0), (-22, 0), (-22, -14), (-7, -14)), ec, st, 5, (-3, -3)), 0, 0, sc)

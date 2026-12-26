@@ -62,7 +62,7 @@ namespace SB
                     case LabDo.Fang: steps.Add(run.slot.Fang(a.arg)); break;
                     case LabDo.X2: run.x2Armed = true; break;
                     case LabDo.Wave: run.wave++; run.BeginWave(); if (run.Has("slot_ban_stamp")) run.bannedHero = 4; break;
-                    case LabDo.Win: run.WinBattle(30f, 1, 1); break;
+                    case LabDo.Win: run.WinBattle(30f); break;
                     case LabDo.Crown: run.favoredHero = 4; break;
                 }
                 run.slot.script = null;

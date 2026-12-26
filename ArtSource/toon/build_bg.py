@@ -1,4 +1,4 @@
-"""Backdrops: the 7 battlefields and walls, the home march (road atlas + castle in the distance), menu backgrounds.
+"""Backdrops: the 7 battlefields and walls, the home march (road atlas + the view of vista.py), menu backgrounds.
 python build_bg.py [field,wall,home,menu] [theme]
 """
 import sys
@@ -25,6 +25,9 @@ def pine(col="#3f8a5a", snow=None, k=1):
         s += S(C((0, y - 84), (w * .5, y - 34), (w, y), (w * .4, y + 6), (0, y + 10), (-w * .4, y + 6), (-w, y), (-w * .5, y - 34), t=.7), col, None, 8, (-10, -8), inner=(F(C((0, y - 90), (w * .36, y - 44), (w * .16, y - 30), (0, y - 42), (-w * .2, y - 28), (-w * .4, y - 44)), snow) if snow else ""))
     return g(s, 0, 0, k)
 def cactus(col="#4aa65a"): return sh(50, 13) + S("M-20,2 V-60 C-66,-54 -66,-96 -62,-112 C-60,-126 -42,-126 -42,-112 C-42,-94 -40,-84 -20,-84 V-150 C-20,-180 20,-180 20,-150 V-104 C40,-104 42,-114 42,-132 C42,-146 62,-146 62,-132 C64,-100 60,-80 20,-78 V2Z", col, None, 9, (-9, -4), inner=L("M0,-160 V-10 M-52,-108 V-84 M52,-128 V-104", dark(col, .8), 6)) + S(cloud(13, 11, 6, 0, -174), "#ff8fc0", None, 6)
+def palm(k=1, lean=12):
+    d = f"M0,2 C{lean * .2:.0f},-40 {lean * .8:.0f},-80 {lean * 1.6:.0f},-116"; tx, ty = lean * 1.6, -116
+    return g(sh(30, 8) + L(d, "#4a2415", 21) + L(d, "#b8753f", 12) + "".join(g(S("M0,0 C22,-22 56,-22 74,10 C52,2 28,4 0,8Z", c, GREEN_D, 5, (-2, -4)), tx, ty, 1, a, fl) for a, fl, c in ((-34, False, "#4aa04a"), (34, True, "#4aa04a"), (6, False, "#5cb86a"), (-6, True, "#5cb86a"), (42, False, "#6fc866"), (-42, True, "#6fc866"))) + "".join(S(E(tx + x, ty + 8, 7), "#8a5a3a", None, 4, (-2, -2)) for x in (-7, 7)), 0, 0, k)
 def rock(c="#9fb0c4", k=1): return g(sh(74, 17) + S(P((-66, 0), (-58, -40), (-20, -66), (28, -58), (62, -26), (66, 2), (0, 10)), c, None, 8, (-12, -14), inner=F(P((-40, -34), (-16, -54), (14, -50), (-14, -34)), lite(c, .5))), 0, 0, k)
 def mush(c="#e8574a", k=1, stem="#fbe6c2"): return g(sh(46, 12) + S("M-18,-50 C-16,-24 -26,-8 -20,2 Q0,10 20,2 C26,-8 16,-24 18,-50Z", stem, None, 7) + S("M-60,-44 C-60,-90 -28,-108 0,-108 C28,-108 60,-90 60,-44 C30,-32 -30,-32 -60,-44Z", c, None, 8, inner="".join(F(E(*e), lite(c, .75)) for e in ((-22, -76, 12, 10), (14, -90, 9, 7), (30, -60, 10, 8)))), 0, 0, k)
 def stump(): return sh(82, 18) + S("M-54,-60 L54,-60 C52,-30 62,-8 80,8 L38,2 L16,12 L-16,4 L-44,12 L-78,6 C-60,-10 -52,-32 -54,-60Z", "#a8693f", None, 8) + S(E(0, -62, 56, 22), "#ecc58b", "#432318", 8, (0, 0)) + L(E(0, -62, 32, 12), "#c4915a", 5)
@@ -41,6 +44,18 @@ def cart(): return sh(82, 16) + S(P((-66, -76), (66, -76), (50, -16), (-50, -16)
 def banner(c, e=""): return sh(30, 8) + S(R(-6, -176, 12, 180, 4), WOOD, WOOD_D, 7) + S(P((0, -168), (64, -168), (64, -84), (32, -66), (0, -84)), c, None, 8, (-6, 0)) + g(e, 32, -124, .42)
 def igloo(): return sh(90, 18) + S("M-82,2 C-82,-76 -36,-104 0,-104 C36,-104 82,-76 82,2Z", "#e4f2ff", "#4a6a9c", 9, (-12, -12), inner=L("M-82,-34 H82 M-66,-66 H66 M-30,-100 V-66 M30,-100 V-66 M0,-66 V-34 M-50,-34 V4 M50,-34 V4", "#b4d0ee", 6)) + S("M-26,2 V-24 Q0,-56 26,-24 V2Z", "#2f4a7c", "#4a6a9c", 7, (0, 0))
 def snowp(k=1): return g(F(E(0, -4, 60, 18), "#ffffff") + F(E(-20, -14, 30, 14), "#ffffff"), 0, 0, k)
+def lumps(bs, col, hi=.3):
+    """a crown of round lumps with one outline around all of them, every lump with its own crescent"""
+    d = "".join(E(*b) for b in bs); st = dark(col, .36)
+    return L(d, st, 17) + clip(d, F(d, dark(col, .8, -.012)) + "".join(F(E(x, y, r), dark(col, .8, -.012)) + F(E(x - r * .13, y - r * .17, r * .93), c) for (x, y, r), c in zip(bs, [col] * (len(bs) - 1) + [lite(col, .1)])) + g(F(E(0, 0, 17, 10), lite(col, hi + .1)), bs[-1][0] - bs[-1][2] * .4, bs[-1][1] - bs[-1][2] * .5, 1, -28))
+def trunk(c="#94593a"): return sh(52, 13) + S("M-15,-92 C-13,-50 -16,-22 -34,2 Q-14,-2 0,5 Q14,-2 34,2 C18,-22 15,-46 17,-70 L40,-96 L28,-106 L12,-88 L10,-100Z", c, None, 8, (-7, -3))
+CROWN = ((44, -108, 40), (-46, -112, 42), (-4, -100, 38), (4, -152, 48))
+def tree2(c="#6cc257", t="#94593a"): return trunk(t) + lumps(CROWN, c)
+def poplar(c="#4fae62"): return sh(40, 11) + S(R(-10, -50, 20, 54, 5), "#94593a", None, 8, (-5, 0)) + S(C((0, -206), (30, -160), (44, -100), (30, -48), (0, -36), (-30, -48), (-44, -100), (-30, -160)), c, None, 9, (-11, -9), inner=g(F(E(0, 0, 9, 26), lite(c, .32)), -17, -132, 1, 14) + "".join(L(f"M{x - 9},{y} q9,8 18,0", dark(c, .78), 6) for x, y in ((10, -128), (-10, -84), (16, -72))))
+def petal5(c, r=7): return "".join(F(E(math.cos(a) * r, math.sin(a) * r, r * .72), c) for a in [i * 1.2566 - .3 for i in range(5)]) + F(E(0, 0, r * .5), "#ffb52e")
+def bush2(c="#7cc866", fl=None): d = ((34, -24, 27), (-36, -24, 28), (0, -38, 34)); return sh(62, 13) + clip(R(-90, -110, 180, 115, 0), lumps(d, c)) + L("M-58,3 H56", dark(c, .36), 8) + ("".join(g(petal5(fl, 6), x, y, k) for x, y, k in ((-38, -22, .95), (8, -40, 1.05), (36, -18, .8))) if fl else "")
+def grass(c): return "".join(S(f"M{x - 7},2 Q{x - 4},{-h * .5} {x + b},{-h} Q{x + 6},{-h * .4} {x + 7},2Z", c, None, 5, (-2, -2)) for x, b, h in ((-18, -14, 32), (17, 15, 30), (0, 2, 46)))
+def posies(c, cs): return "".join(L(f"M{x},2 Q{x},{-h * .5} {x + b},{-h}", dark(c, .62), 6) + g(petal5(q, 9), x + b, -h, 1) for (x, b, h), q in zip(((-24, -6, 30), (20, 6, 34), (-2, 0, 54)), cs))
 
 T_ = dict(
     meadow=dict(g="#93c561", d="#85b856", l="#a0d06c", path="#e6c388", pe="#b48a55", name="#93c561", wall="#a9b9d4", ban="#e2443f", pr=lambda r: r.choice([tree("#e4564c"), tree("#57ad55"), tree("#57ad55", 104, "#ffb340"), tree("#6fc05b", 100), tree("#e4564c", 96), mush(), mush("#ffa63f", 1.1), stump(), bush("#6fc05b", 1, "#e8343c"), rock()]), tuft="#6da348", fl=("#fff", "#ff9c9c", "#ffe173")),
@@ -103,22 +118,31 @@ def wall(k):
 # ------------------------------------------------------------------ home march
 SKY = dict(meadow=("#6fc8f5", "#c9f0ff", "#a8d8a0", "#7cc070"), mire=("#6a55c0", "#e0a0d8", "#7a68b8", "#4f8a94"), desert=("#5cc4e8", "#fff0b8", "#f0c078", "#e0a45c"), redrock=("#7cc4f0", "#ffe0b8", "#d88a5c", "#b85c40"), darkwood=("#2a3478", "#7a88d8", "#5a68b0", "#46549c"), hideout=("#e87aa0", "#ffd8a0", "#d08a6a", "#b8704a"), fortress=("#5aa8ec", "#e4f6ff", "#b0ccec", "#94b8e0"))
 ROAD = dict(meadow=("#a5d66f", "#f3d49a"), mire=("#5aa892", "#b8a0d8"), desert=("#f2c677", "#fbe2a8"), redrock=("#d98a5c", "#f4c090"), darkwood=("#7088cc", "#c4d0f4"), hideout=("#d99a50", "#f6cc84"), fortress=("#c4dcf2", "#fff6e2"))
-def tall(k): return dict(meadow=lambda: tree("#6fc05b", 74, "#ff6a5a"), mire=lambda: mush("#5fd8e4", 1.5), desert=lambda: g(cactus(), 0, 0, .98), redrock=lambda: g(tree("#e08a3c", 80), 0, 0), darkwood=lambda: pine("#5a72c8", "#dce6ff", .84), hideout=lambda: tree("#f0913c", 78), fortress=lambda: pine("#6aa8c0", "#ffffff", .84))[k]()
-def low(k): return dict(meadow=lambda: bush("#7cc866", 1.1, "#ff6a5a"), mire=lambda: bush("#4a9a8a", 1.1, "#ff9cc0"), desert=lambda: rock("#d99a5a", 1.0), redrock=lambda: rock("#c06a48", 1.0), darkwood=lambda: bush("#6a82d0", 1.1), hideout=lambda: bush("#e0a040", 1.1), fortress=lambda: rock("#a8c0e4", 1.0))[k]()
-def tiny(k): return dict(meadow=lambda: mush("#ff6a5a", .62), mire=lambda: mush("#b07ae8", .62), desert=lambda: pebble("#e0a868", 1.4), redrock=lambda: pebble("#b0603c", 1.4), darkwood=lambda: crystal("#a8b8ff", .62), hideout=lambda: g(barrel(), 0, 0, .56), fortress=lambda: snowp(.8))[k]()
+# what stands beside the marching road: tall, tall 2, low, tiny (grass and flowers are the same everywhere, in the colours of the camp)
+VERGE = dict(
+    meadow=[tree2, poplar, lambda: bush2("#7cc866", "#fff"), lambda: mush("#ff6a5a", .62)],
+    mire=[lambda: mush("#5fd8e4", 1.35), lambda: tree2("#4a9a9a", "#6a4a5a"), reeds, lambda: mush("#b07ae8", .62)],
+    desert=[cactus, lambda: palm(1.25, 12), lambda: rock("#d99a5a", .85), lambda: pebble("#e0a868", 1.4)],
+    redrock=[lambda: tree2("#e08a3c"), lambda: crystal("#a56be0", .9), lambda: rock("#c06a48", .85), lambda: pebble("#b0603c", 1.4)],
+    darkwood=[lambda: pine("#5a72c8", "#dce6ff", .84), deadtree, lambda: bush2("#6a82d0"), lambda: crystal("#a8b8ff", .62)],
+    hideout=[lambda: tree2("#f0913c"), lambda: tree2("#a8b048"), lambda: bush2("#e0a040"), lambda: g(barrel(), 0, 0, .56)],
+    fortress=[lambda: pine("#6aa8c0", "#ffffff", .84), lambda: pine("#5a94b4", "#ffffff", .7), lambda: rock("#a8c0e4", .85), lambda: snowp(.8)])
+def tall(k): return VERGE[k][0]()
+def low(k): return VERGE[k][2]()
+def verge(k): return [f() for f in VERGE[k]] + [grass(mix(ROAD[k][0], T_[k]["tuft"], .55)), posies(T_[k]["tuft"], T_[k]["fl"])]
 def road(k):
-    """384 x 864 logical: 768 rows of road that wrap around, then three things for the verge (96 x 96, feet on row 84)"""
+    """384 x 968 logical: 768 rows of road that wrap around, then the six things of the verge, 3 x 2 cells of 128 x 100, feet 88 below the top of a cell"""
     gc, pc = ROAD[k]; r = random.Random(k + "r"); s = F(R(0, 0, 384, 768, 0), gc)
     for i in range(70):
         x, y, rx, ry, c = r.choice([r.uniform(-6, 84), r.uniform(300, 390)]), i * 768 / 70, r.uniform(12, 30), r.uniform(5, 11), dark(gc, .92) if i % 2 else lite(gc, .22)
         for o in (-768, 0, 768): s += F(E(x, y + o, rx, ry), c)
     e = lambda sd, y: 192 + sd * (91 + 6 * math.sin(6 * y * math.tau / 768 + sd) + 3 * math.sin(13 * y * math.tau / 768)) + 6 * math.sin(4 * y * math.tau / 768)
-    ys = range(-8, 777, 6); pts = [(e(-1, y), y) for y in ys] + [(e(1, y), y) for y in reversed(ys)]; d = P(*pts); s += F(d, dark(pc, .62, -.01)).replace("/>", ' transform="translate(192 0) scale(1.075 1) translate(-192 0)"/>') + F(d, dark(pc, .9)) + F(d, pc).replace("/>", ' transform="translate(192 0) scale(.94 1) translate(-192 0)"/>')
+    ys = range(-8, 777, 6); pts = [(e(-1, y), y) for y in ys] + [(e(1, y), y) for y in reversed(ys)]; d = P(*pts); s += F(d, dark(gc, .72)).replace("/>", ' transform="translate(192 0) scale(1.035 1) translate(-192 0)"/>') + F(d, dark(pc, .9)) + F(d, pc).replace("/>", ' transform="translate(192 0) scale(.94 1) translate(-192 0)"/>')
     for i in range(54):
         x, y = r.uniform(116, 268), i * 768 / 54
         for o in (-768, 0, 768): s += (F(E(x, y + o, r.uniform(5, 13), 2.6), dark(pc, .92)) if i % 6 else g(pebble(dark(pc, .84), .24), x, y + o))
     s = clip(R(0, 0, 384, 768, 0), s)
-    for i, f in enumerate((tall, low, tiny)): s += g(f(k), 48 + 96 * i, 768 + 84, .36 if i == 0 else .4)
+    for i, f in enumerate(verge(k)): s += g(f, 64 + 128 * (i % 3), 768 + 100 * (i // 3) + 88, .36 if i == 0 else .4)
     return s
 def hills(c, y, seed, amp=26, n=7, w=540):
     r = random.Random(seed); p = [(-20, 560), (-20, y)] + [(i * w / n + r.uniform(-14, 14), y - r.uniform(0, amp) * (1 if i % 2 else .3)) for i in range(n + 1)] + [(w + 20, y), (w + 20, 560)]; return S(C(*p, t=.8), c, dark(c, .74), 3, (0, 4), lite(c, .12))
@@ -126,27 +150,6 @@ def cloudp(x, y, k, c="#ffffff"): return g(F(cloud(50, 17, 8), c, .92) + F(E(-14
 def tower(x, y, w, h, c, roof, k=0):
     st = dark(c, .36); s = S(R(x - w / 2, y - h, w, h + 8, 2), c, st, 3.4, (-4, 0), inner="".join(F(R(x - w / 2 + 6 + (i % 2) * w * .4, y - h + 14 + i * 15, w * .26, 5, 2), dark(c, .87)) for i in range(int(h // 16)))) + F(R(x - 3.6, y - h + 20, 7.2, 13, 3.6), "#3a2438")
     return s + (S(P((x - w / 2 - 7, y - h + 2), (x, y - h - 36), (x + w / 2 + 7, y - h + 2)), roof, None, 3.4, (-4, 0)) + L(f"M{x},{y - h - 36} V{y - h - 54}", "#3a2438", 2.6) + S(P((x, y - h - 54), (x + 18, y - h - 48), (x, y - h - 42)), "#ffcf3f", GOLD_D, 2.2, (0, -1)) if roof else "".join(S(R(x - w / 2 - 3 + i * (w + 6) / 3, y - h - 9, (w + 6) / 3 - 2.6, 12, 2), lite(c, .2), st, 3, (0, -2)) for i in range(3)))
-BOSS = dict(meadow="thorn_boar", mire="mire_gnash", desert="sand_tyrant", redrock="rock_cinderjaw", darkwood="howl_moonfang", hideout="band_raven", fortress="fort_king")
-BHEAD = dict(meadow=foes.boarhead, mire=foes.gnashhead, desert=foes.tyrhead, redrock=foes.cjhead, darkwood=foes.mfhead, hideout=foes.rvhead, fortress=foes.kghead)
-def vista(k):
-    """540 x 540 square: sky, hills and the boss's castle with his face over the gate. The crest of the road starts near row 480."""
-    a, b, h1, h2 = SKY[k]; s = "".join(F(R(0, i * 27, 540, 28, 0), mix(a, b, i / 15)) for i in range(16)); r = random.Random(k + "v")
-    if k in ("darkwood", "mire"): s += "".join(F(E(r.uniform(0, 540), r.uniform(80, 300), 1.6), "#fff", .8) for _ in range(40)) + glow(420, 170, 52, "#fff6d0") + S(E(420, 170, 30), "#fff6d0", "#e0d0a0", 2.4, (-4, -4))
-    else: s += "".join(F(P((430, 165), (430 + 300 * math.cos(q), 165 + 300 * math.sin(q)), (430 + 300 * math.cos(q + .14), 165 + 300 * math.sin(q + .14))), "#fff", .13) for q in [i * .39 for i in range(16)]) + S(E(430, 165, 30), "#fff0a0", "#f0b840", 2.8, (-4, -4))
-    s += cloudp(92, 190, 1.0) + cloudp(300, 148, .74) + cloudp(500, 236, .9) + cloudp(16, 262, .7) + hills(mix(h1, b, .4), 330, k + "1", 74, 8) + hills(h1, 366, k + "2", 48, 7)
-    c = T_[k]["wall"]; roof = dict(meadow="#d8433f", mire="#4a5ac0", desert="#2f86c8", redrock="#8f2c24", darkwood="#7a4bc2", hideout="#c7303c", fortress="#3f6fe0")[k]; X, Y = 270, 440; cs = ""
-    for q in (-1, 1): cs += tower(X + q * 150, Y - 6, 44, 96, dark(c, .92), roof) + tower(X + q * 104, Y, 52, 132, c, None if k in ("redrock", "desert") else roof)
-    cs += S(R(X - 152, Y - 74, 304, 88, 4), c, dark(c, .36), 3.8, (0, 0), inner=F(R(X - 152, Y - 74, 304, 9, 0), lite(c, .35)) + "".join(F(R(X - 140 + (i * 47) % 280, Y - 56 + (i % 4) * 16, 24, 7, 3), dark(c, .88)) for i in range(16)))
-    cs += "".join(S(R(X - 156 + i * 29, Y - 90, 20, 18, 3), lite(c, .2), dark(c, .36), 3.2, (0, -3)) for i in range(11)) + S(P((X - 66, Y + 12), (X - 60, Y - 158), (X + 60, Y - 158), (X + 66, Y + 12)), lite(c, .12), dark(c, .36), 4.4, (-7, 0))
-    cs += S(f"M{X - 34},{Y + 14} V{Y - 34} Q{X},{Y - 72} {X + 34},{Y - 34} V{Y + 14}Z", "#3a1a30", dark(c, .3), 4.4, (0, 0), inner=F(f"M{X - 24},{Y + 14} V{Y - 26} Q{X},{Y - 56} {X + 24},{Y - 26} V{Y + 14}Z", "#ff9b3d") + F(f"M{X - 13},{Y + 14} V{Y - 14} Q{X},{Y - 38} {X + 13},{Y - 14} V{Y + 14}Z", "#ffe173"))
-    if k == "hideout": cs += g(foes.rvwings(Pose()), X, Y - 48, .42)
-    if k in ("meadow", "darkwood"): cs += g(foes.mane("#f0483f" if k == "meadow" else "#8f86d8", "#4b0f1c" if k == "meadow" else "#3a2a70"), X, Y - 28, .38)
-    cs += g(BHEAD[k](Pose()), X, Y - 28, .38)
-    for q in (-1, 1): cs += S(P((X + q * 104 - 11, Y - 92), (X + q * 104 + 11, Y - 92), (X + q * 104 + 11, Y - 48), (X + q * 104, Y - 38), (X + q * 104 - 11, Y - 48)), T_[k]["ban"], None, 3, (-3, 0))
-    s += cs + hills(h2, 452, k + "3", 12, 6) + F(P((236, 446), (304, 446), (360, 545), (180, 545)), ROAD[k][1]) + L("M236,446 L180,545 M304,446 L360,545", dark(ROAD[k][1], .7), 4)
-    items = sorted([(r.uniform(446, 500), r.choice([r.uniform(-6, 168), r.uniform(372, 546)])) for _ in range(15)])
-    for y, x in items: s += g(tall(k) if r.random() < .72 else low(k), x, y, .3 + (y - 440) * .0024)
-    return s
 
 
 # ------------------------------------------------------------------ menus
@@ -162,19 +165,22 @@ def silhouette(k):
 def slotbg():
     s = pattern("#5b3fb0", "#6a4cc4", [silhouette("star"), silhouette("coin"), silhouette("spark")], 1080, 900, .1, 170)
     s += F(R(0, 0, 1080, 40, 0), INK) + F(R(0, 6, 1080, 26, 0), "#ffb52e") + F(R(0, 6, 1080, 8, 0), "#ffe08a") + "".join(F(E(30 + i * 60, 19, 7), "#fff6cf") + F(E(30 + i * 60, 19, 7), "#c97b18", .0) for i in range(18))
-    s += F(R(0, 40, 1080, 16, 0), "#1b1420", .3) + F(R(0, 706, 1080, 200, 0), "#3a2880") + F(R(0, 700, 1080, 8, 0), INK) + F(R(0, 708, 1080, 6, 0), "#7f63dc")
+    s += F(R(0, 40, 1080, 16, 0), "#1b1420", .3) + F(R(0, 722, 1080, 184, 0), "#3a2880") + F(R(0, 716, 1080, 8, 0), INK) + F(R(0, 724, 1080, 6, 0), "#7f63dc")
     return s
 
-jobs = []
-for k in T_:
-    if only and k != only: continue
-    if "field" in part: jobs.append((field(k), 1080, 2400, [f"Bg/Field/bg_{k}.png"], False))
-    if "wall" in part: jobs.append((wall(k), 1080, 216, [f"Bg/Field/wall_bg_{k}.png"], True))
-    if "home" in part: jobs += [(g(road(k), 0, 0, 3), 1152, 2592, [f"Home/March/bg_{k}.png"], True), (g(vista(k), 0, 0, 2), 1080, 1080, [f"Home/March/bg_{k} 1.png"], False)]
-if "menu" in part:
-    jobs += [(pattern("#6f86ea", "#7d94f4", [silhouette(k) for k in ("star", "sword", "coin", "spark", "heart")]), 1080, 2400, ["Bg/bg_home.png"], False), (pattern("#b06ad8", "#bd7ae4", [silhouette(k) for k in ("skull", "star", "spark", "sword")]), 1080, 2400, ["Bg/Field/bg_home.png"], False), (slotbg(), 1080, 900, ["Bg/Field/bg_slot.png"], False)]
-ims = render([(s, w, h) for s, w, h, _, _ in jobs], page=2600, workers=5)
-for (s, w, h, ps, alpha), im in zip(jobs, ims):
-    for p in ps: save(im if alpha else im.convert("RGB"), ART / p)
-print(len(jobs), "backdrops")
-if "sheet" in args: contact(ims, 7, 260, 580, args[-1], (60, 60, 80))
+
+if __name__ == "__main__":
+    import vista
+    jobs = []
+    for k in T_:
+        if only and k != only: continue
+        if "field" in part: jobs.append((field(k), 1080, 2400, [f"Bg/Field/bg_{k}.png"], False))
+        if "wall" in part: jobs.append((wall(k), 1080, 216, [f"Bg/Field/wall_bg_{k}.png"], True))
+        if "home" in part: jobs += [(g(road(k), 0, 0, 3), 1152, 2904, [f"Home/March/bg_{k}.png"], True), (g(vista.vista(k), 0, 2 * vista.HIGH, 2), 1080, 1080 + 2 * vista.HIGH, [f"Home/March/bg_{k} 1.png"], False)]
+    if "menu" in part:
+        jobs += [(pattern("#6f86ea", "#7d94f4", [silhouette(k) for k in ("star", "sword", "coin", "spark", "heart")]), 1080, 2400, ["Bg/bg_home.png"], False), (pattern("#b06ad8", "#bd7ae4", [silhouette(k) for k in ("skull", "star", "spark", "sword")]), 1080, 2400, ["Bg/Field/bg_home.png"], False), (slotbg(), 1080, 900, ["Bg/Field/bg_slot.png"], False)]
+    ims = render([(s, w, h) for s, w, h, _, _ in jobs], page=2600, workers=5)
+    for (s, w, h, ps, alpha), im in zip(jobs, ims):
+        for p in ps: save(im if alpha else im.convert("RGB"), ART / p)
+    print(len(jobs), "backdrops")
+    if "sheet" in args: contact(ims, 7, 260, 580, args[-1], (60, 60, 80))

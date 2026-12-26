@@ -141,27 +141,24 @@ namespace SB
             return root;
         }
 
-        /// The Souls of one hero: the soul flame with that hero's head in it. Every hero needs their own.
-        public static RectTransform SoulIcon(Transform parent, HeroDef d, float size = 84f)
+        /// The Shards of one hero ("soul" in the code and in saves). Every hero needs their own.
+        public static RectTransform ShardIcon(Transform parent, HeroDef d, float size = 84f)
         {
-            var box = UI.Rect(parent, "soul_" + Key(d));
-            box.sizeDelta = new Vector2(size, size);
-            float k = size / 84f;
-            UI.Img(box, Art.Icon("soul")).C(0, 0, size, size);
-            UI.Img(box, Art.Symbol(d)).C(0, -12f * k, 54f * k, 54f * k);
-            return box;
+            var im = UI.Img(parent, Art.Shard(d), false, "shard_" + Key(d));
+            im.RT().sizeDelta = new Vector2(size, size);
+            return im.RT();
         }
 
-        /// SoulIcon + text on one line, sized for MetaUi.Row.
-        public static RectTransform SoulChip(Transform parent, HeroDef d, string text, Color col)
+        /// ShardIcon + text on one line, sized for MetaUi.Row.
+        public static RectTransform ShardChip(Transform parent, HeroDef d, string text, Color col, float size = 84f)
         {
             var root = UI.Rect(parent, "chip");
-            SoulIcon(root, d).LC(0, 0, 84, 84);
+            ShardIcon(root, d, size).LC(0, 0, size, size);
             var l = UI.Label(root, text, 3, col, TextAnchor.MiddleLeft, true, true);
             l.wrap = false;
             float w = l.PreferredWidth() + 6f;
-            l.LC(84f, 0, w, 48f);
-            root.sizeDelta = new Vector2(84f + w, 84f);
+            l.LC(size + 6f, 0, w, 48f);
+            root.sizeDelta = new Vector2(size + 6f + w, size);
             return root;
         }
 

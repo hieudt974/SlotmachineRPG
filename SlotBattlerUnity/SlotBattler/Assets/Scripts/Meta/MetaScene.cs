@@ -13,9 +13,9 @@ namespace SB
 
         static Color[] Ramp(params string[] h) { var r = new Color[h.Length]; for (int i = 0; i < h.Length; i++) r[i] = Art.Hex(h[i]); return r; }
         public static readonly SummonTier Blue = new SummonTier
-        { key = "blue", label = "1 SOUL", card = "card_rare", souls = 1, reels = 1, form = 1, s1 = 1.3f, s2 = 1.6f, s3 = 1.95f, c = Ramp("0b1a3c", "143672", "2360b8", "3f8ce8", "6fd0f5", "b8ecff") };
+        { key = "blue", label = "1 SHARD", card = "card_rare", souls = 1, reels = 1, form = 1, s1 = 1.3f, s2 = 1.6f, s3 = 1.95f, c = Ramp("0b1a3c", "143672", "2360b8", "3f8ce8", "6fd0f5", "b8ecff") };
         public static readonly SummonTier Purple = new SummonTier
-        { key = "purple", label = "2 SOULS", card = "card_epic", souls = 2, reels = 2, form = 3, s1 = 1.35f, s2 = 1.75f, s3 = 2.35f, c = Ramp("1c0f38", "3c1c74", "6a35b4", "a056ea", "c98aff", "ecccff") };
+        { key = "purple", label = "2 SHARDS", card = "card_epic", souls = 2, reels = 2, form = 3, s1 = 1.35f, s2 = 1.75f, s3 = 2.35f, c = Ramp("1c0f38", "3c1c74", "6a35b4", "a056ea", "c98aff", "ecccff") };
         public static readonly SummonTier Gold = new SummonTier
         { key = "gold", label = "JACKPOT!", card = "card_legendary", souls = 4, reels = 3, form = 4, s1 = 1.35f, s2 = 1.75f, s3 = 3.75f, c = Ramp("3a1c08", "7a4210", "c47a1c", "f2b23a", "ffd76e", "fff1b8") };
         public static readonly SummonTier[] All = { Blue, Purple, Gold };
@@ -33,7 +33,7 @@ namespace SB
         static readonly Color PlankMid = Art.Hex("96582f");
         static float Seg(float t, float a, float b) => PxCanvas.Seg(t, a, b);
         static float Rnd(float i) => PxCanvas.Rnd(i);
-        const float Tau = Mathf.PI * 2f, Reach = 118f;
+        const float Tau = Mathf.PI * 2f, Reach = 160f;
 
         public static void Pedestal(PxCanvas p, float x, float y, Color c, float w)
         {
@@ -45,18 +45,25 @@ namespace SB
         public static void FootShadow(PxCanvas p, float x, float y) => p.Ell(x, y - 1, 44, 6, Pal.Ink, 0.45f);
 
         /// The idle frames with the feet at (x, y). A lamp, a cape or a staff may hang lower than the feet, so the lowest pixel does not count.
-        public static void Big(PxCanvas p, HeroDef d, int form, float x, float y, float t, Color? tint = null, bool still = false, float a = 1f, float reach = Reach, float height = 153f)
+        /// The feet never leave x: a long weapon on one side makes the picture smaller. reach: free pixels on each side of x.
+        /// sx, sy: squash and stretch around the feet.
+        public static void Big(PxCanvas p, HeroDef d, int form, float x, float y, float t, Color? tint = null, bool still = false, float a = 1f, float reach = Reach, float height = 153f, float sx = 1f, float sy = 1f)
         {
             var unit = Art.Unit(d.Sprite(form));
             int frame = still ? 0 : Mathf.FloorToInt(Mathf.Max(0f, t) * unit.idleFps) % unit.icon.Length;
             var pic = PxCanvas.Of(unit.icon[frame]);
             Rect bounds = unit.iconContent;
-            float fit = Mathf.Min(Mathf.Min(220f, reach * 2f) / bounds.width, height / bounds.height) / unit.iconPx;
-            float scale = fit;
-            float side = unit.iconPx * scale;
-            // a long weapon stays clear of the arrows beside the stage
-            x = Mathf.Clamp(x, x - reach + (unit.iconFoot.x - bounds.xMin) * side, x + reach - (bounds.xMax - unit.iconFoot.x) * side);
-            p.Spr(pic, Mathf.Round(x - unit.iconFoot.x * side), Mathf.Round(y - unit.iconFoot.y * side), scale, a, tint);
+            float wide = Mathf.Max(unit.iconFoot.x - bounds.xMin, bounds.xMax - unit.iconFoot.x);
+            float side = Mathf.Min(220f / bounds.width, height / bounds.height, reach / wide), scale = side / unit.iconPx;
+            p.Spr(pic, x - unit.iconFoot.x * side * sx, y - unit.iconFoot.y * side * sy, scale * sy, a, tint, scale * sx);
+        }
+
+        /// Rows from the feet to the highest pixel in the picture that Big draws.
+        public static float Tall(HeroDef d, int form, float reach = Reach, float height = 153f)
+        {
+            var unit = Art.Unit(d.Sprite(form)); Rect b = unit.iconContent;
+            float wide = Mathf.Max(unit.iconFoot.x - b.xMin, b.xMax - unit.iconFoot.x);
+            return (unit.iconFoot.y - b.yMin) * Mathf.Min(220f / b.width, height / b.height, reach / wide);
         }
 
         // ---------------- the tent ----------------
@@ -177,7 +184,7 @@ namespace SB
             float mx = X + MouthX, my = Y + MouthY, ch = idle ? 0.25f + 0.1f * Mathf.Sin(t * 2f) : spin ? 0.4f + 0.4f * Seg(T, 0.5f, tier.s3) : win ? 1f : 0.3f;
             var mc = idle ? SummonTier.Purple.c : T < tier.s2 ? SummonTier.Blue.c : !win && tier == SummonTier.Gold ? SummonTier.All[Mathf.Min(2, (int)((T - tier.s2) / 0.55f))].c : c;
             p.Ell(mx, my + 8, 32, 18, mc[3], 0.35f * ch); p.Ell(mx, my + 8, 23, 13, mc[3], 0.5f * ch); p.Ell(mx, my + 8, 13, 7, mc[3], 0.8f * ch);
-            p.Mid(PxCanvas.Of(Art.Icon("soul")), mx, my + Mathf.Round(Mathf.Sin(t * 4f)), 1f, Mathf.Clamp01(ch + 0.25f), T > tier.s2 ? (Color?)mc[4] : null);
+            p.Mid(PxCanvas.Of(Art.Icon("shard")), mx, my + Mathf.Round(Mathf.Sin(t * 4f)), 1f, Mathf.Clamp01(ch + 0.25f), T > tier.s2 ? (Color?)mc[4] : null);
 
             // ---- the key goes in ----
             if (T >= 0f && T < 0.7f)
@@ -268,16 +275,16 @@ namespace SB
             float s = r - SoulsAt;
             if (s > 0f)
             {
-                p.Nine(tier.card, X - 92, 494, 184, 50, Seg(s, 0f, 0.1f));
-                var soul = PxCanvas.Of(Art.Icon("soul"));
+                var shard = PxCanvas.Of(Art.Shard(d)); float size = tier.souls > 2 ? 0.6f : 0.85f, step = 40f * size - 1f, w = step * tier.souls + 106f, left = Mathf.Round(X - w / 2f);
+                p.Nine(tier.card, left, 494, w, 50, Seg(s, 0f, 0.1f));
                 for (int i = 0; i < tier.souls; i++)
                 {
-                    float q = Seg(s, i * 0.12f, i * 0.12f + 0.22f), x = X - 68 + i * 20;
+                    float q = Seg(s, i * 0.12f, i * 0.12f + 0.22f), x = left + 8f + step * (i + 0.5f);
                     if (q <= 0f) continue;
-                    p.Mid(soul, x, 519, q < 1f ? 2f - q : 1f);
+                    p.Mid(shard, x, 519, size * (q < 1f ? 2f - q : 1f));
                     p.Fx("hit_spark", x, 519, s - i * 0.12f - 0.22f);
                 }
-                p.Text("+" + tier.souls + (tier.souls > 1 ? " Souls" : " Soul"), X + 82, 526, 19, c[4], 2, 1f, Seg(s, tier.souls * 0.12f, tier.souls * 0.12f + 0.1f));
+                p.Text("+" + tier.souls + (tier.souls > 1 ? " Shards" : " Shard"), left + w - 11f, 526, 19, c[4], 2, 1f, Seg(s, tier.souls * 0.12f, tier.souls * 0.12f + 0.1f));
             }
             p.Pop();
         }

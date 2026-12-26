@@ -10,7 +10,7 @@ const STATS = [['hp', 'HP'], ['atk', 'ATK'], ['armor', 'Giáp'], ['atk_speed', '
   ['cc_taken', 'Chịu khống chế', '1 = choáng, chậm, đẩy lùi đủ tác dụng. 0.66 = bớt 34%'], ['splash', 'Bán kính nổ', 'Ô. 0 = đạn chỉ trúng 1 mục tiêu']];
 const MULTS = [['enemy_hp', 'HP quái'], ['enemy_atk', 'ATK quái'], ['enemy_armor', 'Giáp quái'], ['hero_hp', 'HP hero'], ['hero_atk', 'ATK hero'], ['hero_armor', 'Giáp hero']];
 const SCALES = ['HP quái', 'ATK quái', 'HP elite, boss', 'ATK elite, boss'];      // the four numbers of a wave, in the order of wave_scale.csv
-const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Sudden Death'], ['level', 'Level hero']];
+const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Sudden Death'], ['level', 'Level hero'], ['asset', 'Asset']];
 
 let S, art = {}, foe = {};                       // server state, sprite sheets, enemies by id
 let wave = 1, view = 0, turn = 1, sel = null;    // view: 0 = the whole wave, n = turn n; turn: where new monsters go; sel: monster id
@@ -33,9 +33,9 @@ const waveHp = w => sum(S.camp.waves[w - 1].turns, t => sum(t, ([id, n]) => n * 
 const turnsShown = () => draft ? [...cur().turns, []] : cur().turns;
 
 // ---------------- server ----------------
-async function ask(url, form) {
+async function ask(url, form, more) {
   let r;
-  try { r = await fetch(url, form && { method: 'POST', headers: { 'X-Balance': '1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) }); }
+  try { r = await fetch(url, form && { method: 'POST', headers: { 'X-Balance': '1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form), ...more }); }
   catch (e) { offline(true); throw new Error('Mất kết nối với tool.'); }
   offline(false);
   if (!r.ok) { const e = new Error(await r.text()); e.code = r.status; throw e; }
@@ -395,14 +395,14 @@ function render() {
   $('#camps').innerHTML = S.camps.map(c => `<button data-act="camp" data-n="${c.i}" aria-current="${c.i === S.camp.i}"><b>${c.i}</b>${esc(c.name)}</button>`).join('');
   $('#pages').innerHTML = PAGES.map(([k, n]) => `<button data-act="page" data-n="${k}" aria-current="${page === k}">${n}</button>`).join('');
   const show = S.rules ? page : '';      // an old server has nothing for these pages: only the button to load the new code
-  $('#camps').hidden = $('main').hidden = show !== 'wave'; $('#monsters').hidden = show !== 'mon'; $('#rules').hidden = show !== 'rule'; $('#levels').hidden = show !== 'level';
+  $('#camps').hidden = $('main').hidden = show !== 'wave'; $('#monsters').hidden = show !== 'mon'; $('#rules').hidden = show !== 'rule'; $('#levels').hidden = show !== 'level'; $('#assets').hidden = show !== 'asset';
   tip(null); renderStatus();
   if (!show) return;
   if (page === 'wave') { renderWaves(); renderTurns(); renderPanel(); renderMap(); } else renderPage();
-  history.replaceState(null, '', `#${S.camp.i}/${wave}/${view}${page === 'wave' ? '' : '/' + page}`);
+  history.replaceState(null, '', `#${S.camp.i}/${wave}/${view}${page === 'wave' ? '' : '/' + page}${page === 'asset' ? Assets.path() : ''}`);
 }
 /// The part of the page with the inputs.
-const renderPage = () => ({ wave: renderPanel, mon: renderMonsters, rule: renderRules, level: renderLevels })[page]();
+const renderPage = () => ({ wave: renderPanel, mon: renderMonsters, rule: renderRules, level: renderLevels, asset: Assets.show })[page]();
 
 // ---------------- hover card ----------------
 function tip(id, x, y) {
@@ -431,6 +431,7 @@ document.addEventListener('click', e => { const b = !e.target.closest('label, in
 document.addEventListener('pointermove', e => { const u = e.target.closest && !e.buttons && e.target.closest('[data-tip]'); tip(u ? u.dataset.tip : null, e.clientX, e.clientY); });
 document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') more = e.target.open; }, true);
 document.addEventListener('change', e => {
+  if (e.target.closest('#assets')) return;      // assets.js saves its own notes
   const i = e.target, d = i.dataset, id = d.id || sel, v = i.type === 'checkbox' ? +i.checked : parseFloat(i.value.replace(',', '.'));
   if (d.word) { setCell('enemies', id, d.word, i.value.trim(), foe[id][d.word]); return; }
   if (d.ramp && i.value.trim() === '') { ramp[d.ramp] = ''; return; }
@@ -447,7 +448,7 @@ document.addEventListener('change', e => {
   else if (d.real) { const b = foe[id].base[d.real]; setCell('enemies', id, d.real, +(b * v / real(id)[d.real][wave - 1]).toFixed(d.real === 'hp' ? 1 : 2), b); }
 });
 document.addEventListener('keydown', e => {
-  const typing = /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
   if (typing) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); return; }
   const k = e.key.toLowerCase();
   if (e.ctrlKey && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? redo() : undo(); }
@@ -493,8 +494,8 @@ async function poll() {
 }
 async function start() {
   for (const a of (await (await fetch('/art/units.json')).json()).items) art[a.id] = a;
-  const [c, w, v, p] = location.hash.slice(1).split('/');
-  wave = +w || 1; view = +v || 0; if (view) turn = view; page = PAGES.some(x => x[0] === p) ? p : 'wave';
+  const [c, w, v, p, ...rest] = location.hash.slice(1).split('/');
+  wave = +w || 1; view = +v || 0; if (view) turn = view; page = PAGES.some(x => x[0] === p) ? p : 'wave'; Assets.open(rest);
   await load(+c || 1);
 }
 poll();

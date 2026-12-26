@@ -40,9 +40,9 @@ namespace SB
         public float SafeTop => topInset;
         public float SafeBottom => bottomInset;
 
-        RectTransform self, pageRoot, subBar;
+        RectTransform self, pageRoot, subBar, topBar;
         readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
-        Text energyLabel, energyTimer, goldLabel, diamondLabel;
+        PixelLabel energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
         float topInset, bottomInset, secTimer;
         long heldGold, heldDiamond;                       // granted, but still flying to the top bar
@@ -60,10 +60,8 @@ namespace SB
             Meta.CheckDailyReset();
             viewCamp = Meta.CurrentCamp;
 
-            var sa = Screen.safeArea;
-            float k = Game.CanvasW / Mathf.Max(1f, Screen.width);
-            topInset = Mathf.Clamp((Screen.height - sa.yMax) * k, 0f, 200f);
-            bottomInset = Mathf.Clamp(sa.yMin * k, 0f, 200f);
+            topInset = Game.I.SafeTop;
+            bottomInset = Game.I.SafeBottom;
 
             TeamPage.IsOpen = false;
             BuildFrame();
@@ -126,19 +124,19 @@ namespace SB
             pageRoot = UI.Rect(self, "page");
             pageRoot.Fill(0, BottomH + bottomInset, 0, TopH + topInset);
 
-            // ---- top bar (contents sit at the bottom of the bar so a notch never covers them) ----
-            UI.Solid(self, SubBar.Backing).TopBar(0, TopH + topInset);
+            // ---- top bar: nothing behind the pills, every page draws its scene up to the edge of the screen (PageTop above the page).
+            //      The pills sit at the bottom of the bar so a notch never covers them. Take A of ArtSource/toon/topbar_lab.py ----
             UI.Solid(self, SubBar.Backing).BottomBar(0, BottomH + bottomInset);
-            var top = HomeUI.Image(self, "inset", true).TopBar(0, TopH + topInset);
-            var tt = top.transform;
-            var energy = HomeUI.Image(tt, "inset").BL(16, 22, 330, 106).transform;
-            HomeUI.Image(energy, "energy").LC(24, 0, 68, 72);
-            energyLabel = HomeUI.Label(energy, "", 36, null, TextAnchor.MiddleLeft).LC(101, 16, 206, 48);
-            energyTimer = HomeUI.Label(energy, "", 28, null, TextAnchor.MiddleLeft).LC(101, -19, 206, 36);
-            goldLabel = Currency(tt, "gold", 352);
-            diamondLabel = Currency(tt, "diamond", 638);
-            var gear = HomeUI.Btn(tt, "inset", SettingsPopup.Show).BR(16, 22, 112, 106);
-            HomeUI.Image(gear.transform, "gear").C(0, 1, 66, 66);
+            topBar = UI.Rect(self, "topBar").TopBar(0, TopH + topInset);
+            topBar.gameObject.AddComponent<Canvas>(); topBar.gameObject.AddComponent<GraphicRaycaster>();      // a layer of its own for LiftTopBar
+            energyLabel = Currency("energy", 62, 238, 104);
+            energyTimer = HomeUI.Label(energyLabel.transform.parent, "", 26).TC(9, 64, 260, 36);
+            goldLabel = Currency("gold", 384, 212, 96);
+            diamondLabel = Currency("diamond", 680, 212, 98);
+            var gear = HomeUI.Btn(topBar, "round", SettingsPopup.Show).BR(22, 51, 80, 80);
+            gear.name = "settings";
+            gear.GetComponent<Image>().raycastPadding = Vector4.one * -20f;      // easy to hit
+            HomeUI.Image(gear.transform, "gear").C(0, 0, 62, 62);
 
             var bot = HomeUI.Image(self, "inset", true).BottomBar(0, BottomH + bottomInset);
             string[] feats = { "summon", "heroes", null, "quests" };
@@ -155,9 +153,12 @@ namespace SB
             // Change Team is a sub menu: its bar with Back covers the tabs
             subBar = SubBar.Make(self, bottomInset);
             SubBar.Back(subBar, () => TeamPage.Close(this));
-            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(345, 9, 700, 182);
+            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(190, 38, 700, 120);
             subBar.gameObject.SetActive(false);
             flyLayer = UI.Rect(self, "fly").Fill();
+            // over the popups: the camp chests come back while the pieces are still in the air
+            var above = flyLayer.gameObject.AddComponent<Canvas>();
+            above.overrideSorting = true; above.sortingOrder = Game.I.canvas.sortingOrder + 10;
         }
 
         // ---- rewards on their way (RewardFly) ----
@@ -191,18 +192,28 @@ namespace SB
             }
         }
 
-        static Text Currency(Transform bar, string icon, float x)
+        /// A pill with its left end at x; the icon (its first child, see FlyTarget) hangs over that end.
+        PixelLabel Currency(string icon, float x, float w, float size)
         {
-            var chip = HomeUI.Image(bar, "inset").BL(x, 22, 280, 106);
-            HomeUI.Image(chip.transform, icon).LC(22, 0, 66, 66);
-            return HomeUI.Label(chip.transform, "", 42, null, TextAnchor.MiddleLeft).LC(98, 0, 162, 62);
+            var pill = HomeUI.Image(topBar, "pill").BL(x, 60, w, 62);
+            HomeUI.Image(pill.transform, icon).LC(-size / 2f, 0, size, size);
+            return HomeUI.Label(pill.transform, "", 38, null, TextAnchor.MiddleRight).RC(18, 0, w - 68, 48);
+        }
+
+        /// Shows the currencies over the popups, just to look at. For the summon: its scene reaches behind them.
+        public void LiftTopBar(bool on)
+        {
+            var layer = topBar.GetComponent<Canvas>();
+            if (layer.overrideSorting == on) return;
+            layer.overrideSorting = on; layer.sortingOrder = Game.I.canvas.sortingOrder + (on ? 5 : 0);
+            topBar.GetComponent<GraphicRaycaster>().enabled = !on;
         }
 
         public void UpdateTopBar()
         {
             var d = Save.D;
             if (energyLabel) energyLabel.text = d.energy + "/" + Db.EnergyMax;
-            if (energyTimer) energyTimer.text = d.energy >= Db.EnergyMax ? "Full" : "+1 in " + MetaUi.Clock(Meta.EnergyCountdown());
+            if (energyTimer) energyTimer.text = d.energy >= Db.EnergyMax ? "" : "+1 in " + MetaUi.Clock(Meta.EnergyCountdown());
             if (goldLabel) goldLabel.text = UI.Num(Math.Max(0, d.gold - heldGold));
             if (diamondLabel) diamondLabel.text = UI.Num(Math.Max(0, d.diamond - heldDiamond));
         }
@@ -490,19 +501,18 @@ namespace SB
             int cur = Meta.CurrentCamp;
             int camp = home.viewCamp = Mathf.Clamp(home.viewCamp, 1, cur);
             var def = Db.Camp(camp);
-            bool allDone = Meta.AllCampsCleared, playable = camp == cur;
+            bool replay = Meta.CampCleared(camp);
             int best = Mathf.Min(Meta.BestWave(camp), def.waves);
-            // The 270 x 480 composition includes the space behind both persistent bars.
-            var bg = UI.Rect(page, "landscape").Fill().gameObject.AddComponent<RawImage>();
+            // The 270 x 480 composition includes the space behind both persistent bars. The sky goes on behind the currencies.
+            var bg = UI.Rect(page, "landscape").Fill(0, 0, 0, -home.PageTop).gameObject.AddComponent<RawImage>();
             bg.raycastTarget = false;
             // Enlarge the distant gate and keep the crest aligned to the formation.
             const float designW = 1080f, designH = 1570f;
             string vista = "Home/March/" + def.theme + " 1";
             if (Art.Has(vista))
             {
-                // Square vista across the full width of the 540 x 960 design, 8 rows down so the crest covers its lower edge. The page shows rows 75..860.
                 bg.texture = Art.Tex(vista);
-                bg.uvRect = new Rect(0, 1 - 852f / 540, 1, 785f / 540);
+                bg.uvRect = HomeMarch.ViewUv(bg.texture, w, h, home.PageTop);
             }
             else Debug.LogError("Missing backdrop Art/" + vista + ".png: run ArtSource/toon/build_bg.py home");
             var road = UI.Rect(page, "march").Fill();
@@ -513,26 +523,12 @@ namespace SB
             float height = h / scale;
             var box = UI.Rect(page, "campaign").C(0, 0, w / scale, height);
             box.localScale = new Vector3(scale, scale, 1);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var leaf = HomeUI.Image(box, "leaf").TC(side * 169, 6, 72, 72);
-                leaf.transform.localScale = new Vector3(side, 1, 1);
-            }
-            var band = HomeUI.Image(box, "camp").TC(0, 6, 330, 82);
-            HomeUI.Label(band.transform, "CAMP " + camp, 37).Fill(55, 4, 55, 0);
-            if (camp <= Save.D.campCleared) HomeUI.Image(band.transform, "check").TR(24, 15, 52, 48);
+            // Plain text on the sky (take 2 of ArtSource/toon/camptitle_lab.py, take a of homebtn_lab.py).
+            HomeUI.Label(box, "CAMP " + camp, 42).TC(0, 17, 300, 62);
+            for (int side = -1; side <= 1; side += 2) HomeUI.Image(box, "dash").TC(side * 138, 41, 72, 15);
+            if (replay) HomeUI.Image(box, "check").TC(206, 23, 50, 50);
             HomeUI.Label(box, def.name, 66).TC(0, 86, 750, 88);
-            var bar = HomeUI.Image(box, "wave").TC(0, 180, 528, 72);
-            // Clip a fixed-size copy so the end caps retain their shape at every wave.
-            float progress = best / (float)Mathf.Max(1, def.waves);
-            if (progress < 1)
-            {
-                var clip = UI.Rect(bar.transform, "remaining").Fill();
-                clip.anchorMin = new Vector2(progress, 0);
-                clip.gameObject.AddComponent<RectMask2D>();
-                HomeUI.Image(clip, "wave").RC(0, 0, 528, 72).color = new Color32(98, 104, 150, 255);
-            }
-            HomeUI.Label(bar.transform, "Wave " + best + "/" + def.waves, 36).Fill(32, 4, 32, 0);
+            HomeUI.Label(box, "Wave " + best + "/" + def.waves, 42, Pal.Yellow).TC(0, 175, 500, 62);
 
             if (Meta.Unlocked("login"))
             {
@@ -544,11 +540,11 @@ namespace SB
             SideButton(box, "skull_boss", 78, "Enemies", () => CampInfoPopup.Show(def)).TR(12, 150, 152, 156);
             // Keep the formation centered on the same patch of ground as the landscape scales.
             Party(home, box, Mathf.Round((height - designH) * 1103f / designH));
-            var rewards = SideButton(box, "chest_closed", 80, "Rewards", Rewards);
-            rewards.BC(-164, 180, 304, 150);
+            var rewards = SideButton(box, "chest_closed", 74, "Rewards", Rewards);
+            rewards.BC(-122, 202, 212, 128);
             if (Meta.AnyChestClaimable()) HomeUI.Dot(rewards.transform);
-            var patrol = SideButton(box, "patrol", 76, "Patrol", PatrolPopup.Show);
-            patrol.BC(164, 180, 304, 150);
+            var patrol = SideButton(box, "patrol", 74, "Patrol", PatrolPopup.Show);
+            patrol.BC(122, 202, 212, 128);
             home.patrolDot = HomeUI.Dot(patrol.transform);
             home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
@@ -564,19 +560,18 @@ namespace SB
                 r.TR(16, 324, 114, 120);
             }
 
-            // ---- fight ----
-            if (playable)
-            {
-                var b = HomeUI.Btn(box, "blue", () => home.Fight(camp)).BC(0, 10, 632, 164);
-                HomeUI.Label(b.transform, allDone ? "REPLAY" : "BATTLE", 50).TC(0, 27, 550, 66);
-                HomeUI.Image(b.transform, "energy").BC(-36, 27, 44, 46);
-                HomeUI.Label(b.transform, "-" + Db.EnergyPerRun, 34,
-                    Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red).BC(24, 27, 76, 46);
-            }
-            else
-            {
-                var b = HomeUI.Btn(box, "blue", () => home.SetViewCamp(cur)).BC(0, 12, 632, 162);
-                HomeUI.Label(b.transform, "Back to Camp " + cur, 52).Fill(42, 0, 42, 10);
+            // ---- fight: the current camp, or any cleared one again ----
+            var fight = HomeUI.Btn(box, "blue", () => home.Fight(camp)).BC(0, 32, 456, 142);
+            HomeUI.Label(fight.transform, replay ? "REPLAY" : "BATTLE", 48).TC(0, 17, 420, 66);
+            HomeUI.Image(fight.transform, "energy").BC(-16, 20, 44, 46);
+            HomeUI.Label(fight.transform, Db.EnergyPerRun.ToString(), 34,
+                Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red).BC(22, 20, 76, 46);
+            if (camp < cur)
+            {   // straight back to the current camp
+                var b = HomeUI.Btn(box, "yellow", () => home.SetViewCamp(cur)).BC(428, 32, 190, 142);
+                b.name = "currentCamp";
+                HomeUI.Image(b.transform, "arrow").TC(0, 20, 52, 52);
+                HomeUI.Label(b.transform, "Camp " + cur, 30).BottomBar(24, 40, 10, 10);
             }
         }
 
@@ -585,26 +580,19 @@ namespace SB
             new Vector2(-150, 1196), new Vector2(150, 1196)
         };
 
+        const float PartyScale = 0.85f;      // size of the marching heroes
+        static readonly bool MarchFirstForm = true;      // for now everybody marches in the first form, only that one gets a finished back view; false: the form of the star rank
+
         static void Party(HomeScreen home, RectTransform box, float offsetY)
         {
             var deck = Save.D.deck;
             int count = Mathf.Min(deck.Count, feet.Length);
-            int team = Meta.TeamCp(), target = Db.Camp(home.viewCamp).recCp;
-            var edit = HomeUI.Btn(box, "frame", () => home.OnTab(HomeScreen.TabHeroes));
-            edit.TL(10, 8, 310, 78);
-            HomeUI.Image(edit.transform, "swords").LC(32, 2, 46, 46);
-            HomeUI.Label(edit.transform, "Power " + team, 34, team >= target ? Pal.Cream : Pal.Yellow)
-                .Fill(82, 4, 32, 0);
-            var rec = HomeUI.Image(box, "frame").TR(10, 8, 310, 78);
-            HomeUI.Label(rec.transform, "Rec. " + target, 36).Fill(26, 4, 26, 0);
-            var hit = UI.Solid(box, Color.clear, true, "editTeam").TC(0, 790 + offsetY, 960, 450);
-            hit.gameObject.AddComponent<Button>().onClick.AddListener(() => home.OnTab(HomeScreen.TabHeroes));
             // Star rank is persistent. Run evolution resets every battle.
             var ids = new string[count];
             int zoom = 7;
             for (int i = 0; i < count; i++)
             {
-                int form = 1 + (Save.GetHero(deck[i])?.star ?? 0) / 4;
+                int form = MarchFirstForm ? 1 : 1 + (Save.GetHero(deck[i])?.star ?? 0) / 4;
                 ids[i] = Db.Hero(deck[i]).Sprite(form);
                 if (form >= 4) zoom = 6;      // wings and antlers need room
             }
@@ -612,6 +600,7 @@ namespace SB
             {
                 var pos = feet[i];
                 var root = UI.Rect(box, ids[i]).TC(pos.x, pos.y + offsetY, 0, 0);
+                root.localScale = new Vector3(PartyScale, PartyScale, 1);      // around the feet, with the shadow
                 var shadow = UI.Rect(root, "shadow").TC(0, -14, 20 * zoom, 5 * zoom).gameObject.AddComponent<RawImage>();
                 shadow.texture = Art.Tex("Props/shadow");
                 shadow.color = new Color(1f, 1f, 1f, 0.3f);
@@ -638,7 +627,7 @@ namespace SB
             {
                 int star = s;
                 bool claimed = Meta.ChestClaimed(camp, star), can = Meta.CanClaimChest(camp, star);
-                var b = UI.Btn(ct, "panel_inset", null, () => { popup.Close(); ChestTap(camp, star); });
+                var b = UI.Btn(ct, "panel_inset", null, () => { popup.Close(); ChestTap(camp, star, Rewards); });      // and back here afterwards
                 b.TC((s - 2) * 300f, 34, 280, 310);
                 var bt = b.transform;
                 var row = new List<RectTransform>();
@@ -668,24 +657,25 @@ namespace SB
 
         }
 
-        public static void ChestTap(int camp, int star)
+        /// onClose: after the popup with the contents of the chest is closed.
+        public static void ChestTap(int camp, int star, Action onClose = null)
         {
             string title = star + "-STAR CHEST";
             var rw = Meta.ChestRewards(camp, star);
             if (Meta.CanClaimChest(camp, star))
             {
-                if (Meta.ClaimChest(camp, star)) RewardPopup.Show(title, rw);
+                if (Meta.ClaimChest(camp, star)) RewardPopup.Show(title, rw, onClose);
                 return;
             }
-            RewardPopup.Preview(title, rw, Meta.ChestClaimed(camp, star) ? "Claimed" : "Clear Wave " + Meta.StarWave(camp, star) + " to open");
+            RewardPopup.Preview(title, rw, Meta.ChestClaimed(camp, star) ? "Claimed" : "Clear Wave " + Meta.StarWave(camp, star) + " to open", onClose);
         }
 
         static Button SideButton(Transform parent, string icon, float iconSize, string text, Action onClick)
         {
             var b = HomeUI.Btn(parent, "frame", onClick);
             bool wide = icon == "chest_closed" || icon == "patrol";
-            HomeUI.Image(b.transform, icon).TC(0, 16, iconSize, iconSize);
-            HomeUI.Label(b.transform, text, wide ? 34 : 26).BottomBar(22, 42, 16, 16);
+            HomeUI.Image(b.transform, icon).TC(0, wide ? 12 : 16, iconSize, iconSize);
+            HomeUI.Label(b.transform, text, wide ? 32 : 26).BottomBar(wide ? 14 : 22, 42, 16, 16);
             return b;
         }
 

@@ -311,15 +311,21 @@ namespace SB
         public static Sprite Icon(string name) => Flat("Icons/" + name);
         public static Sprite Card(string id) { var c = Db.Card(id); string a = c != null ? c.art : id; return Has("Cards/" + a) ? Flat("Cards/" + a) : Flat("Cards/card_generic"); }
         public static Sprite Skill(string id) => Flat("Skills/" + id);
-        /// Slot symbol of a hero (54 x 54): the head, the same for all four forms. Drawn by ArtSource/toon/build_units.py.
+        /// Slot symbol of a hero (54 x 54): the whole head with the face in the middle, the same for all four forms. Drawn by ArtSource/toon/build_units.py.
         public static Sprite Symbol(HeroDef d)
         {
             if (Has("Slot/" + d.art)) return Flat("Slot/" + d.art);
             Debug.LogError("Missing slot symbol Art/Slot/" + d.art + ".png: run ArtSource/toon/build_units.py");
             return Face(d.sprite);
         }
+        /// A shard of a hero (40 x 40): the puzzle piece with the face. Icon("shard") is the one that belongs to nobody. Drawn by ArtSource/toon/build_ui.py.
+        public static Sprite Shard(HeroDef d) => Has("Icons/shard_" + MetaArt.Key(d)) ? Icon("shard_" + MetaArt.Key(d)) : Icon("shard");
         /// Head and shoulders of a hero form (48 x 48): small portraits.
         public static Sprite Face(string spriteId) => Has("Units/" + spriteId + "_face") ? Flat("Units/" + spriteId + "_face") : UnitIcon(spriteId);
+        /// Close-up of a hero on his card (73 x 76, transparent), one for all forms. Null when it is not drawn. Drawn by ArtSource/toon/build_portraits.py.
+        public static Sprite HeroCard(HeroDef d) => Has("Portraits/" + d.art) ? Flat("Portraits/" + d.art) : null;
+        /// Rays and floor laid over the colour of the card, behind the close-up.
+        public static Sprite HeroCardLight => Flat("Portraits/light");
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 
         static Dictionary<string, UnitItem> unitManifest;

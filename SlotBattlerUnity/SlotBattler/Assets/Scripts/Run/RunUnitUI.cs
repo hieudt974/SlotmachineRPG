@@ -24,17 +24,24 @@ namespace SB
         void TickEvolve()
         {
             if (evolveAt < 0f || Time.unscaledTime < evolveAt) return;
-            if (phase != RunPhase.Ready || spinning || downPiece != null || Popup.open.Count > 0) return;
+            if (phase != RunPhase.Ready || spinning || downPiece != null || Popup.open.Count > 0 || CutIn.On) return;
             ShowEvolve();
         }
 
         /// Loops until every pick is made: a big absorb can cross two milestones at once, and several heroes may be waiting.
         void ShowEvolve(HeroPiece first = null)
         {
-            if (evolvePop != null && evolvePop.root) return;
+            if (CutIn.On || evolvePop != null && evolvePop.root) return;
             evolveAt = -1f;
             var p = NextPick(first);
             if (p == null) { TutorialAfterMerge(); return; }
+            // the cut-in first, then the choice; without its files the popup comes at once
+            if (!CutIn.Play(run.deck[p.deckIdx], p.picks.Count + 2, () => { if (!disposed) EvolvePopup(p); }, () => shakeT = Mathf.Max(shakeT, 0.2f))) EvolvePopup(p);
+        }
+
+        void EvolvePopup(HeroPiece p)
+        {
+            if (!p.NeedsPick || !run.units.Contains(p)) { ShowEvolve(); return; }
             var def = run.deck[p.deckIdx];
             int stage = p.picks.Count, form = stage + 2;          // the form this skill belongs to
             var pop = new Popup("EVOLUTION!", 1020, 1360, false);

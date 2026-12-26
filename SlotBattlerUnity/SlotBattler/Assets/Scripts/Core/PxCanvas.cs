@@ -42,7 +42,7 @@ namespace SB
         /// Size in grid pixels.
         public float W, H;
         /// Shared clock, so a scene that is rebuilt goes on where it was.
-        public static float Now => Time.unscaledTime;
+        public static float Now => Tw.Step > 0f ? Tw.Now : Time.unscaledTime;
 
         struct State { public float s, tx, ty, a; public List<Vector2> clip; }
         State st;
@@ -71,7 +71,7 @@ namespace SB
 
         void Update()
         {
-            due -= Time.unscaledDeltaTime;
+            due -= Tw.Step > 0f ? 1f : Time.unscaledDeltaTime;
             if (due > 0.002f) return;
             due = Mathf.Max(due + 1f / fps, 0f);
             Redraw();
@@ -210,7 +210,7 @@ namespace SB
 
         /// The game renders in linear colour space, where a dark veil looks thinner and a light one stronger than in a paint
         /// program. This bends the opacity of plain colours back to the look they were chosen with.
-        static float Veil(Color c, float a)
+        internal static float Veil(Color c, float a)
         {
             if (a <= 0f) return 0f;
             if (a >= 1f || QualitySettings.activeColorSpace != ColorSpace.Linear) return Mathf.Clamp01(a);
@@ -263,6 +263,30 @@ namespace SB
                 l.tris.Add(b); l.tris.Add(p); l.tris.Add(q);
                 l.tris.Add(p); l.tris.Add(p + EllN); l.tris.Add(q); l.tris.Add(q); l.tris.Add(p + EllN); l.tris.Add(q + EllN);
             }
+        }
+
+        /// Hollow ellipse, w = width of the band on the left and right (thinner above and below when it lies flat). Not cut by a clip.
+        public void Ring(float cx, float cy, float rx, float ry, float w, Color c, float a = 1f)
+        {
+            c.a = Veil(c, a * st.a);
+            if (c.a <= 0f || rx <= 0f || ry <= 0f || w <= 0f) return;
+            var l = (object)cur != null && cur.quads ? cur : Next(Art.White, false);
+            float X = (st.tx + cx * st.s) * Px, Y = -(st.ty + cy * st.s) * Px, ax = rx * st.s * Px, ay = ry * st.s * Px, k = Mathf.Max(0f, 1f - w / rx);
+            var v = UIVertex.simpleVert; v.uv1 = ModeSolid; var rim = c; rim.a = 0f;
+            int b = l.verts.Count;
+            for (int r = 0; r < 4; r++)      // soft rim, band, soft rim
+            {
+                float qx = r < 2 ? ax * k : ax, qy = r < 2 ? ay * k : ay, d = r == 0 ? -0.6f : r == 1 ? 0.6f : r == 2 ? -0.6f : 0.6f;
+                v.color = r == 0 || r == 3 ? rim : c;
+                qx = Mathf.Max(0f, qx + d); qy = Mathf.Max(0f, qy + d);
+                for (int i = 0; i < EllN; i++) { v.position = new Vector3(X + circle[i].x * qx, Y - circle[i].y * qy); l.verts.Add(v); }
+            }
+            for (int r = 0; r < 3; r++)
+                for (int i = 0; i < EllN; i++)
+                {
+                    int p = b + r * EllN + i, q = b + r * EllN + (i + 1) % EllN;
+                    l.tris.Add(p); l.tris.Add(p + EllN); l.tris.Add(q); l.tris.Add(q); l.tris.Add(p + EllN); l.tris.Add(q + EllN);
+                }
         }
 
         /// Convex shape in one colour, clockwise on screen.
@@ -326,6 +350,26 @@ namespace SB
         public void Mid(in Pic p, float x, float y, float k = 1f, float a = 1f, Color? tint = null, float kx = -1f)
             => Spr(p, x - p.cw * (kx < 0f ? k : kx) / 2f, y - p.ch * k / 2f, k, a, tint, kx);
 
+        /// Centred on (x, y), turned by deg (clockwise) and stretched by kx, ky. Not cut by a clip.
+        public void Turn(in Pic p, float x, float y, float kx, float ky, float deg = 0f, float a = 1f, Color? tint = null)
+        {
+            if (!p.Ok || kx <= 0f || ky <= 0f) return;
+            Color c = tint ?? Color.white;
+            c.a = tint.HasValue ? Veil(c, a * st.a) : Mathf.Clamp01(a * st.a);
+            if (c.a <= 0f) return;
+            var l = LayerFor(p.tex); int b = l.verts.Count;
+            float r = deg * Mathf.Deg2Rad, cs = Mathf.Cos(r), sn = Mathf.Sin(r), x0 = p.ox - p.cw / 2f, y0 = p.oy - p.ch / 2f;
+            var v = UIVertex.simpleVert; v.color = c; v.uv1 = tint.HasValue ? ModeShape : ModeSprite;
+            for (int i = 0; i < 4; i++)
+            {
+                bool right = i == 1 || i == 2, low = i > 1;
+                float dx = (x0 + (right ? p.w : 0f)) * kx, dy = (y0 + (low ? p.h : 0f)) * ky;
+                v.position = new Vector3((st.tx + (x + dx * cs - dy * sn) * st.s) * Px, -(st.ty + (y + dx * sn + dy * cs) * st.s) * Px);
+                v.uv0 = new Vector2(right ? p.u1 : p.u0, low ? p.vBottom : p.vTop); l.verts.Add(v);
+            }
+            l.tris.Add(b); l.tris.Add(b + 1); l.tris.Add(b + 2); l.tris.Add(b); l.tris.Add(b + 2); l.tris.Add(b + 3);
+        }
+
         /// Rows [r0, r1) of the drawn part of a sprite, its top left corner at (x, y).
         public void Rows(in Pic p, float x, float y, float r0, float r1, float k, Color? tint = null, float a = 1f)
         {
@@ -387,11 +431,6 @@ namespace SB
         }
 
         // ---------------- text ----------------
-        static readonly Vector2[] Around =
-        {
-            new Vector2(0, 1.9f), new Vector2(-0.75f, 1.5f), new Vector2(0.75f, 1.5f), new Vector2(-1, 0.4f), new Vector2(1, 0.4f),
-            new Vector2(-0.8f, -0.6f), new Vector2(0.8f, -0.6f), new Vector2(0, -1),
-        };
         const float FontPx = 0.03f;      // grid pixels per font pixel and per unit of `size`: capitals are 0.66 x size tall
 
         public static float TextWidth(string s, float size)
@@ -410,20 +449,21 @@ namespace SB
             var f = PixelFont.Get("font_pxb");
             if (!f.tex) return w;
             var l = LayerFor(f.tex);
-            float u = FontPx * size * k, x0 = align == 1 ? x - w / 2f : align == 2 ? x - w : x, o = (size > 15f ? 1f : 0.75f) * k;
+            float u = FontPx * size * k, x0 = align == 1 ? x - w / 2f : align == 2 ? x - w : x;
             x0 = Mathf.Round(x0 * Px) / Px;
             float tw = f.tex.width / (float)f.texels, th = f.tex.height / (float)f.texels;
             Color32 main = new Color(col.r, col.g, col.b, a), line = new Color(Pal.Ink.r, Pal.Ink.g, Pal.Ink.b, a);
-            for (int p = 0; p <= Around.Length; p++)
+            for (int p = 0; p < 2; p++)      // all outlines first, the letters on top
             {
-                bool top = p == Around.Length;
-                float dx = top ? 0f : Around[p].x * o, dy = top ? 0f : Around[p].y * o, pen = x0 + dx;
+                bool top = p == 1;
+                float pen = x0;
                 foreach (char ch in s)
                 {
                     if (!f.TryGet(ch, out var g)) continue;
+                    if (!top) g = g.Outline;
                     if (g.w > 0 && g.h > 0)
                     {
-                        float gx = pen + (g.xo - 1) * u, gy = y + dy + (g.yo - 1 - f.ascent) * u;
+                        float gx = pen + (g.xo - 1) * u, gy = y + (g.yo - 1 - f.ascent) * u;
                         Quad(l, gx, gy, gx + (g.w + 2) * u, gy + (g.h + 2) * u, (g.x - 1) / tw, 1f - (g.y - 1) / th, (g.x + g.w + 1) / tw, 1f - (g.y + g.h + 1) / th, top ? main : line, ModeSprite);
                     }
                     pen += g.adv * u;

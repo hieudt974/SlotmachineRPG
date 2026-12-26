@@ -9,8 +9,6 @@ namespace SB
     internal static class HomeUI
     {
         static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
-        static readonly Color Ink = new Color32(27, 20, 40, 255);
-        static Font font;
 
         static HomeUI()
         {
@@ -21,10 +19,12 @@ namespace SB
                 sprites[id] = Sprite.Create(tex, rect, Vector2.one * .5f, 150, 0,
                     SpriteMeshType.FullRect, Vector4.one * border);
             }
-            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot", "leaf" };
+            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot" };
             for (int i = 0; i < icons.Length; i++) Add(icons[i], i % 6 * 200, i / 6 * 200, 200, 200);
             string[] plates = { "frame", "inset", "camp", "wave", "blue", "yellow" };      // blue: the big BATTLE button (it is yellow now)
             for (int i = 0; i < plates.Length; i++) Add(plates[i], 10 + i * 210, 620, 200, 200, 62);
+            // the floating currencies: pill, round plate of the gear, line beside "CAMP 4"
+            Add("pill", 10, 840, 120, 93, 40); Add("round", 150, 840, 120, 120); Add("dash", 290, 840, 108, 22);
         }
 
         public static Sprite Plate(bool active) => sprites[active ? "frame" : "inset"];
@@ -48,34 +48,17 @@ namespace SB
         public static GameObject Dot(Transform parent) =>
             Image(parent, "dot").TR(7, -6, 48, 48).gameObject;
 
-        public static Text Label(Transform parent, string value, int size, Color? color = null,
+        public static PixelLabel Label(Transform parent, string value, int size, Color? color = null,
             TextAnchor alignment = TextAnchor.MiddleCenter)
         {
-            if (!font) font = Resources.Load<Font>("Art/Font/ToonFont-Black");
-            var label = UI.Rect(parent, "label").gameObject.AddComponent<Text>();
-            label.font = font;
-            label.fontSize = label.resizeTextMaxSize = size;
-            label.resizeTextMinSize = 15;
-            label.resizeTextForBestFit = true;
-            label.alignment = alignment;
-            label.color = color ?? new Color32(255, 246, 224, 255);
-            label.raycastTarget = false;
-            label.text = value;
-            // A second, smaller pass closes the gaps of large titles.
-            if (size >= 50)
-            {
-                var inner = label.gameObject.AddComponent<Outline>();
-                inner.effectColor = Ink;
-                inner.effectDistance = new Vector2(1.5f, -1.5f);
-            }
-            var outline = label.gameObject.AddComponent<Outline>();
-            outline.effectColor = Ink;
-            outline.effectDistance = new Vector2(size * .062f, -size * .078f);
+            var label = UI.Label(parent, value, 1, color ?? new Color32(255, 246, 224, 255), alignment, true, true);
+            label.face = "font_home"; label.size = size; label.wrap = false;
             return label;
         }
     }
 
     /// The bottom bar of a sub menu (hero detail, Change Team). It stands where the tab bar stands, with Back on the left.
+    /// Its buttons are clearly lower than the bar (picked 2026-12-26, take B of ArtSource/toon/subbar_lab.py).
     internal static class SubBar
     {
         public const float H = HomeScreen.TabBarH;
@@ -92,10 +75,9 @@ namespace SB
 
         public static Button Back(Transform bar, Action click)
         {
-            var b = HomeUI.Btn(bar, "yellow", click).TL(11, 9, 310, 182);
+            var b = HomeUI.Btn(bar, "yellow", click).TL(32, 44, 124, 108);
             b.name = "back";
-            HomeUI.Image(b.transform, "arrow").C(-84, 2, 76, 76).transform.localScale = new Vector3(-1, 1, 1);
-            HomeUI.Label(b.transform, "Back", 48).Fill(118, 6, 30, 0);
+            HomeUI.Image(b.transform, "arrow").C(0, 4, 70, 70).transform.localScale = new Vector3(-1, 1, 1);
             return b;
         }
     }

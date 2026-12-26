@@ -178,7 +178,7 @@ namespace SB
             Time.timeScale = 1f;
             Tutorial.Clear();
             Popup.CloseAll();
-            if (bview != null) { bview.Dispose(); bview = null; }
+            if (bview != null && !cheering) { bview.Dispose(); bview = null; }
             bool firstClear = won && run.camp.index > Save.D.campCleared;
             Meta.ReportRun(run.camp.index, run.wavesCleared, won, run.goldEarned);
             Save.SetFlag("ftue_done");
@@ -415,7 +415,7 @@ namespace SB
             TutorialShowMerge("Too many heroes, the reels are locked!\nDRAG any hero onto any other one to SACRIFICE it. The higher level hero stays and takes the XP.");
         }
 
-        void TutorialShowMerge(string text) => Tutorial.Drag(unitPlaque.RT(), PanelH, TutorialPair, text);
+        void TutorialShowMerge(string text) => Tutorial.Drag(unitPlaque.RT(), PanelH + Game.I.SafeBottom, TutorialPair, text);
 
         /// What the hand shows: the lowest level hero goes to its nearest neighbour. Nothing while the player holds a hero.
         (Vector2 from, Vector2 to)? TutorialPair()
@@ -433,7 +433,7 @@ namespace SB
         void TutorialOnBattle()
         {
             if (!run.tutorial || run.wave != 1) return;
-            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nDo not let enemies reach the wall!", 210f, 6f);
+            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nDo not let enemies reach the wall!", 210f + Game.I.SafeBottom, 6f);
         }
     }
 }

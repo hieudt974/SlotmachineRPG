@@ -53,7 +53,9 @@ public static class RulesTest
             {
                 var groups = Db.WaveGroups(c, w); int count = 0, big = 0;
                 foreach (var g in groups) foreach (var d in g) { count++; if (d.type != EnemyType.Normal) big++; }
-                Check("waves: at least 2 groups and 5 enemies", groups.Count >= 2 && count >= 5);
+                // the first wave of a camp is a warm-up, small on purpose (picked 2026-12-26)
+                if (w == 1) Check("waves: the first wave has at least 2 enemies", count >= 2);
+                else Check("waves: at least 2 groups and 5 enemies after the first wave", groups.Count >= 2 && count >= 5);
                 Check("waves: elites and bosses exactly on their waves", (big > 0) == (Db.TypeOfWave(c, w) != WaveType.Normal));
                 if (w == c.waves) Check("waves: the last wave is bigger than the first", count > last * 2);
                 if (w == 1) last = count;

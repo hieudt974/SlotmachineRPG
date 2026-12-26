@@ -34,6 +34,23 @@ namespace SB.EditorTools
             Debug.Log("BuildAndroid: " + prop + " = " + path);
         }
 
+        /// Pictures of ArtSource/toon/build_icon.py: one for old phones and the stores, two layers for the adaptive icon (Android 8+).
+        internal static void SetIcons(NamedBuildTarget android)
+        {
+            Texture2D Load(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/" + n + ".png");
+            var icon = Load("icon"); var back = Load("icon_back"); var front = Load("icon_front");
+            if (!icon || !back || !front) { Debug.LogWarning("BuildAndroid: icon missing in Assets/AppIcon"); return; }
+            PlayerSettings.SetIcons(android, new[] { icon }, IconKind.Any);
+            // the kinds are named in the Android module, which this file must not need: find them by what they ask for
+            foreach (var kind in PlayerSettings.GetSupportedIconKinds(android))
+            {
+                var icons = PlayerSettings.GetPlatformIcons(android, kind);
+                foreach (var i in icons) { if (i.maxLayerCount >= 2) i.SetTextures(back, front); else i.SetTextures(icon); }
+                PlayerSettings.SetPlatformIcons(android, kind, icons);
+                Debug.Log("BuildAndroid: icon " + kind + " x" + icons.Length);
+            }
+        }
+
         static bool Build()
         {
             SetTool("sdkRootPath", "SB_ANDROID_SDK");
@@ -48,8 +65,6 @@ namespace SB.EditorTools
                 PlayerSettings.SetApplicationIdentifier(android, "com.slotbattler.dev");
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             EditorUserBuildSettings.buildAppBundle = false;
-            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AppIcon/icon.png");      // drawn by ArtSource/toon/build_icon.py
-            if (icon) PlayerSettings.SetIcons(android, new[] { icon }, IconKind.Any);
 
             var outPath = Environment.GetEnvironmentVariable("SB_APK_OUT");
             if (string.IsNullOrEmpty(outPath)) outPath = Path.GetFullPath("Builds/SlotBattler.apk");
@@ -63,6 +78,16 @@ namespace SB.EditorTools
             var s = report.summary;
             Debug.Log($"BuildAndroid: {s.result} {s.totalSize / 1048576f:0.0} MB in {s.totalTime} -> {outPath}");
             return s.result == BuildResult.Succeeded;
+        }
+    }
+
+    /// Every Android build gets the icon, also one made with the Build button of the editor.
+    class IconBeforeBuild : IPreprocessBuildWithReport
+    {
+        public int callbackOrder => 0;
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform == BuildTarget.Android) BuildAndroid.SetIcons(NamedBuildTarget.Android);
         }
     }
 }

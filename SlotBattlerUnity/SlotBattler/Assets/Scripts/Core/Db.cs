@@ -193,8 +193,8 @@ namespace SB
         public static bool NeedsBomb(CardDef c) => c.id == "slot_long_fuse" || c.id == "slot_powder_keg";
         /// Gold of the first wave: exactly enough for this many paid spins (100 + 150 + 200 = 450).
         public const int StartSpins = 3, StartGold = StartSpins * SpinCostBase + StartSpins * (StartSpins - 1) / 2 * SpinCostStep;
-        /// Gold of every later wave: base, + a win bonus, + up to 20 for a fast battle, + up to 10 for keeping the heroes alive.
-        public const int WaveGoldBase = 350, WaveGoldWin = 50, WaveGoldSpeedMax = 20, WaveGoldKeepMax = 10;
+        /// Gold of every later wave: base, + a win bonus, + up to 20 for a fast battle (all of it up to 20 s, nothing from 60 s on).
+        public const int WaveGoldBase = 400, WaveGoldWin = 100, WaveGoldSpeedMax = 20;
         public const float SpeedBonusFullTime = 20f, SpeedBonusZeroTime = 60f;
         /// Essence buys the cards of an offer and rerolls it: a fixed income per cleared wave, more for an elite wave,
         /// nothing for the last one (no cards follow it).
@@ -404,8 +404,9 @@ namespace SB
         }
         public const int MaxStar = 16;
         static readonly int[] StarCap = { 40, 50, 50, 50, 50, 50, 60, 60, 70, 70, 70, 80, 80, 90, 90, 90, 100 };
-        static readonly int[] StarSoul = { 0, 1, 0, 1, 0, 2, 3, 0, 4, 0, 5, 5, 6, 7, 8, 9, 10 };
-        static readonly int[] StarMedal = { 0, 0, 10, 0, 15, 0, 0, 30, 0, 60, 0, 90, 120, 150, 180, 200, 250 };
+        static readonly int[] StarSoul = { 0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10 };
+        // every star costs Shards; the sheet asks for medals only at stars 2, 4, 7 and 9 (10, 15, 30, 60), here they start at 11
+        static readonly int[] StarMedal = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 120, 150, 180, 200, 250 };
         public static int LevelCap(int star) => StarCap[Mathf.Clamp(star, 0, 16)];
         /// Cost to go from star-1 to star.
         public static int EvolveSoul(int toStar) => StarSoul[Mathf.Clamp(toStar, 0, 16)];

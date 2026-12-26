@@ -14,7 +14,7 @@ namespace SB
 
         public static void Build(HomeScreen home, RectTransform page, float w, float h)
         {
-            UI.Solid(page, MetaUi.PageDim).Fill();
+            UI.Solid(page, MetaUi.PageDim).Fill(0, 0, 0, -home.PageTop);      // up behind the currencies
             Meta.CheckDailyReset();
             bool daily = home.questTab == 0;
 
@@ -79,22 +79,30 @@ namespace SB
             pn.TopBar(top, 322, 10, 10);
             var pt = pn.transform;
             float pw = w - 20f;
-            UI.Label(pt, "Activity: <#ffd76e>" + Mathf.Min(pts, max) + "</>/" + max, 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(36, 22, 620, 48);
+            UI.Label(pt, "Activity", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).TL(36, 22, 620, 48);
             UI.Label(pt, "Resets daily", 2, Pal.Light, TextAnchor.MiddleRight, false, true).TR(36, 26, 340, 40);
 
-            float bx = 70f, bwid = pw - 140f;
+            // one row from 0 to max: the points box stands on 0, each chest on its own mark, the same margin on both sides
+            const float box = 124f, edge = 36f, inset = 6f;    // inset: the frame of the bar around its fill
+            float x0 = edge + box * 0.5f, span = pw - 2f * x0;
             var fill = UI.Bar(pt, Pal.Gold, out var bar);
-            bar.TL(bx, 216, bwid, 44);
+            bar.TL(x0 - inset, 216, span + 2f * inset, 44);
             MetaUi.SetBar(fill, max > 0 ? pts / (float)max : 0f);
+
+            var now = UI.Panel(pt, "panel_inset", false, "now").TL(x0 - box * 0.5f, 82, box, box);
+            UI.Label(now.transform, Mathf.Min(pts, max).ToString(), 4, Pal.Yellow, TextAnchor.MiddleCenter, true, true).TC(0, 20, box, 56);
+            UI.Label(now.transform, "pts", 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TC(0, 74, box, 30);
+            UI.Label(pt, "0", 2, Pal.Light, TextAnchor.MiddleCenter, true, true).TL(x0 - 60f, 262, 120, 30);
 
             for (int i = 0; i < chestPts.Length; i++)
             {
                 int idx = i;
                 bool claimed = (Save.D.dailyChestMask & (1 << i)) != 0;
                 bool can = Meta.CanClaimDailyChest(i);
-                float cx = bx + bwid * Mathf.Clamp01(chestPts[i] / (float)Mathf.Max(1, max));
+                float at = span * Mathf.Clamp01(chestPts[i] / (float)Mathf.Max(1, max)), cx = x0 + at;
+                if (i < chestPts.Length - 1) UI.Solid(bar, new Color(0.09f, 0.08f, 0.15f, 0.6f), false, "mark").TL(inset + at - 2f, inset, 4, 44f - 2f * inset);
                 var b = UI.Btn(pt, "panel_inset", null, () => ChestTap(idx));
-                b.TL(cx - 62f, 82, 124, 124);
+                b.TL(cx - box * 0.5f, 82, box, box);
                 var ic = UI.Icon(b.transform, claimed ? "chest_open" : "chest_closed", 96);
                 ic.C(0, 2, 96, 96);
                 if (!claimed && !can)
@@ -158,7 +166,7 @@ namespace SB
                 UI.Icon(t, "scroll", 48).TR(14, 12, 48, 48);
             }
             else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(home, q, daily, gift), 3).TR(24, 33, 200, 110);
-            else UI.Label(t, "In progress", 2, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
+            else UI.Label(t, "In progress", 3, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
         }
 
         static void Claim(HomeScreen home, QuestDef q, bool daily, RectTransform gift)
@@ -170,7 +178,6 @@ namespace SB
             Meta.ClaimQuest(q, daily);
             Sfx.Play("reward");
             if (r != null) RewardFly.Play(home, r, from);
-            if (r != null) UI.Toast("+" + UI.Num(r.amount) + " " + Meta.RewardName(r));
         }
     }
 }

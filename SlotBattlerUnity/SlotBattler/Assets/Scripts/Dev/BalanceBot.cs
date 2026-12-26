@@ -66,10 +66,9 @@ namespace SB
                 }
                 res.waveHurt[run.wave - 1] = 1f - hp / Mathf.Max(1f, max);
                 res.waveDead[run.wave - 1] = 1f - sim.AliveHeroes / Mathf.Max(1f, sim.HeroCount);
-                int alive = sim.AliveHeroes;
                 sim.ApplyEndOfWave();
                 if (run.wallHp <= 0 || !sim.finished) break;
-                run.WinBattle(sim.time, alive, sim.HeroCount);
+                run.WinBattle(sim.time);
                 if (run.wave >= camp.waves) { res.won = true; break; }
                 var offer = run.RollCards(run.WaveKind != WaveType.Normal);
                 if (offer.Count > 0)

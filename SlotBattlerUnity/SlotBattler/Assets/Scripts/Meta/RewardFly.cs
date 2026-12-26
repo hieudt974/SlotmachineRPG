@@ -40,6 +40,7 @@ namespace SB
         static void Piece(HomeScreen home, RectTransform layer, Reward r, int share, Vector2 a, Vector2 b, float wait, float side)
         {
             var ic = UI.Icon(layer, Meta.RewardIcon(r), Size);
+            if (r.type == "soul" && !string.IsNullOrEmpty(r.heroId)) ic.sprite = Art.Shard(Db.Hero(r.heroId));
             var rt = ic.RT().C(a.x, a.y, Size, Size);
             Tw.To(ic, BurstTime, k =>
             {

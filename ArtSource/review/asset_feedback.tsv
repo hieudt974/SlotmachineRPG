@@ -1,0 +1,37 @@
+asset	status	name	note	files	hash	at
+concept/hero_blade_f1	fix	Nyx - Concept toon - Dạng 1: Cutpurse	phần chỏm mũ đang vẽ thành 1 khúc gắn vào đầu, sửa lại.	concept/ToonVector_v01/heroes/hero_blade_f1.png	ae48614fdb9d	2026-12-26 17:30
+concept/hero_blade_f2	fix	Nyx - Concept toon - Dạng 2: Duelist	vạch đỏ trên đầu trông hơi chườm ra ngoài, không giống giải khăn đỏ quấn quanh đầu.	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:31
+concept/hero_blade_f3	fix	Nyx - Concept toon - Dạng 3: Shadow Stalker	phần 2 cái tai đang rời khỏi đầu	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:31
+concept/hero_bow_f1	fix	Fern - Concept toon - Dạng 1: Hunter		concept/ToonVector_v01/heroes/hero_bow_f1.png	05260efa7288	2026-12-26 17:32
+concept/hero_bow_f2	fix	Fern - Concept toon - Dạng 2: Ranger	bỏ vạch vàng ở trên đầu đi	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:32
+concept/hero_bow_f4	fix	Fern - Concept toon - Dạng 4: Sylvan Queen		concept/ToonVector_v03/units/hero_bow_f4.png	aea89acfd7ba	2026-12-26 22:39
+concept/hero_knight_f1	ok	Rowan - Concept toon - Dạng 1: Squire	phần chỏm gắn vào mũ đang trông không liền lạc. ở cả 4 form.	concept/ToonVector_v03/units/hero_knight_f1.png	4f32b95411c5	2026-12-26 21:45
+concept/hero_knight_f2	ok	Rowan - Concept toon - Dạng 2: Iron Knight		concept/ToonVector_v03/units/hero_knight_f2.png	6aad776f2b84	2026-12-26 22:10
+concept/hero_knight_f3	ok	Rowan - Concept toon - Dạng 3: Royal Guardian	phần áo choàng đang không giống phía sau lưng, bị lệch sang phải và che lên chân. Fix it.	concept/ToonVector_v03/units/hero_knight_f3.png	ba9556c68c67	2026-12-26 22:10
+concept/hero_knight_f4	ok	Rowan - Concept toon - Dạng 4: Dawn Paladin		concept/ToonVector_v03/units/hero_knight_f4.png	b55e35fb980f	2026-12-26 21:44
+concept/hero_mage_f4	fix	Pip - Concept toon - Dạng 4: Astral Sage	cái vòng phải quấn quanh người , hiện tại đang bị đè lên người	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:36
+cutin/axe_f2	fix	Brunn - Dạng 2: Raider	phần râu đang hơi đè lên mắt, trông không ôm vào đầu.	art/Cutin/axe_f1.png|art/Cutin/axe_f2.png	35e9c50cbe59	2026-12-26 17:28
+cutin/axe_f3	fix	Brunn - Dạng 3: Bear Chief	sừng phải cắm vào mũ chứ không phải cắm vào đầu.	art/Cutin/axe_f2.png|art/Cutin/axe_f3.png	326e2e61a566	2026-12-26 17:30
+cutin/bow_f2	fix	Fern - Dạng 2: Ranger	phần miệng trông hơi lỗi. bỏ đoạn nháy mắt, lè lưỡi trước khi biến hình đi. lúc biến xong phần tóc vàng đang bị hơi thò ra bên ngoài mũ.	art/Cutin/bow_f1.png|art/Cutin/bow_f2.png	8d1805a1c27a	2026-12-26 17:34
+cutin/bow_f3	fix	Fern - Dạng 3: Leaf Marksman	phần tóc đang trông như nhiều mảng ghép lại. sửa cho trông liền lạc hơn. bỏ miệng đi	art/Cutin/bow_f2.png|art/Cutin/bow_f3.png	7457bd1fc32c	2026-12-26 17:35
+cutin/bow_f4	fix	Fern - Dạng 4: Sylvan Queen	bỏ miệng đi.	art/Cutin/bow_f3.png|art/Cutin/bow_f4.png	fda66fb8ee32	2026-12-26 17:35
+cutin/mage_f2	fix	Pip - Dạng 2: Wizard	mũ, tóc, đầu đang trông không liền lạc với nhau.	art/Cutin/mage_f1.png|art/Cutin/mage_f2.png	cb0b9948e8d6	2026-12-26 17:37
+cutin/mage_f4	fix	Pip - Dạng 4: Astral Sage	bỏ vòng tròn đang quanh mặt đi, trông hơi lỗi.	art/Cutin/mage_f3.png|art/Cutin/mage_f4.png	453190dc3757	2026-12-26 17:37
+home/hero_bow_f1	fix	Fern - Đi trên màn Home - Dạng 1: Hunter	hộp tên cho chéo ngang lưng. hiện đang lệch bên trái.	art/Home/Walk/hero_bow_f1.png	3f0b6832efed	2026-12-26 18:13
+home/hero_bow_f4	fix	Fern - Đi trên màn Home - Dạng 4: Sylvan Queen	bỏ vạch vàng trên đầu đi.	art/Home/Walk/hero_bow_f4.png	4636e354c7b9	2026-12-26 17:35
+home/hero_knight_f1	fix	Rowan - Đi trên màn Home - Dạng 1: Squire	phần chỏm gắn phía sau, vẽ như này trông như kiểu gắn phía trước. sửa lại cho cả 4 dạng	art/Home/Walk/hero_knight_f1.png	12dbaadc7078	2026-12-26 17:26
+unit/hero_knight_f1/attack	ok	Rowan - Đánh thường - Dạng 1: Squire		art/Units/hero_knight_f1.png	e263b44dd873	2026-12-26 21:44
+unit/hero_knight_f1/idle	ok	Rowan - Đứng yên - Dạng 1: Squire		art/Units/hero_knight_f1.png	e263b44dd873	2026-12-26 21:45
+unit/hero_knight_f1/walk	ok	Rowan - Chạy - Dạng 1: Squire		art/Units/hero_knight_f1.png	e263b44dd873	2026-12-26 21:44
+unit/hero_knight_f2/attack	ok	Rowan - Đánh thường - Dạng 2: Iron Knight		art/Units/hero_knight_f2.png	bd385ab4b290	2026-12-26 21:44
+unit/hero_knight_f2/idle	ok	Rowan - Đứng yên - Dạng 2: Iron Knight		art/Units/hero_knight_f2.png	bd385ab4b290	2026-12-26 21:45
+unit/hero_knight_f2/shieldBash	ok	Rowan - Pose Shield Bash - Dạng 2: Iron Knight	anim chưa đạt. Fix lại cho cả 3 dạng.	art/Units/hero_knight_f2.png	bd385ab4b290	2026-12-26 21:44
+unit/hero_knight_f2/walk	ok	Rowan - Chạy - Dạng 2: Iron Knight		art/Units/hero_knight_f2.png	bd385ab4b290	2026-12-26 21:44
+unit/hero_knight_f3/attack	ok	Rowan - Đánh thường - Dạng 3: Royal Guardian		art/Units/hero_knight_f3.png	43d34ce0a936	2026-12-26 21:44
+unit/hero_knight_f3/idle	ok	Rowan - Đứng yên - Dạng 3: Royal Guardian		art/Units/hero_knight_f3.png	43d34ce0a936	2026-12-26 21:45
+unit/hero_knight_f3/shieldBash	ok	Rowan - Pose Shield Bash - Dạng 3: Royal Guardian		art/Units/hero_knight_f3.png	43d34ce0a936	2026-12-26 21:44
+unit/hero_knight_f3/walk	ok	Rowan - Chạy - Dạng 3: Royal Guardian		art/Units/hero_knight_f3.png	43d34ce0a936	2026-12-26 21:44
+unit/hero_knight_f4/attack	ok	Rowan - Đánh thường - Dạng 4: Dawn Paladin		art/Units/hero_knight_f4.png	1819ceeb3422	2026-12-26 21:44
+unit/hero_knight_f4/idle	ok	Rowan - Đứng yên - Dạng 4: Dawn Paladin		art/Units/hero_knight_f4.png	1819ceeb3422	2026-12-26 21:44
+unit/hero_knight_f4/shieldBash	ok	Rowan - Pose Shield Bash - Dạng 4: Dawn Paladin		art/Units/hero_knight_f4.png	1819ceeb3422	2026-12-26 21:44
+unit/hero_knight_f4/walk	ok	Rowan - Chạy - Dạng 4: Dawn Paladin		art/Units/hero_knight_f4.png	1819ceeb3422	2026-12-26 21:44

@@ -41,7 +41,7 @@ namespace SB
         public int freeSpins, paidSpinsThisWave, spinsThisWave, hitsThisWave;
         public int nudgeCharges, nudgesUsed, crestRefunds, bombCharges, bombsUsed;
         public int bannedHero = -1, favoredHero = -1;   // Ban Stamp (this wave) / Old Crown (whole camp)
-        public int lastIncome, speedBonus, keepBonus;   // gold of the wave that just began / bonuses earned by the last battle
+        public int lastIncome, speedBonus;              // gold of the wave that just began / bonus earned by the last battle
         public int pickGold;                            // Jinx: gold picked up in the current battle
         public int blankWaves;                          // waves in a row with spins but no hit
         public bool rescuedThisWave;
@@ -102,9 +102,9 @@ namespace SB
         public void BeginWave()
         {
             if (spinsThisWave > 0) blankWaves = hitsThisWave > 0 ? 0 : blankWaves + 1;
-            lastIncome = wave > 1 ? Db.WaveGoldBase + Db.WaveGoldWin + speedBonus + keepBonus : Db.StartGold;
+            lastIncome = wave > 1 ? Db.WaveGoldBase + Db.WaveGoldWin + speedBonus : Db.StartGold;
             gold += lastIncome;
-            speedBonus = keepBonus = 0;
+            speedBonus = 0;
             paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
             freeSpins = 0; spinDiscount = 0;
             // every wave comes with one free Nudge; unused ones are lost unless Spare Battery keeps them
@@ -117,12 +117,11 @@ namespace SB
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
-        /// A won battle: speed and survival bonuses for the next wave, Essence, the Chalice pays out.
+        /// A won battle: speed bonus for the next wave, Essence, the Chalice and Jinx's gold pay out.
         /// Returns the Essence gained.
-        public int WinBattle(float battleTime, int alive, int total)
+        public int WinBattle(float battleTime)
         {
             speedBonus = Mathf.RoundToInt(Db.WaveGoldSpeedMax * Mathf.Clamp01((Db.SpeedBonusZeroTime - battleTime) / (Db.SpeedBonusZeroTime - Db.SpeedBonusFullTime)));
-            keepBonus = total > 0 ? Mathf.RoundToInt(Db.WaveGoldKeepMax * alive / (float)total) : 0;
             gold += chalice; chalice = 0;
             gold += pickGold; pickGold = 0;
             int e = Db.EssenceOf(camp, wave);

@@ -15,6 +15,8 @@ namespace SB
         const float MinH = 523f;               // page height of a 9:16 phone
         const float CardW = 85f, StepX = 87f;
         static Role? filter;
+        /// The cards show the close-ups of Art/Portraits. False: the old faces (Units/<form>_face), one per form.
+        static readonly bool CardPictures = true;
 
         public static string Frame(HeroDef d) => d.role == Role.Tanker ? "card_rare" : d.role == Role.Support ? "card_epic" : "card_legendary";
 
@@ -33,8 +35,8 @@ namespace SB
 
             var head = UI.Panel(box, "panel_wood", false, "team").Px(2, 1, 356, 42);
             UI.Label(head.transform, "YOUR TEAM", 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).Px(10, 6, 93, 28);
-            UI.Icon(head.transform, "swords", 48).Px(105, 12, 16, 16);
-            UI.Label(head.transform, "Power " + Meta.TeamCp(), 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).Px(124, 6, 102, 28);
+            UI.Icon(head.transform, "swords", 84).Px(112, 7, 28, 28);
+            UI.Label(head.transform, Meta.TeamCp().ToString(), 4, Pal.Cream, TextAnchor.MiddleLeft, true, true).Px(145, 6, 80, 28);
             var change = UI.Btn(head.transform, "btn_blue", "CHANGE TEAM", () => TeamPage.Open(home, null), 3).Px(229, 5, 120, 32);
             change.LabelOf().Fill(4, 12, 4, 4);
 
@@ -53,9 +55,8 @@ namespace SB
                 float size = hero.RT().sizeDelta.x;
                 hero.C(0, 48, size, size);
                 SlotBadge(t, i, 2);
-                UI.Label(t, d.name, 3, Color.white, TextAnchor.MiddleCenter, true, true).Px(3, reelH - 36, 62, 16);
+                NameRow(t, d.name, 3, 3, reelH - 36, 62, 16, Upgradable(s), 2f);
                 UI.Label(t, "Rank " + (s?.level ?? 1), 3, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(3, reelH - 21, 62, 15);
-                if (Upgradable(s)) UpArrow(t, 48, reelH - 53);
                 if (!home.tutHeroCard && s != null && Meta.LevelUpBlock(s) == null) home.tutHeroCard = reel.RT();   // the guided first upgrade points at it
             }
 
@@ -78,6 +79,19 @@ namespace SB
         {
             var badge = UI.Panel(parent, "btn_green", false, "slot").Px(x, 3, 19, 19);
             UI.Label(badge.transform, (slot + 1).ToString(), 3, Color.white, TextAnchor.MiddleCenter, true, true).Fill(0, 4, 0, 0);
+        }
+
+        /// The name in the middle of a strip. When the hero can rank up or star up, a hopping arrow stands at the right end of the strip,
+        /// never on the picture; a long name moves left to keep clear of it.
+        static void NameRow(Transform t, string name, int scale, float x, float y, float w, float h, bool up, float inset = 0f)
+        {
+            var l = UI.Label(t, name, scale, Color.white, TextAnchor.MiddleCenter, true, true);
+            if (!up) { l.Px(x, y, w, h); return; }
+            const float A = 14f, Gap = 1f;
+            float ax = x + w - A - inset;   // the inset keeps the arrow off the frame of a narrow card
+            float nw = Mathf.Min(l.PreferredWidth() / 3f, ax - Gap - x), x0 = Mathf.Min(x + (w - nw) / 2f, ax - Gap - nw);
+            l.Px(x0 - 3f, y, nw + 6f, h);
+            UpArrow(t, ax, y + (h - A) / 2f + 1f);
         }
 
         /// The hopping arrow of a hero that can rank up or star up.
@@ -139,10 +153,22 @@ namespace SB
             var t = b.transform;
             float bw = w - 12f, bh = ch - 43f;
             var tint = MetaArt.Tint(d);
-            Ground(t, s != null ? tint : Pal.Steel, 6, 6, bw, bh);
-            float faceSize = Mathf.Min(64, bh);
-            var bust = UI.Img(t, Art.Face(d.Sprite(1 + (s?.star ?? 0) / 4)))
-                .Px(Mathf.Floor((w - faceSize) / 2), 6 + bh - faceSize, faceSize, faceSize);
+            var ground = Ground(t, s != null ? tint : Pal.Steel, 6, 6, bw, bh, false);
+            var picture = CardPictures ? Art.HeroCard(d) : null;
+            Image bust;
+            if (picture)
+            {
+                // As wide as the window, 76 high. Low windows (Change Team) cut off the top and a little of the bottom: the eyes stay in.
+                float py = bh - 76f + Mathf.Max(0f, (64f - bh) * 0.5f);
+                if (s != null) UI.Img(ground, Art.HeroCardLight).Px(0, py, bw, 76f);
+                bust = UI.Img(ground, picture).Px(0, py, bw, 76f);
+            }
+            else
+            {
+                float faceSize = Mathf.Min(bw, bh);
+                bust = UI.Img(ground, Art.Face(d.Sprite(1 + (s?.star ?? 0) / 4)))
+                    .Px((bw - faceSize) / 2, bh - faceSize, faceSize, faceSize);
+            }
             float ny = 6f + bh;
             if (s == null)
             {
@@ -152,7 +178,7 @@ namespace SB
                 UI.Label(t, "Clear Camp " + d.unlock, 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Px(4, ny + 17f, w - 8f, 13);
                 return b;
             }
-            UI.Label(t, d.name, 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, ny + 1f, w - 8f, 18);
+            NameRow(t, d.name, 4, 4, ny + 1f, w - 8f, 18, !pick && Upgradable(s));
             UI.Label(t, "Rank " + s.level, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true).Px(8, ny + 18f, 48, 14);
             var star = MetaArt.Small(t, MetaArt.StarIcon(s.star), s.star > 0 ? (Color?)null : Pal.Steel); star.Px(w - 32f, ny + 18f, 14, 14);
             UI.Label(t, MetaArt.StarsInTier(s.star).ToString(), 3, s.star > 0 ? Color.white : Pal.Grey, TextAnchor.MiddleRight, true, true).Px(w - 19f, ny + 18f, 11, 14);
@@ -160,17 +186,18 @@ namespace SB
             MetaArt.Small(chip.transform, MetaUi.RoleIcon(d.role)).C(0, 0, 42, 42);
 
             if (pick && d.id == TeamPage.InId) Edge(t, w, ch, Color.white);
-            if (!pick && Upgradable(s)) UpArrow(t, w - 20f, 6f + bh - 16f);
             return b;
         }
 
-        /// The coloured ground behind a hero: bright, with a spot of light and a darker floor.
-        static void Ground(Transform t, Color tint, float x, float y, float w, float h)
+        /// The coloured ground behind a hero. A hero drawn whole stands on a darker floor with a shadow under the feet; a head and shoulders has neither.
+        static Transform Ground(Transform t, Color tint, float x, float y, float w, float h, bool floor = true)
         {
             var g = UI.Round(t, tint, "ground").Px(x, y, w, h);
             g.gameObject.AddComponent<Mask>();
+            if (!floor) return g.transform;
             UI.Solid(g.transform, MetaArt.Shade(tint, -0.22f)).Px(0, Mathf.Round(h * 0.72f), w, h - Mathf.Round(h * 0.72f));
             UI.Img(g.transform, Art.World("Props/shadow")).Px(w * 0.1f, h * 0.68f, w * 0.8f, w * 0.26f).color = new Color(1f, 1f, 1f, 0.3f);
+            return g.transform;
         }
 
         static void Edge(Transform t, float w, float h, Color c)

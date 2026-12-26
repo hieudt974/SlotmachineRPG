@@ -228,7 +228,7 @@ namespace SB
     /// What the slot test scene needs from the run: the same spin as in a run, with a purse and a field that never fill up.
     public partial class RunController
     {
-        public bool TestIdle => phase == RunPhase.Ready && !spinning && !sellMode && !bombMode && !dragging && downPiece == null && Popup.open.Count == 0;
+        public bool TestIdle => phase == RunPhase.Ready && !spinning && !sellMode && !bombMode && !dragging && downPiece == null && Popup.open.Count == 0 && !CutIn.On;
         /// The last spin had the slow last reel.
         public bool TestWasSlow => lastSpotlight == run.slot.spinsThisRun;
 

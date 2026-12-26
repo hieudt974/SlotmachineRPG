@@ -5,6 +5,7 @@
 #        powershell -File Tools\dev\autotest.ps1 -Scene SlotTest -Out shots_slot  -> every kind of spin in the slot test scene
 #        powershell -File Tools\dev\autotest.ps1 -Scene SlotTest -Cases all  -> every case and control of the slot card test (about 90 s)
 #                                                 -Cases "Twin Cherries": only the cases with this in their title, picture by picture
+#        powershell -File Tools\dev\autotest.ps1 -Scene CutInTest -Out shots_cutinlab  -> four moments of every evolution cut-in and the controls of its test screen (1 min)
 #        powershell -File Tools\dev\autotest.ps1 -Scene BattleTest  -> scripted check of every hero / enemy in the battle test scene
 param([int]$Camps = 2, [int]$From = 1, [switch]$Wide, [switch]$Quick, [string]$Scene = "", [string]$Cases = "", [string]$Out = "shots", [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.0.85f2\Editor\Unity.exe")
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path

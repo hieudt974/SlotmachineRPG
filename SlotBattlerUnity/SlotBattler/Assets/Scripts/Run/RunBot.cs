@@ -123,6 +123,12 @@ namespace SB
         {
             if (!run.slot.hasBoard || bombMode) return;
             bool want = run.spinsThisWave == 0;
+            if (want && run.BombUnlocked)
+            {   // no Bomb on the symbols of the last wave
+                bombTool.onClick.Invoke();
+                if (bombMode || bombTool.interactable) { ap.Log("wave " + run.wave + ": the bomb works before the first spin FAILED"); AutoPlay.Errors++; bombMode = false; }
+                else if (run.bombCharges > 0) ap.Log("wave " + run.wave + ": the bomb waits for the first spin ok");
+            }
             foreach (var im in sym)
                 if ((im.material == Art.GreyUI) != want) { ap.Log("wave " + run.wave + ", spins " + run.spinsThisWave + ": reels " + (want ? "not grey" : "still grey") + " FAILED"); AutoPlay.Errors++; return; }
         }
@@ -248,9 +254,12 @@ namespace SB
                 }
                 case RunPhase.WaveEnd:
                 {
-                    if (run.wave != 1 && run.wave != 5) break;
-                    if (botBattleShots < 10) { botBattleShots = 10; botBattleT = Time.realtimeSinceStartup; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_end_wait"); }
-                    else if (botBattleShots == 10 && Time.realtimeSinceStartup - botBattleT > 1.3f) { botBattleShots = 11; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_end_home"); }
+                    if (run.wave != 1 && run.wave != 5 && run.wave != run.camp.waves) break;
+                    // the team celebrates, then the banner, then everybody is back at the start
+                    if (botBattleShots < 10) { botBattleShots = 10; botBattleT = Time.realtimeSinceStartup; }
+                    float[] when = { 0.35f, 0.6f, 0.85f, 1.1f, CheerTime + 0.4f, CheerTime + WaveEndWait + 0.25f };
+                    int shot = botBattleShots - 10;
+                    if (shot < when.Length && Time.realtimeSinceStartup - botBattleT > when[shot]) { botBattleShots++; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_end" + shot); }
                     break;
                 }
                 case RunPhase.Cards:

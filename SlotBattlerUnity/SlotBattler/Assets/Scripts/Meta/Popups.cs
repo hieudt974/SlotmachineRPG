@@ -222,12 +222,9 @@ namespace SB
             var bg = UI.Panel(parent, "panel_inset", false, "reward");
             var rt = bg.RT();
             rt.sizeDelta = new Vector2(size, size);
-            bool unit = (r.type == "hero" || r.type == "soul") && !string.IsNullOrEmpty(r.heroId);
-            if (unit)
-            {
-                Portrait(rt, Db.Hero(r.heroId).sprite, size - 26f).Pin(0.5f, 0.5f, 0f, 8f);
-                if (r.type == "soul") UI.Icon(rt, "soul", 48).TL(8, 8, 48, 48);
-            }
+            bool unit = !string.IsNullOrEmpty(r.heroId);
+            if (unit && r.type == "hero") Portrait(rt, Db.Hero(r.heroId).sprite, size - 26f).Pin(0.5f, 0.5f, 0f, 8f);
+            else if (unit && r.type == "soul") MetaArt.ShardIcon(rt, Db.Hero(r.heroId), 108f).Pin(0.5f, 0.5f, 0f, 14f);
             else UI.Icon(rt, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 12f);
             string amt = r.type == "hero" ? "Heroes" : "x" + UI.Num(r.amount);
             UI.Label(rt, amt, 3, Color.white, TextAnchor.MiddleCenter, true, true).BottomBar(8, 44, 4, 4);
@@ -277,9 +274,9 @@ namespace SB
         }
 
         /// Shows what a chest contains without granting anything.
-        public static void Preview(string title, IList<Reward> rewards, string note)
+        public static void Preview(string title, IList<Reward> rewards, string note, Action onClose = null)
         {
-            Open(title, rewards, null, note, false);
+            Open(title, rewards, onClose, note, false);
         }
 
         static void Open(string title, IList<Reward> rewards, Action onClose, string note, bool granted)
@@ -351,10 +348,10 @@ namespace SB
             {
                 case "heroes": return "Spend Gold and Upgrade Books to raise the rank of your heroes. They get stronger in every battle!";
                 case "speed2": return "Turn on x2 in battle to make fights run twice as fast.";
-                case "summon": return "Use Summon Keys to get Souls. Souls raise the stars and the rank cap of your heroes.";
+                case "summon": return "Use Summon Keys to get Shards. Shards raise the stars and the rank cap of your heroes.";
                 case "bomb": return "Once per wave, blow up every copy of one symbol on the slot machine. New ones drop in.";
                 case "quests": return "Complete daily quests and achievements to earn lots of rewards.";
-                case "login": return "Log in every day for gifts. Day 7 gives 5 Souls!";
+                case "login": return "Log in every day for gifts. Day 7 gives 5 Shards!";
                 case "patrol": return "Your team gathers Gold and Upgrade Books on its own, even while you are away.";
                 default: return "";
             }
@@ -467,7 +464,7 @@ namespace SB
             var p = new Popup("DAILY CHECK-IN", 1000, 1080, field: true);
             p.onClose = onClose;
             var body = p.body;   // 940 wide
-            UI.Label(body, "Log in every day for gifts. Day 7 gives 5 Souls!", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 92, 10, 10);
+            UI.Label(body, "Log in every day for gifts. Day 7 gives 5 Shards!", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TopBar(4, 92, 10, 10);
 
             bool can = Meta.CanClaimLogin();
             int idx = Meta.LoginIndex();
@@ -495,7 +492,7 @@ namespace SB
                 }
                 else
                 {
-                    if (r.type == "soul") MetaArt.SoulIcon(ct, Db.Hero(r.heroId), 126f).Pin(0.5f, 0.5f, 0f, 2f);
+                    if (r.type == "soul") MetaArt.ShardIcon(ct, Db.Hero(r.heroId), 126f).Pin(0.5f, 0.5f, 0f, 2f);
                     else UI.Icon(ct, Meta.RewardIcon(r), 96).Pin(0.5f, 0.5f, 0f, 2f);
                     UI.Label(ct, "x" + UI.Num(r.amount), 3, Pal.Ink, TextAnchor.MiddleCenter, true).BC(0, 20, cw - 20f, 44);
                 }
@@ -598,7 +595,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1330, field: FieldSkin.InCamp);
+            var p = new Popup("SETTINGS", 960, 1454, field: FieldSkin.InCamp);
             Build(p);
         }
 
@@ -622,6 +619,14 @@ namespace SB
                 Sfx.RefreshMusic();
                 Build(p);
             });
+            y += 124f;
+            Toggle(body, y, "Show FPS (debug)", Save.D.showFps, () =>
+            {
+                Save.D.showFps = !Save.D.showFps;
+                Save.Write();
+                FpsCounter.Refresh();
+                Build(p);
+            }, "fpsToggle");
             y += 136f;
 
             UI.Solid(body, Pal.Steel).TopBar(y, 6, 10, 10);
@@ -682,6 +687,7 @@ namespace SB
                 UI.Toast("All features unlocked");
             });
             add("btn_yellow", "Card effects test", () => Game.I.StartSlotLab());
+            add("btn_yellow", "Cut-in test", () => Game.I.StartCutInLab());
             ClearDataButton(body).TL(0f, y + ((n + 1) / 2) * (bh + gap), 2 * bw + 20f, bh);
         }
 
@@ -699,9 +705,9 @@ namespace SB
             return b;
         }
 
-        static void Toggle(Transform body, float y, string text, bool on, Action onClick)
+        static void Toggle(Transform body, float y, string text, bool on, Action onClick, string name = "toggle")
         {
-            var row = UI.Panel(body, "panel_inset", false, "toggle");
+            var row = UI.Panel(body, "panel_inset", false, name);
             row.TopBar(y, 112);
             UI.Label(row.transform, text, 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).LC(36, 0, 500, 60);
             UI.Btn(row.transform, on ? "btn_green" : "btn_grey", on ? "ON" : "OFF", onClick, 3).RC(20, 0, 220, 88);

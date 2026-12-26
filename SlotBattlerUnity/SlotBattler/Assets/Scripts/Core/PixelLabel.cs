@@ -6,7 +6,12 @@ namespace SB
 {
     public class PixelFont
     {
-        public struct Glyph { public int x, y, w, h, xo, yo, adv; }
+        /// o*: the same letter grown to its outline, one solid shape.
+        public struct Glyph
+        {
+            public int x, y, w, h, xo, yo, adv, ox, oy, ow, oh, oxo, oyo;
+            public Glyph Outline => new Glyph { x = ox, y = oy, w = ow, h = oh, xo = oxo, yo = oyo, adv = adv };
+        }
         /// Canvas units per font pixel for a label of scale 1 (capitals are 20 font pixels tall).
         public const float Unit = 0.44f;
         public Texture2D tex;
@@ -32,11 +37,12 @@ namespace SB
                 for (int i = 1; i < lines.Length; i++)
                 {
                     var p = lines[i].Trim().Split(' ');
-                    if (p.Length < 8) continue;
+                    if (p.Length < 14) continue;
                     f.glyphs[int.Parse(p[0])] = new Glyph
                     {
                         x = int.Parse(p[1]), y = int.Parse(p[2]), w = int.Parse(p[3]), h = int.Parse(p[4]),
-                        xo = int.Parse(p[5]), yo = int.Parse(p[6]), adv = int.Parse(p[7])
+                        xo = int.Parse(p[5]), yo = int.Parse(p[6]), adv = int.Parse(p[7]),
+                        ox = int.Parse(p[8]), oy = int.Parse(p[9]), ow = int.Parse(p[10]), oh = int.Parse(p[11]), oxo = int.Parse(p[12]), oyo = int.Parse(p[13])
                     };
                 }
             }
@@ -59,6 +65,8 @@ namespace SB
     {
         [SerializeField] string m_Text = "";
         public int scale = 3;
+        public float size;          // > 0: capitals are 0.74 x size canvas units tall, instead of scale (the home screen)
+        public string face;         // font resource, null = the regular or bold label font
         public TextAnchor align = TextAnchor.MiddleCenter;
         public bool wrap = true;
         public bool bold;
@@ -70,9 +78,9 @@ namespace SB
         static readonly List<List<G>> lines = new List<List<G>>();
         static readonly List<int> lineW = new List<int>();
 
-        PixelFont Font => PixelFont.Get(bold ? "font_pxb" : "font_px");
+        PixelFont Font => PixelFont.Get(face ?? (bold ? "font_pxb" : "font_px"));
         /// Canvas units per font pixel.
-        float U => Mathf.Max(1, scale) * PixelFont.Unit;
+        float U => size > 0f ? size * 0.037f : Mathf.Max(1, scale) * PixelFont.Unit;
         public override Texture mainTexture => Font.tex ? Font.tex : (Texture)Texture2D.whiteTexture;
 
         public string text
@@ -145,13 +153,6 @@ namespace SB
             return Mathf.Ceil(m * U);
         }
 
-        static readonly Vector2[] OutlineDirs =
-        {
-            // thicker below: the letters stand on their own shadow
-            new Vector2(0, -1.9f), new Vector2(-0.75f, -1.5f), new Vector2(0.75f, -1.5f), new Vector2(-1, -0.4f), new Vector2(1, -0.4f),
-            new Vector2(-0.8f, 0.6f), new Vector2(0.8f, 0.6f), new Vector2(0, 1),
-        };
-
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
@@ -178,23 +179,20 @@ namespace SB
             float k = font.texels;
             float tw = font.tex.width / k, th = font.tex.height / k;   // atlas size in font pixels
             Color32 oc = outlineColor; oc.a = (byte)(oc.a * color.a);
-            float ot = Mathf.Max(2.4f, scale * 1.15f);                           // outline thickness in canvas units
-            int passes = outline ? OutlineDirs.Length + 1 : 1;
             const float m = 1f;                                        // quad margin in font pixels (keeps edge anti-aliasing)
-            for (int p = 0; p < passes; p++)
+            for (int p = outline ? 0 : 1; p < 2; p++)                  // all outlines first, the letters on top
             {
-                bool main = p == passes - 1;
-                float ox = main ? 0f : OutlineDirs[p].x * ot, oy = main ? 0f : OutlineDirs[p].y * ot;
+                bool main = p == 1;
                 for (int li = 0; li < lines.Count; li++)
                 {
                     float lw = lineW[li] * sc;
                     float x0 = ha == 0 ? r.xMin : ha == 1 ? r.center.x - lw / 2f : r.xMax - lw;
-                    x0 = Mathf.Round(x0) + ox;
-                    float y0 = top - li * lh * sc + oy;
+                    x0 = Mathf.Round(x0);
+                    float y0 = top - li * lh * sc;
                     var line = lines[li];
                     for (int gi = 0; gi < line.Count; gi++)
                     {
-                        var g = line[gi].g;
+                        var g = main ? line[gi].g : line[gi].g.Outline;
                         if (g.w == 0 || g.h == 0) continue;
                         float gx = x0 + (line[gi].x + g.xo - m) * sc;
                         float gy = y0 - (g.yo - m) * sc;
