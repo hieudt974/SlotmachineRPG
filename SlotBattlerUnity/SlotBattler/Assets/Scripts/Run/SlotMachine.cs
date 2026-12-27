@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SB
 {
     /// One paid line: the hero it summons, at which level and how many of it (cards add copies).
-    public struct LineHit { public int line; public int hero; public int level; public int count; }
+    public struct LineHit { public int line; public int hero; public int level; public int count; public bool clover; }     // clover: this line used up the Four-Leaf Clover
 
     public enum SlotForce { None, Hit, NudgeBoard, Miss }
 
@@ -15,7 +15,7 @@ namespace SB
     public class SlotStep
     {
         public StepKind kind;
-        public string card;                 // id of the card that caused it (null = the player)
+        public string card;                 // id of the card that caused it (null = the machine itself or the player)
         public int[] board;
         public bool[] changed;
         public List<LineHit> hits;
@@ -34,9 +34,9 @@ namespace SB
 
     /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
     /// into a Joker with a small independent chance. 3 in a line (8 lines) summons the hero.
-    /// A missed spin can be rescued by the hidden pity rules, then by the player's cards.
-    /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom comes back on top.
-    /// Once per wave a Bomb blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
+    /// A missed spin can be rescued by the hidden pity rules, then by the player's cards, then by the Nudge: once per wave the machine
+    /// pushes one column one cell down (the symbol at the bottom comes back on top) when that makes a line.
+    /// The player's own tool is the Bomb: once per wave it blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
     /// A line pays once; it pays again when another symbol moved into it, even one of the same hero.
     /// Cell index = row * 3 + reel.
     public class SlotMachine
@@ -70,9 +70,6 @@ namespace SB
         public SlotScript script;                    // card test only: set = these results come up and nothing is rescued by pity
         // dev stats (balance bot): spins that hit on their own, by pity, by a card
         public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
-        /// A nudge that would make a new line on the current board (UI hint).
-        public bool hintValid; public int hintIndex;
-
         readonly RunState run;
         System.Random Rng => run.rng;
         bool x2;                                     // the spin being resolved was doubled (X2)
@@ -182,12 +179,13 @@ namespace SB
                 if (LineHero(board, l) >= 0 && paid[l].Contains(Trio(ids, l))) foreach (int c in Lines[l]) marked[c] = true;
         }
 
-        /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero
-        /// as the previous hit), Resonant Anvil (4+ cells of that hero), Four-Leaf Clover (line through the clover),
-        /// X2 (everything doubled). A golden spin summons at level 3.
+        /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero as the previous hit,
+        /// once per wave), Resonant Anvil (4+ cells of that hero, once per wave), Four-Leaf Clover (all lines through the clover that win together,
+        /// then it is used up), Royal Contract (first line of its hero in the wave), X2 (everything doubled). A golden spin summons at level 3, Militia adds levels.
         List<LineHit> Collect()
         {
             var hits = new List<LineHit>();
+            int cloverCell = run.cloverCell, level = (golden ? 3 : 1) + run.Count("slot_militia");
             for (int l = 0; l < 8; l++)
             {
                 if (!Pays(board, ids, l)) continue;
@@ -197,17 +195,19 @@ namespace SB
                 if (hero == Joker) hero = RollHero(HeroChances());
                 int count = 1;
                 if (joker && run.Has("slot_wildcard")) count++;
-                if (hero == run.lastHitHero && run.Has("slot_echo_lantern")) count++;
-                if (run.Has("slot_resonant_anvil"))
+                if (hero == run.lastHitHero && !run.lanternUsed && run.Has("slot_echo_lantern")) { count++; run.lanternUsed = true; }
+                if (!run.anvilUsed && run.Has("slot_resonant_anvil"))
                 {
                     int n = 0;
                     foreach (int s in board) if (s == hero) n++;
-                    if (n >= 4) count++;
+                    if (n >= 4) { count++; run.anvilUsed = true; }
                 }
-                if (run.cloverCell >= 0 && (L[0] == run.cloverCell || L[1] == run.cloverCell || L[2] == run.cloverCell)) count += 2;
+                bool clover = cloverCell >= 0 && (L[0] == cloverCell || L[1] == cloverCell || L[2] == cloverCell);
+                if (clover) { count += 2; run.cloverCell = -1; }      // gone until the next wave, but the other lines of this board still get it
+                if (hero == run.contractHero && !run.contractUsed && run.Has("slot_royal_contract")) { count += 2; run.contractUsed = true; }
                 if (x2) count *= 2;
                 run.lastHitHero = hero;
-                hits.Add(new LineHit { line = l, hero = hero, level = golden ? 3 : 1, count = count });
+                hits.Add(new LineHit { line = l, hero = hero, level = level, count = count, clover = clover });
                 paid[l].Add(Trio(ids, l));
             }
             RefreshMarks();
@@ -219,15 +219,11 @@ namespace SB
 
         static bool[] All(bool v) { var a = new bool[9]; for (int i = 0; i < 9; i++) a[i] = v; return a; }
 
-        /// After every change: is there one nudge that makes a new line?
-        void FindHint()
+        /// The column that makes a new line when it is pushed one cell down, -1 = none.
+        int NudgeColumn()
         {
-            hintValid = false;
-            if (!hasBoard) return;
-            for (int col = 0; col < 3; col++)
-            {
-                if (NewLines(Shifted(board, col), Shifted(ids, col)) > 0) { hintValid = true; hintIndex = col; return; }
-            }
+            for (int col = 0; col < 3; col++) if (NewLines(Shifted(board, col), Shifted(ids, col)) > 0) return col;
+            return -1;
         }
 
         /// The cells after pushing a column one cell down.
@@ -312,7 +308,7 @@ namespace SB
             bool lastHope = run.LastHope;
             x2 = run.x2Armed;
             bool paidSpin = run.PaySpin();
-            run.x2Armed = false; run.fangReady = false;
+            run.x2Armed = false;
             int n = run.spinsThisWave;
             golden = run.Has("slot_golden_lever") && spinsThisRun % 5 == 0;
 
@@ -341,7 +337,7 @@ namespace SB
             var hits = Collect();
             steps.Add(Snap(StepKind.Spin, null, All(true), hits));
             bool hit = hits.Count > 0, card = false;
-            if (!hit) { MissCards(steps, n); hit = card = steps[steps.Count - 1].hits.Count > 0; }
+            if (!hit) { MissCards(steps, n); AutoTools(steps); hit = card = steps[steps.Count - 1].hits.Count > 0; }
             if (hit) HitCards(steps, firstHitOfWave);
 
             // bookkeeping
@@ -356,18 +352,9 @@ namespace SB
             else
             {
                 if (paidSpin) { missStreak++; if (missStreak > statMaxMissStreak) statMaxMissStreak = missStreak; }
-                run.chalice = 0;
                 if (run.Has("slot_rewind_clock")) run.spinDiscount = 25;
-                if (run.Has("slot_echo_mirror"))
-                {
-                    var cnt = new int[6];
-                    foreach (int s in board) cnt[s]++;
-                    for (int h = 0; h < 5; h++) if (cnt[h] >= 4) { run.GainEssence(1); break; }
-                }
-                run.fangReady = run.Has("slot_crooked_fang") && !run.fangUsed;
             }
             x2 = false;
-            FindHint();
             return steps;
         }
 
@@ -389,31 +376,54 @@ namespace SB
                 for (int r = 0; r < 3; r++) { ch[r * 3 + 2] = board[r * 3 + 2] != board[r * 3]; Put(r * 3 + 2, board[r * 3]); }
                 steps.Add(Snap(StepKind.Patch, "slot_twin_cherries", ch, Collect()));
             }
-            if (!Done() && run.Has("slot_copycap"))
+            if (!Done() && !run.copycapUsed && run.Has("slot_copycap"))
                 for (int r = 0; r < 3; r++)
                 {
                     int a = board[r * 3], c = board[r * 3 + 2];
                     if (a != c && a != Joker && c != Joker) continue;
                     var ch = new bool[9]; ch[r * 3 + 1] = true;
-                    Put(r * 3 + 1, a != Joker ? a : c);
+                    Put(r * 3 + 1, a != Joker ? a : c); run.copycapUsed = true;
                     steps.Add(Snap(StepKind.Patch, "slot_copycap", ch, Collect()));
                     break;
                 }
-            if (!Done() && run.Has("slot_magic_lamp") && !run.lampUsed)
+            if (!Done() && !run.fangUsed && run.Has("slot_crooked_fang"))
             {
-                FindHint();
-                if (hintValid)
-                {
-                    run.lampUsed = true;
-                    var st = Shift(hintIndex);
-                    st.card = "slot_magic_lamp";
-                    steps.Add(st);
-                }
+                int cell = FangCell();
+                if (cell >= 0) steps.Add(Fang(cell));
             }
         }
 
-        /// Cards that react to a hit: Witch's Torch spins the other cells again, Double Ledger drops new symbols into the
-        /// paid cells.
+        /// Still a miss after the cards: the machine nudges a column when that makes a line (the last Nudge of a wave with Magic Lamp is the one
+        /// of the card), else the bomb of Powder Keg goes off.
+        void AutoTools(List<SlotStep> steps)
+        {
+            if (steps[steps.Count - 1].hits.Count > 0) return;
+            int col = run.nudgeCharges > 0 ? NudgeColumn() : -1;
+            if (col >= 0)
+            {
+                bool lamp = run.nudgeCharges == 1 && run.Has("slot_magic_lamp");
+                run.nudgeCharges--;
+                var st = Push(col);
+                if (lamp) st.card = "slot_magic_lamp";
+                steps.Add(st);
+            }
+            else if (!run.kegUsed && run.Has("slot_powder_keg"))
+            {
+                run.kegUsed = true;
+                steps.Add(Blast(CommonSymbol(), "slot_powder_keg"));
+            }
+        }
+
+        /// The hero with the most copies on the board, the first one on a tie. Jokers are never blown up by themselves.
+        int CommonSymbol()
+        {
+            var n = new int[6]; foreach (int s in board) if (s != Joker) n[s]++;
+            int best = board[0]; foreach (int s in board) if (n[s] > n[best]) best = s;
+            return best;
+        }
+
+        /// Cards that react to a hit: Witch's Torch spins the other cells again, Double Ledger clears every paid line and
+        /// drops new symbols, again and again as long as the drop makes a line (no limit).
         void HitCards(List<SlotStep> steps, bool firstHitOfWave)
         {
             var w = HeroChances();
@@ -427,10 +437,18 @@ namespace SB
                 }
                 if (any) steps.Add(Snap(StepKind.Respin, "slot_witch_torch", ch, Collect()));
             }
-            if (run.Has("slot_double_ledger"))
-            {
-                steps.Add(Drop((bool[])marked.Clone(), StepKind.Cascade, "slot_double_ledger"));
-            }
+            Cascade(steps);
+        }
+
+        /// Double Ledger works on the first spin of a wave that wins, whatever made its lines (a card, the Nudge, a Bomb), and on all that this
+        /// spin still wins later. Grand Ledger works on every spin.
+        void Cascade(List<SlotStep> steps)
+        {
+            if (run.ledgerSpin == 0) run.ledgerSpin = run.spinsThisWave;
+            bool grand = run.Has("slot_grand_ledger");
+            if (!grand && !(run.ledgerSpin == run.spinsThisWave && run.Has("slot_double_ledger"))) return;
+            do steps.Add(Drop((bool[])marked.Clone(), StepKind.Cascade, grand ? "slot_grand_ledger" : "slot_double_ledger"));
+            while (steps[steps.Count - 1].hits.Count > 0);
         }
 
         /// Clear some cells: what stays falls to the bottom of its column, new symbols enter from the top.
@@ -455,8 +473,9 @@ namespace SB
             return st;
         }
 
-        // ------------------------------------------------------------------ nudge
-        SlotStep Shift(int col)
+        // ------------------------------------------------------------------ nudge, bomb, swap
+        /// Push a column one cell down, the bottom symbol comes back on top.
+        public SlotStep Push(int col)
         {
             var ch = new bool[9];
             for (int r = 0; r < 3; r++) ch[r * 3 + col] = true;
@@ -466,45 +485,36 @@ namespace SB
             return st;
         }
 
-        /// Push a column one cell down, the bottom symbol comes back on top. The caller spends the charge first.
-        public SlotStep Nudge(int col)
-        {
-            var st = Shift(col);
-            run.fangReady = false;
-            run.NudgeDone(st.hits.Count > 0);
-            FindHint();
-            return st;
-        }
-
-        // ------------------------------------------------------------------ bomb
-        /// Blow up every copy of a symbol. The caller spends the charge first.
-        public SlotStep Bomb(int symbol)
+        SlotStep Blast(int symbol, string card)
         {
             var gone = new bool[9];
             for (int i = 0; i < 9; i++) gone[i] = board[i] == symbol;
-            run.fangReady = false;
-            var st = Drop(gone, StepKind.Bomb, null);
-            run.BombDone(st.hits.Count > 0);
-            FindHint();
-            return st;
+            return Drop(gone, StepKind.Bomb, card);
         }
 
-        /// Crooked Fang: once per wave, after a miss, swap one cell with the center.
-        public SlotStep Fang(int cell)
+        /// The player blows up every copy of a symbol. The caller spends the charge first. Returns the bomb, then what Double Ledger makes of its lines.
+        public List<SlotStep> Bomb(int symbol)
         {
-            run.fangReady = false;
+            var steps = new List<SlotStep> { Blast(symbol, null) };
+            bool hit = steps[0].hits.Count > 0;
+            run.BombDone(hit);
+            if (hit) Cascade(steps);
+            return steps;
+        }
+
+        /// Crooked Fang: once per wave a cell changes places with the center.
+        SlotStep Fang(int cell)
+        {
             run.fangUsed = true;
             var ch = new bool[9]; ch[cell] = ch[Center] = true;
             Swap(board, cell); Swap(ids, cell);
             var st = Snap(StepKind.Patch, "slot_crooked_fang", ch, Collect());
             st.swapCell = cell;
-            if (st.hits.Count > 0) run.hitsThisWave++;
-            FindHint();
             return st;
         }
 
-        /// The cell whose swap with the center makes a line (Crooked Fang hint), -1 = none.
-        public int FangHint()
+        /// The cell whose swap with the center makes a line, -1 = none.
+        int FangCell()
         {
             for (int c = 0; c < 9; c++)
             {

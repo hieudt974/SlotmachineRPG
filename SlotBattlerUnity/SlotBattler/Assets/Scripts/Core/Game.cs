@@ -208,6 +208,7 @@ namespace SB
                 if (run) { run.Dispose(); run = null; }
                 SlotLab.Close();
                 CutInLab.Close();
+                BattleSandbox.Close();
                 EndLoading();
                 if (home) Destroy(home.gameObject);
                 home = UI.Rect(screenLayer, "Home").Fill().gameObject.AddComponent<HomeScreen>();
@@ -242,6 +243,18 @@ namespace SB
             });
         }
 
+        /// Debug: any heroes against any enemies.
+        public void StartBattleTest()
+        {
+            Transition(() =>
+            {
+                Tutorial.Clear();
+                Popup.CloseAll();
+                if (home) { Destroy(home.gameObject); home = null; }
+                BattleSandbox.Begin();
+            });
+        }
+
         /// Debug: forget everything and start over with the tutorial, as on the first launch.
         public void ClearDataAndRestart() => StartRun(1, true);
 
@@ -256,6 +269,7 @@ namespace SB
                 if (run) { run.Dispose(); run = null; }
                 SlotLab.Close();
                 CutInLab.Close();
+                BattleSandbox.Close();
                 EndLoading();
                 if (wipe)
                 {   // only now: the old screen is gone and cannot write into the new save any more

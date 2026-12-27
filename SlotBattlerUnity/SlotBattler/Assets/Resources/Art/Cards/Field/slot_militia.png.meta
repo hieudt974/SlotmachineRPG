@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: f473971bad1c80d40a45add4232584fb
+guid: 882a3aead8cd28e479993c0956628cf1
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -111,7 +111,7 @@ TextureImporter:
     maxTextureSize: 4096
     resizeAlgorithm: 0
     textureFormat: 50
-    textureCompression: 0
+    textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -138,6 +138,6 @@ TextureImporter:
     nameFileIdTable: {}
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
-  userData: toon202612260217
+  userData: 
   assetBundleName: 
   assetBundleVariant: 

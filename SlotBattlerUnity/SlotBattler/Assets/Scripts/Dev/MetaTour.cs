@@ -8,11 +8,11 @@ using UnityEngine.UI;
 namespace SB
 {
     /// Walks through the hero and summon screens by tapping the real buttons, checks the rules behind every tap and takes
-    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide, =replay, =home, =views, =upgrade, =cutins, =small for one part).
+    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide, =replay, =home, =views, =upgrade, =cutins, =small, =battletest for one part).
     public static class MetaTour
     {
         static string Mode => Environment.GetEnvironmentVariable("SB_AUTOPLAY_META");
-        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide" || Mode == "rewards" || Mode == "replay" || Mode == "home" || Mode == "views" || Mode == "upgrade" || Mode == "cutins" || Mode == "small";
+        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide" || Mode == "rewards" || Mode == "replay" || Mode == "home" || Mode == "views" || Mode == "upgrade" || Mode == "cutins" || Mode == "small" || Mode == "battletest";
         static AutoPlay bot;
         static int failed, passed, pressed;      // pressed: buttons that shrank around their middle
 
@@ -103,6 +103,7 @@ namespace SB
             if (Mode == "quests") { yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
             if (Mode == "rewards") { yield return Rewards(home); yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
             if (Mode == "small") { yield return Small(home); End(finish); yield break; }
+            if (Mode == "battletest") { yield return BattleTest(home); End(finish); yield break; }
             if (Mode == "views") { yield return Views(home); End(finish); yield break; }
             if (Mode == "cutins") { yield return CutIns(); End(finish); yield break; }
             if (Mode == "upgrade") { yield return Upgrades(home); End(finish); yield break; }
@@ -285,7 +286,7 @@ namespace SB
             bot.Resize(was); yield return Wait(0.2f); Check("all camps shown", Db.Camps.Count == 7 && home.viewCamp == 7);
         }
 
-        /// The cut-ins of all evolutions: four moments of each, then one that plays through, one that is skipped, one on every kind of phone.
+        /// The cut-ins of all evolutions: four moments of each, then one that plays through, one that is tapped, one on every kind of phone.
         /// SB_AUTOPLAY_CUTINS=knight,mage: only these.
         static IEnumerator CutIns()
         {
@@ -313,14 +314,14 @@ namespace SB
             Check("only one at a time", !CutIn.Play(k, 3, null));
             while (!done && Time.realtimeSinceStartup - t0 < 8f) yield return null;
             Check("plays to its end", done && beats == 1 && !CutIn.On, (Time.realtimeSinceStartup - t0).ToString("0.00") + " s for " + len.ToString("0.00"));
-            // a tap anywhere skips it
-            done = false; CutIn.Play(k, 4, () => done = true); yield return Wait(0.4f); t0 = Time.realtimeSinceStartup;
+            // a tap does not cut it short
+            done = false; CutIn.Play(k, 4, () => done = true); float whole = CutIn.I.Len; yield return Wait(0.4f); t0 = Time.realtimeSinceStartup;
             var data = new PointerEventData(EventSystem.current) { position = new Vector2(540, 300) }; var hits = new List<RaycastResult>();
             foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
             var top = hits.Count > 0 ? hits[0].gameObject.GetComponentInParent<CutIn>() : null; Check("it takes the taps", top);
-            if (top) ExecuteEvents.Execute(top.gameObject, data, ExecuteEvents.pointerDownHandler);
-            while (!done && Time.realtimeSinceStartup - t0 < 5f) yield return null;
-            Check("a tap skips it", done && Time.realtimeSinceStartup - t0 < 0.4f, (Time.realtimeSinceStartup - t0).ToString("0.00") + " s");
+            if (top) { ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, data, ExecuteEvents.pointerDownHandler); ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, data, ExecuteEvents.pointerClickHandler); }
+            while (!done && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            Check("a tap does not skip it", done && Time.realtimeSinceStartup - t0 > whole - 0.6f, (Time.realtimeSinceStartup - t0).ToString("0.00") + " s");
             int was = bot.Tall;
             foreach (int tall in new[] { 1800, 2400, 2640 })
             {
@@ -360,6 +361,33 @@ namespace SB
             bot.Shot("joker"); Check("the mouth of the Joker stays still", still); Tutorial.Clear();
             Tap("settings again", Named("settings")); yield return Wait(0.3f); Tap("FPS off", Fps()); yield return Wait(0.2f);
             Check("FPS gone", !UnityEngine.Object.FindFirstObjectByType<FpsCounter>()); Popup.CloseAll();
+        }
+
+        /// The battle test as on a phone: open it from the settings, place, fight, look at the previews, leave in the middle of a fight, twice.
+        static IEnumerator BattleTest(HomeScreen home)
+        {
+            // the energy clock moves by itself
+            string Saved() => System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(Save.D), "\"energyTs\":\\d+", "");
+            string before = Saved();
+            for (int round = 1; round <= 2; round++)
+            {
+                Tap("settings", Named("settings")); yield return Wait(0.4f); bot.Shot("settings" + round);
+                Tap("battle test", Find("Battle test")); yield return Wait(1.6f);
+                Check("battle test opens", BattleSandbox.I && !Game.I.home && Popup.open.Count == 0);
+                if (!BattleSandbox.I) yield break;
+                foreach (var h in new[] { Db.Heroes[0], Db.Heroes[2], Db.Heroes[4] }) Tap("hero " + h.name, Find(h.name));
+                foreach (var e in Db.Enemies.Values) if (e.type == EnemyType.Normal) { BattleSandbox.I.AddEnemy(e); break; }
+                yield return Wait(0.2f); bot.Shot("ready" + round);
+                Tap("ANIM / VFX", Find("ANIM / VFX")); yield return Wait(1f); bot.Shot("preview" + round);
+                Tap("BACK", Find("BACK")); yield return Wait(0.2f);
+                Tap("FIGHT", Find("FIGHT")); yield return Wait(1.5f); Tap("SKILL", Find("SKILL")); yield return Wait(0.5f); bot.Shot("fight" + round);
+                Check("the fight runs", Find("STOP"));
+                Tap("speed", Find("x1")); Tap("speed again", Find("x2")); yield return Wait(0.2f);
+                Tap("EXIT", Find("EXIT")); yield return Wait(1f); bot.Shot("home" + round);
+                Check("back at home", !BattleSandbox.I && Game.I.home && Time.timeScale == 1f);
+                Check("the field is empty", Game.I.world.childCount == 0 && Game.I.worldLayer.childCount == 0, Game.I.world.childCount + " and " + Game.I.worldLayer.childCount + " left");
+            }
+            Check("nothing saved", Saved() == before);
         }
 
         /// The home screen: every tab on short and tall phones and below a notch, small and large numbers, the currencies during a summon.
@@ -464,7 +492,14 @@ namespace SB
                 Tap("CLAIM! " + star, Find("CLAIM!")); yield return Wait(0.5f);
                 Check("chest " + star + " claimed", Meta.ChestClaimed(1, star));
                 Tap("GREAT!", Find("GREAT!")); Check("back on the chests after chest " + star, Popup.open.Count == 1 && Title() == "CAMP " + Meta.RewardCamp() + " REWARDS", Title());
-                yield return Wait(0.45f); bot.Shot("rewards_back" + star); yield return Wait(1.25f);
+                yield return Wait(0.45f); bot.Shot("rewards_back" + star);
+                if (star < 3)
+                {
+                    int popups = Popup.open.Count; var old = Hots(Top, "btn").Find(b => b.LabelOf() && b.LabelOf().text == "Claimed");
+                    Tap("claimed chest " + star, old);
+                    Check("a claimed chest does nothing", old && !old.interactable && Popup.open.Count == popups && Title() == "CAMP 1 REWARDS", Title());
+                }
+                yield return Wait(1.25f);
                 Check("chest " + star + " landed", home.flying == 0 && Shown(home, "gold") == UI.Num(Save.D.gold) && Shown(home, "diamond") == UI.Num(Save.D.diamond));
             }
             Check("all three claimed: camp 2 is next", Title() == "CAMP 2 REWARDS" && Meta.RewardCamp() == 2, Title()); bot.Shot("rewards_camp2");
@@ -514,18 +549,27 @@ namespace SB
             Save.D.gold = 4200; Save.D.diamond = 3270;
             Meta.Track("run"); Meta.Track("levelup"); for (int i = 0; i < 10; i++) Meta.Track("wave");
             Tap("Quests tab", home.TabButton(HomeScreen.TabQuests)); yield return Wait(0.4f); bot.Shot("quests");
-            yield return ClaimFlight(home, "quest_gold", "gold", () => Tap("claim gold", Claim("d_run")));
-            yield return ClaimFlight(home, "quest_diamond", "diamond", () => Tap("claim diamonds", Claim("d_level")));
-            yield return ClaimFlight(home, "quest_books", "token_up", () => Tap("claim books", Claim("d_wave")));
-            // a chest shows its popup first, the flight starts when it closes
+            // one tap claims the three quests and the chests of 20 and 40 points they open
+            int books = Save.D.tokenUp;
+            yield return PopupFlight(home, "quests_all", "gold", 600, () => Tap("claim one, get all", Claim("d_level")));
+            Check("everything claimed", Meta.DailyPoints() == 50 && Save.D.dailyChestMask == 3 && !Meta.DailyQuests.Exists(q => Meta.CanClaim(q, true)) && Save.D.diamond == 3270 + 40 && Save.D.tokenUp == books + 6,
+                Meta.DailyPoints() + " pts, chests " + Save.D.dailyChestMask + ", diamonds " + Save.D.diamond);
+            bot.Shot("quests_all_done");
+            // two more quests and the chest of 60 points
+            Meta.Track("summon"); Meta.Track("merge", 8); for (int i = 0; i < 20; i++) Meta.Track("spin"); home.Refresh(); yield return Wait(0.2f);
+            yield return PopupFlight(home, "quests_two", "diamond", 60, () => Tap("claim one of two", Claim("d_merge")));
+            // a single reward flies at once
+            Meta.Track("patrol"); Save.D.dailyChestMask = 31; home.Refresh(); yield return Wait(0.2f);
+            yield return ClaimFlight(home, "quest_single", "gold", () => Tap("claim a single quest", Claim("d_patrol")));
+            // a chest that is ready
+            Save.D.dailyChestMask = 29; home.Refresh(); yield return Wait(0.2f);
             var chests = Hots(null, "btn").FindAll(b => b.transform.parent.name == "points");
-            Tap("chest 2", chests[1]); yield return Wait(0.5f); bot.Shot("quest_chest_popup");
-            Check("chest popup, counter waits", Popup.open.Count == 1 && Shown(home, "gold") == UI.Num(Save.D.gold - 400), Shown(home, "gold"));
-            Tap("GREAT!", Find("GREAT!")); Check("chest takes off", home.flying > 0, home.flying + " pieces");
-            yield return Wait(0.6f); bot.Shot("quest_chest_fly"); yield return Wait(1.1f);
-            Check("chest landed", home.flying == 0 && Shown(home, "gold") == UI.Num(Save.D.gold), Shown(home, "gold"));
-            Tap("Achievements", Find("Achievements")); yield return Wait(0.3f);
-            yield return ClaimFlight(home, "achievement_diamond", "diamond", () => Tap("claim achievement", Claim("a_camp1")));
+            yield return PopupFlight(home, "quest_chest", "gold", 400, () => Tap("chest 2", chests[1]));
+            RewardPopup.Show("FIVE KINDS", new[] { new Reward("gold", 0), new Reward("diamond", 0), new Reward("token_up", 3), new Reward("token_break", 5), new Reward("key_summon", 1) });
+            yield return Wait(0.8f); bot.Shot("five_kinds"); Tap("GREAT! five", Find("GREAT!")); yield return Wait(0.2f); bot.Shot("five_kinds_burst"); yield return Wait(1.4f);
+            Tap("Achievements", Find("Achievements")); yield return Wait(0.3f); bot.Shot("achievements");
+            yield return PopupFlight(home, "achievements_all", "diamond", 300, () => Tap("claim one achievement, get all", Claim("a_camp1")));
+            Check("no achievement left to claim", !Meta.Achievements.Exists(q => Meta.CanClaim(q, false)));
         }
 
         /// The rewards of the campaign page, the check-in and the gift of a new feature: each one flies when its popup closes.

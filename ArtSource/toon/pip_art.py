@@ -49,7 +49,9 @@ def feet_col(): return "#5e3427"
 
 
 # ------------------------------------------------------------------ what he holds; origin = the hand, upright, in pixels
-def cast(p, y, col, r=1.): return F(star(8, 190 * r, 80 * r, -90, 0, y), col, .6) if p.smear else ""
+def cast(p, y, col, r=1.):
+    if p.clip == "cast": q = math.sin(p.t * 4 * math.pi); return soft(0, y, 250 + 20 * q, col, .4) + F(star(8, 200 + 26 * q, 74, -90 + 90 * p.t, 0, y), col, .6)      # the spell keeps going
+    return F(star(8, 190 * r, 80 * r, -90, 0, y), col, .6) if p.smear else ""
 def rod(y0, y1, w=30, c="#b96737", d="#84452a", l="#d58a55", st="#32180e", r=10):
     q = R(-w, y0, 2 * w, y1 - y0, r); return clip(q, F(q, c) + F(R(w * .1, y0, w, y1 - y0, 0), d) + F(R(-w, y0, w * .55, y1 - y0, 0), l, .45)) + L(q, st, 21)
 def moonstaff(p, k, big=0, dy=0):

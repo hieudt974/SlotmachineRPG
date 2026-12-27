@@ -152,7 +152,8 @@ namespace SB
     {
         public string id, name, desc, art;
         public Rarity rarity;
-        public int maxPick = 1;
+        public int maxPick = 1;                   // how many copies one run can hold, each in a slot of its own
+        public string upgrades;                   // id of the card it is the better version of: offered only to its owner, and takes its slot
     }
 
     /// Static game data transcribed from the GDD workbook ([SM] Slot Machine Master.xlsx).
@@ -167,7 +168,7 @@ namespace SB
         public static int SameHeroBonus { get; internal set; }
         /// Levels at which form 2, 3 and 4 begin.
         public static int[] EvolveLevel { get; internal set; }
-        /// Stats per level above 1, and the stat multiplier of form 1, 2, 3, 4 (index 0 is not used).
+        /// Growth per level on top of the level before (0.1 = +10%, so low levels add little and high levels a lot), and the stat multiplier of form 1, 2, 3, 4 (index 0 is not used).
         public static float StatPerLevel { get; internal set; }
         public static float[] FormMult { get; internal set; }
         public static int Form(int unitLevel) { int f = 1; foreach (int l in EvolveLevel) if (unitLevel >= l) f++; return f; }
@@ -177,20 +178,25 @@ namespace SB
         public static int LevelOf(int xp) { int l = 1; while (l < MaxLevel && xp >= XpFor(l + 1)) l++; return l; }
         /// Progress to the next level, 0..1 (1 at the cap).
         public static float LevelProgress(int xp) { int l = LevelOf(xp); return l >= MaxLevel ? 1f : (xp - XpFor(l)) / (float)(XpFor(l + 1) - XpFor(l)); }
-        public static float UnitMult(int unitLevel) => (1f + StatPerLevel * (unitLevel - 1)) * FormMult[Form(unitLevel)];
+        public static float UnitMult(int unitLevel) => Mathf.Pow(1f + StatPerLevel, unitLevel - 1) * FormMult[Form(unitLevel)];
         public static int SellPrice(int unitLevel) => 40 + 30 * unitLevel;
 
         // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
-        /// The first paid spin of a wave costs 100 Gold and each one after it 50 more; the price is back to 100 on the next wave.
-        public const int SpinCostBase = 100, SpinCostStep = 50;
-        public static int SpinCostAt(int paidSpinsThisWave) => SpinCostBase + SpinCostStep * paidSpinsThisWave;
+        /// The first paid spin of a wave costs 100 Gold and each one after it 50 more, from the 6th on 100 more: 100, 150, 200, 250, 300, 400, 500...
+        /// The price is back to 100 on the next wave.
+        public const int SpinCostBase = 100, SpinCostStep = 50, SpinCostLateStep = 100, SpinCostLateFrom = 6;
+        public static int SpinCostAt(int paidSpinsThisWave) =>
+            SpinCostBase + SpinCostStep * paidSpinsThisWave + (SpinCostLateStep - SpinCostStep) * Mathf.Max(0, paidSpinsThisWave + 2 - SpinCostLateFrom);
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
-        /// Free tools: every wave comes with one Nudge (a column one step down) and one Bomb (blows up a symbol).
-        public const int NudgePerWave = 1, NudgeMax = 3, BombPerWave = 1, GoldenCrestRefunds = 2;
-        /// The Bomb (and the cards that need it) is locked in the camps before this one.
+        /// Every wave comes with one Nudge, which the machine uses by itself (after a miss that a column one step down turns into a hit),
+        /// and one Bomb (blows up a symbol), the only tool in the hands of the player.
+        public const int NudgePerWave = 1, BombPerWave = 1;
+        /// Cards a run can hold. A new one then takes the place of an old one.
+        public const int CardSlots = 6;
+        /// The Bomb (and the card that needs it) is locked in the camps before this one.
         public const int BombUnlockCamp = 3;
-        public static bool NeedsBomb(CardDef c) => c.id == "slot_long_fuse" || c.id == "slot_powder_keg";
+        public static bool NeedsBomb(CardDef c) => c.id == "slot_powder_keg";
         /// Gold of the first wave: exactly enough for this many paid spins (100 + 150 + 200 = 450).
         public const int StartSpins = 3, StartGold = StartSpins * SpinCostBase + StartSpins * (StartSpins - 1) / 2 * SpinCostStep;
         /// Gold of every later wave: base, + a win bonus, + up to 20 for a fast battle (all of it up to 20 s, nothing from 60 s on).
@@ -228,6 +234,10 @@ namespace SB
         public const float ZoneXMin = -4.7f, ZoneXMax = 4.7f, ZoneYMin = -4.4f, ZoneYMax = 3.2f;
         public static readonly float[] RowY = { 2.3f, -0.65f, -3.6f }; // Tanker, Attacker, Support
         public const float UnitSpacing = 1.5f;
+        /// Hit circle of every unit sheet: height of its middle above the feet and radius, in tiles (Config/hitboxes.csv). RadiusNormal.. are only for the reach of plain attacks.
+        public static readonly Dictionary<string, Vector2> HitBoxes = new Dictionary<string, Vector2>();
+        /// Where the orb of a staff is while its hero keeps a spell going, seen from the feet, looking to the right (hitboxes.csv too).
+        public static readonly Dictionary<string, Vector2> Staffs = new Dictionary<string, Vector2>();
         public const float RadiusNormal = 0.3f, RadiusElite = 0.45f, RadiusBoss = 0.7f;
         /// Half width kept free for the drawn body, so neighbours do not cover each other (the radius above is for hits).
         public const float BodySmall = 0.6f, BodyHero = 0.75f, BodyNormal = 0.85f, BodyElite = 1.05f, BodyBoss = 1.3f;
@@ -380,10 +390,11 @@ namespace SB
         // ---------------- Roguelike cards (Wave Roguelike) ----------------
         public static readonly List<CardDef> Cards = new List<CardDef>();
         static readonly Dictionary<string, CardDef> cardById = new Dictionary<string, CardDef>();
-        static void C(string id, string name, Rarity r, string desc, string art = null)
+        static CardDef C(string id, string name, Rarity r, string desc, string art = null)
         {
             var c = new CardDef { id = id, name = name, rarity = r, desc = desc, art = art ?? id };
             Cards.Add(c); cardById[id] = c;
+            return c;
         }
         public static CardDef Card(string id) => cardById.TryGetValue(id, out var c) ? c : null;
         /// Chance of each card of an offer: Common, Uncommon, Rare, Legendary.
@@ -465,18 +476,18 @@ namespace SB
                 Act("power_shot", "Power Shot", 5f, "A heavy arrow that goes through every enemy in its path for 280% ATK."),
                 Atk("frost_arrows", "Frost Arrows", "Arrows slow by 35% for 2s and deal +20% damage to slowed enemies."),
                 Pas("eagle_eye", "Eagle Eye", "+2.5 range, and up to +45% damage the farther away the target is."),
-                Act("arrow_rain", "Arrow Rain", 8f, "Arrows rain on an area for 1.5s: 45% ATK ten times to everyone inside."),
-                Atk("ricochet", "Ricochet Gale", "Arrows bounce to 2 more enemies for 65% damage each."))
+                Act("arrow_rain", "Arrow Rain", 8f, "3 volleys of 5 arrows rain on an area. Each arrow deals 45% ATK to the enemy it hits: big ones catch more of them."),
+                Atk("ricochet", "Ricochet Gale", "Arrows bounce twice for 65% damage: to new enemies first, back to the first one when nobody else is left."))
                 .Trait("Hawk Eye", "+40% damage to flying and ranged enemies.");
             H("H_MAGE", "Pip", "the Mage", "hero_mage", Role.Support, false, 128, 350, 20f, 48, 5.8f, 2.4f, "orb_arcane",
                 "Slow to cast, but the whole field feels it.", new[] { "Apprentice", "Wizard", "Archmage", "Astral Sage" },
                 Act("fireball", "Fireball", 5f, "Explodes for 210% ATK in an area and burns for 25% ATK per second for 3s."),
                 Atk("chain_spark", "Chain Spark", "Attacks turn into lightning that jumps to 2 more enemies for 55% damage."),
                 Act("frost_nova", "Frost Nova", 7f, "Freezes a large area for 1.5s and deals 150% ATK."),
-                Pas("arcane_focus", "Arcane Focus", "Skills recharge 30% faster and deal +25% damage. Every 4th attack explodes for 120% ATK."),
+                Pas("arcane_focus", "Arcane Focus", "Skills recharge 30% faster and deal +25% damage. Every 4th attack is an orb that explodes for 120% ATK."),
                 Act("meteor_storm", "Meteor Storm", 9f, "Drops 7 meteors on random enemies, 140% ATK each in an area."),
                 Act("astral_beam", "Astral Beam", 8f, "Fires a beam for 2s that deals 30% ATK every 0.1s to everything in it."))
-                .Trait("Arcane Splash", "His orbs burst: everyone next to the target takes 50% of the damage.");
+                .Trait("Arcane Splash", "His orbs burst: everyone next to the target takes 25% of the damage.");
 
             H("H_HOOK", "Bo", "the Harpoon", "hero_hook", Role.Attacker, false, 98, 560, 28f, 55, 3.4f, 2.7f, "harpoon",
                 "Decides where the fight happens: hooks, pulls, holds.", new[] { "Deckhand", "Harpooner", "Sea Captain", "Kraken Lord" },
@@ -496,7 +507,7 @@ namespace SB
                 Act("bone_colossus", "Bone Colossus", 16f, "Raises a giant of bones that sweeps through whole groups. It fights until it falls."),
                 Pas("endless_army", "Endless Army", "Every monster that dies rises for him. +3 skeletons at once."))
                 .Trait("Gravecall", "Starts with a skeleton. Every 3rd monster that dies rises as another one (up to 3).").After(2);
-            H("H_TINK", "Otto", "the Tinker", "hero_tink", Role.Support, false, 80, 400, 24f, 60, 4.6f, 2.3f, "bolt",
+            H("H_TINK", "Otto", "the Tinker", "hero_tink", Role.Support, false, 80, 400, 24f, 60, 4.6f, 2.3f, "gear",
                 "Never fights alone: he brings the guns.", new[] { "Scrapper", "Engineer", "Steam Baron", "Clockwork King" },
                 Pas("flame_turret", "Flame Turret", "His turrets spit fire: short range, but they burn everyone in front of them."),
                 Pas("twin_turrets", "Twin Turrets", "He keeps 2 turrets running."),
@@ -626,35 +637,42 @@ namespace SB
             Rule(6, "ambush", "Ambush", "Every 3rd bandit jumps out in the middle of the field.", "Bo and skeletons stop the Looters before they reach the wall.");
             Rule(7, "siege", "Siege", "Every 9s a boulder comes down on one of your heroes.", "Spread out, bring Mira, and let summons take the bombs.");
 
-            // Roguelike cards: every card acts on the slot machine or the run economy, none buffs heroes directly.
+            // Roguelike cards: every card acts on the slot machine, the run economy or the XP and room of the heroes, none buffs their stats directly.
             C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free");
-            C("slot_double_ledger", "Double Ledger", Rarity.Common, "Once per spin: the cells of a winning line are cleared and new symbols drop in");
-            C("slot_ban_stamp", "Ban Stamp", Rarity.Common, "Each wave, ban 1 hero from the reels");
-            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 200 extra gold: every line of that spin summons twice");
-            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "A miss that shows 4 or more of the same hero gives 1 Essence");
+            C("slot_double_ledger", "Double Ledger", Rarity.Common, "The first winning spin of a wave clears its lines and drops new symbols in, until no line wins");
+            C("slot_ban_stamp", "Ban Stamp", Rarity.Rare, "Each wave, ban 1 hero from the reels");
+            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 100 extra gold: every line of that spin summons twice");
+            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "+100 gold each wave");
             C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times");
             C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often");
-            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Unused Nudges are kept for later waves (up to 3)");
+            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Each wave pays 20% interest on the gold you did not spend");
             C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one");
             C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker");
             C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker");
             C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less");
-            C("slot_copycap", "Copycap", Rarity.Uncommon, "After a miss, if a row starts and ends with the same symbol, its middle cell is replaced to match");
-            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Hitting the same hero as your previous hit summons 1 more");
+            C("slot_copycap", "Copycap", Rarity.Uncommon, "Once per wave, after a miss: if a row starts and ends with the same symbol, its middle cell changes to match");
+            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Once per wave, hitting the same hero as your previous hit summons 1 more");
             C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (Jokers stay)");
-            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won. A miss empties it");
+            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won");
             C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
             C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
-            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Hitting a hero that shows on 4 or more cells summons 1 more");
-            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss, tap a cell to swap it with the center");
-            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
-            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover: lines through it summon 2 more");
-            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 Nudge each wave");
-            C("slot_long_fuse", "Long Fuse", Rarity.Uncommon, "After you use a Bomb, your next spin is free");
-            C("slot_powder_keg", "Powder Keg", Rarity.Rare, "+1 Bomb each wave");
+            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Once per wave, hitting a hero that shows on 4 or more cells summons 1 more");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss: if swapping a cell with the center makes a line, it happens by itself");
+            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "The machine Nudges once more each wave");
+            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover. When it is hit, every line through it summons 2 more, then it is gone");
+            C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 free spin each wave");
+            C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, after a miss, an extra Bomb blows up the most common symbol by itself");
             C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more");
             C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive at level 3");
-            C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "A Nudge that makes a line costs no charge (twice per wave)");
+            C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "+2 free spins each wave");
+            // cards that steer the build: which hero grows, many heroes or a few strong ones
+            C("slot_grand_ledger", "Grand Ledger", Rarity.Rare, "Double Ledger on every winning spin, not only the first one. Takes the place of Double Ledger").upgrades = "slot_double_ledger";
+            C("slot_bounty", "Bounty", Rarity.Common, "The first hero you sell each wave gives a free spin");
+            C("slot_blood_oath", "Blood Oath", Rarity.Uncommon, "Sacrificing a hero to one of the same kind gives +2 bonus XP instead of +1");
+            C("slot_rally_horn", "Rally Horn", Rarity.Uncommon, "+1 hero on the field. You can own 2 of these").maxPick = 2;
+            C("slot_royal_contract", "Royal Contract", Rarity.Rare, "Pick a hero: its first line each wave summons 2 more");
+            C("slot_lone_champion", "Lone Champion", Rarity.Rare, "2 fewer heroes on the field, but every sacrifice gives +50% XP");
+            C("slot_militia", "Militia", Rarity.Legendary, "New heroes arrive 1 level higher. You can own 2 of these").maxPick = 2;
         }
     }
 }

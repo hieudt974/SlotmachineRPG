@@ -26,8 +26,9 @@ namespace SB
         /// Cards the bot likes best, strongest first; any other card is taken as it comes.
         static readonly string[] Prefer =
         {
-            "slot_wildcard", "slot_powder_keg", "slot_golden_lever", "slot_clover", "slot_golden_crest", "slot_crooked_fang", "slot_magic_lamp", "slot_copycap",
-            "slot_ban_stamp", "slot_gold_tooth", "slot_double_ledger", "slot_rebound_axis", "slot_long_fuse", "slot_black_note", "slot_joker_seed",
+            "slot_militia", "slot_wildcard", "slot_clover", "slot_golden_crest", "slot_golden_lever", "slot_lone_champion", "slot_ban_stamp", "slot_crooked_fang",
+            "slot_blood_oath", "slot_resonant_anvil", "slot_echo_lantern", "slot_grand_ledger", "slot_royal_contract", "slot_rebound_axis", "slot_powder_keg", "slot_greedy_tail",
+            "slot_copycap", "slot_black_note", "slot_rally_horn", "slot_gold_tooth", "slot_echo_mirror", "slot_double_ledger",
         };
 
         public static Result Play(int campIndex, int level, int star, int seed, List<string> deck = null, float skill = 1f)
@@ -84,10 +85,18 @@ namespace SB
                         offer = next; best = Best(run, offer, out pick);
                     }
                     if (run.Rand() >= Focus) { var any = offer[run.Rand(offer.Count)]; if (run.CanBuy(any)) pick = any; }
-                    if (pick != null && run.BuyCard(pick))
+                    // a full hand: only a card it likes better than its worst one comes in
+                    CardInst swap = null;
+                    if (pick != null && run.NeedsSwap(pick))
+                    {
+                        foreach (var c in run.cards) if (swap == null || Rank(c.def) > Rank(swap.def)) swap = c;
+                        if (Rank(pick) >= Rank(swap.def)) pick = null;
+                    }
+                    if (pick != null && run.BuyCard(pick, swap))
                     {
                         res.bought++;
                         if (pick.id == "slot_old_crown") run.favoredHero = StrongestHero(run);
+                        if (pick.id == "slot_royal_contract") run.contractHero = StrongestHero(run);
                     }
                 }
                 run.wave++;
@@ -104,6 +113,9 @@ namespace SB
 
         static int statHeroes, statNudge, statSold;
 
+        /// Place in the list of favourites, 999 = not in it.
+        static int Rank(CardDef c) { int k = System.Array.IndexOf(Prefer, c.id); return k < 0 ? 999 : k; }
+
         /// The bot's favourite card among those it can pay for and its rank (999 = none of the preferred ones); null = nothing affordable.
         static int Best(RunState run, List<CardDef> offer, out CardDef pick)
         {
@@ -111,9 +123,9 @@ namespace SB
             foreach (var c in offer)
             {
                 if (!run.CanBuy(c)) continue;
-                int k = System.Array.IndexOf(Prefer, c.id);
+                int k = Rank(c);
                 if (pick == null) pick = c;
-                if (k >= 0 && k < best) { best = k; pick = c; }
+                if (k < best) { best = k; pick = c; }
             }
             return best;
         }
@@ -124,8 +136,7 @@ namespace SB
             statHeroes += n; if (nudge) statNudge += n;
         }
 
-        /// An average player: nudges into a line when one is a push away, uses Crooked Fang, spins while the gold lasts,
-        /// bombs the most common symbol, and feeds heroes to a few favourites whenever the field is full.
+        /// An average player: spins while the gold lasts, bombs the most common symbol at the end (skill = how often the bomb is not forgotten), and feeds heroes to a few favourites whenever the field is full.
         static void Ready(RunState run, float skill)
         {
             int guard = 0;
@@ -136,29 +147,18 @@ namespace SB
             {
                 if (slot.hasBoard && run.Rand() < skill)
                 {
-                    if (run.fangReady)
-                    {
-                        int cell = slot.FangHint();
-                        if (cell >= 0) { Place(run, slot.Fang(cell).hits); continue; }
-                    }
-                    if (slot.hintValid && run.nudgeCharges > 0)
-                    {
-                        run.nudgeCharges--;
-                        Place(run, slot.Nudge(slot.hintIndex).hits, true);
-                        continue;
-                    }
                     if (run.bombCharges > 0 && run.gold < Db.SpinCostAt(run.paidSpinsThisWave + 1))
                     {
                         run.bombCharges--;
                         var n = new int[6]; int best = 0;
                         foreach (int s in slot.board) { n[s]++; if (n[s] > n[best]) best = s; }
-                        Place(run, slot.Bomb(best).hits, true);
+                        foreach (var st in slot.Bomb(best)) Place(run, st.hits, true);
                         continue;
                     }
                 }
                 if (run.OverLimit && run.CanAffordSpin) Feed(run, true);
                 if (!run.CanAffordSpin || run.OverLimit) break;
-                foreach (var st in slot.Spin()) Place(run, st.hits);
+                foreach (var st in slot.Spin()) Place(run, st.hits, st.kind == StepKind.Nudge);
             }
             Feed(run, false);
         }

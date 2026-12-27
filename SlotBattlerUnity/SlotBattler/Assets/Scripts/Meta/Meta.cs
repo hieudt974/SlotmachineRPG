@@ -273,6 +273,35 @@ namespace SB
             Grant(DailyChestRewards[i]);
             return true;
         }
+        /// Claims everything that is ready on one tab: the quests, then (daily) the activity chests, also those their points just opened.
+        /// Returns the rewards, one entry per kind; boxes = how many quests and chests were claimed.
+        public static List<Reward> ClaimAllQuests(bool daily, out int boxes)
+        {
+            var got = new List<Reward>(); int n = 0;
+            void Add(Reward r)
+            {
+                if (r == null) return;
+                var same = got.Find(x => x.type == r.type && x.heroId == r.heroId);
+                if (same != null) same.amount += r.amount; else got.Add(new Reward(r.type, r.amount, r.heroId));
+            }
+            foreach (var q in daily ? DailyQuests : Achievements)
+            {
+                if (!CanClaim(q, daily)) continue;
+                (daily ? Save.D.dailyClaimed : Save.D.achClaimed).Add(q.id);
+                Add(q.reward); n++;
+            }
+            if (daily)
+                for (int i = 0; i < DailyChestPoints.Length; i++)
+                {
+                    if (!CanClaimDailyChest(i)) continue;
+                    Save.D.dailyChestMask |= 1 << i;
+                    foreach (var r in DailyChestRewards[i]) Add(r);
+                    n++;
+                }
+            boxes = n;
+            if (n > 0) Grant(got);
+            return got;
+        }
         /// Anything claimable in the quest screen (for the red dot).
         public static bool QuestsHaveClaim()
         {

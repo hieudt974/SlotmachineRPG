@@ -1,11 +1,11 @@
 """Monsters of the 7 camps, their elites and bosses, and what heroes summon. Same unit dicts as heroes.py.
 
-`scale` is the size in the game (elites are drawn at hero size and enlarged). Bosses are drawn at their own size, `ps` scales the poses.
-`skill` of a boss: (kind, frames, hit frame, ms per frame) - the counts the game was tuned with.
+`scale` is the size in the game (elites are drawn at hero size and enlarged). Bosses are drawn at their own size in bosses.py.
+`skill` of a boss: (clip, frames, hit frame, ms per frame) - the counts the game was tuned with.
 """
 from rig import *
 from weapons import *
-import thorn, mire_sand
+import thorn, mire_sand, bosses
 from heroes import cape, horns, antlers, crown, beard, stache, wings, scarf, flame, bk, bicorne, tophat, cog, PURPLE_D
 
 H = {}
@@ -52,7 +52,7 @@ foe("thorn_shroom", scale=1.35, big=True, feet="#3b2f45", hc="#93c83e", hr=14, a
 # ================================================================== camp 2: Mire
 MI, MID, MIL = "#5cc8b0", "#0f4a48", "#c9f7dc"
 def lily(p): return S(C((-52, -112), (-30, -140), (0, -146), (34, -140), (54, -114), (0, -104)), "#6fbf4a", GREEN_D, 7) + g("".join(g(S(C((0, 0), (-9, -14), (0, -30), (9, -14)), "#ff9cc0", "#7a2a50", 5, (-2, -3)), 0, 0, 1, a) for a in (-55, -20, 20, 55)) + S(E(0, -4, 7), GOLD, GOLD_D, 4), 4, -138)
-foe("mire_tadling", gait="hop", atk="bite", feet="#2f8a80", footw=26, body=lambda p: egg(MI, F(E(0, -22, 40, 26), MIL), MID) + mask(p, None, -82) + (L("M-22,-46 Q0,-36 22,-46", MID, 6) if not p.mouth else maw(p, 0, -40, 30, teeth=4)), hat=lily)
+foe("mire_tadling", gait="hop", atk="bite", feet="#2f8a80", footw=26, body=lambda p: egg(MI, F(E(0, -22, 40, 26), MIL), MID) + mask(p, None, -82), hat=lily)
 foe("mire_shellback", feet=None, gait="slide", atk="slash", hr=0, body=mire_sand.snail, R=mire_sand.club, Rrot=mire_sand.CLUB_A, Rat=mire_sand.CLUB_AT, shw=80)
 foe("mire_dartfly", feet=None, gait="fly", fly=36, atk="shoot", body=mire_sand.dartfly, shw=36)
 def eel(p):
@@ -222,126 +222,38 @@ foe("sum_skeleton", scale=.9, hc=BONE, hr=12, feet="#d8c49a", body=skel, hat=S("
 boneclub = S(C((-9, 16), (-8, -56), (-24, -72), (-14, -92), (2, -82), (18, -92), (28, -72), (11, -56), (10, 16)), BONE, BONE_D, 8, (-4, -4))
 foe("sum_colossus", scale=1.32, size=(1.15, 1), hc=BONE, hr=18, feet="#d8c49a", footw=26, atk="chop", heavy=1, body=lambda p: horns(sc=1.1, y=-126, x=40) + S(R(-46, -64, 92, 56, 20), BONE, BONE_D, 8, inner=L("M-46,-50 H46 M-46,-34 H46 M-46,-18 H46", "#474b70", 8)) + S(P((0, -52), (14, -36), (0, -18), (-14, -36)), "#5affa8", "#0f5a3c", 6, (-3, -4)) + g(skel(p).split("</g><path", 1)[0] * 0 + S(C((-46, -62), (-54, -100), (-30, -136), (0, -142), (30, -136), (54, -100), (46, -62), (22, -52), (-22, -52)), BONE, BONE_D, 8) + "".join(S(E(x, -92, 16, 17), INKF, INK, 4, (0, 0)) for x in (-18, 24)) + face(p, -92, 3, sock=None, col="#8dffc0", glow="#3ddc8a", sc=.7) + (L("M-14,-64 H20 M-6,-69 V-59 M4,-69 V-59 M13,-69 V-59", BONE_D, 4) if p.mouth < .3 else maw(p, 3, -62, 22, h1=22, teeth=4)), 0, -4), R=boneclub, Rrot=16, Rsc=1.1, Rat=(66, -44), Lat=(-64, -42), trail=(40, 116, "#d8ffe8"), shw=80)
 def tentacle(p):
-    w = 16 * p.wing + 46 * p.smear - (24 if p.clip == "attack" and p.t < .3 else 0); pts = [(0, 0), (-20 - w * .2, -40), (12 + w * .3, -78), (-6 + w * .7, -116), (30 + w, -140)]
-    d = f"M0,0 C{-30:.0f},-30 {-14 - w * .2:.0f},-50 {8 + w * .2:.0f},-66 C{30 + w * .3:.0f},-84 {0 + w * .5:.0f},-100 {-4 + w * .7:.0f},-116 C{-8 + w * .8:.0f},-142 {24 + w:.0f},-150 {36 + w:.0f},-132"
-    s = L(d, "#3a1060", 48) + L(d, "#a050e0", 33) + g(L(d, "#c98aff", 9, .8), -7, -3) + "".join(S(E(x, y, 6), "#ff9cc0", "#6a1a50", 4, (0, 0)) for x, y in ((6, -34), (20 + w * .2, -68), (12 + w * .6, -104)))
-    return s + "".join(g(S("M0,0 C-10,-14 -30,-16 -44,-4 C-30,2 -20,10 0,8Z", "#8fe9e0", "#0f4a48", 6, (0, -4)), x, 0, 1, 0, f) for x, f in ((-14, False), (14, True))) + S(E(0, 0, 32, 11), "#c9fff4", "#0f4a48", 6, (0, -3))
-foe("sum_tentacle", scale=.9, feet=None, gait="slide", atk="punch", body=tentacle, shw=46)
+    """an arm of the Kraken: one tapering piece that grows out of the water and curls in at the tip, suckers along its inner side. ex slam: 0 upright .. 1 down on the ground"""
+    slam = (p.ex or {}).get("slam", 0); a = p.t * 2 * math.pi if not p.ex else 0; n = 46; H_ = 232; x = y = 0.; c = []; th = 0.
+    for i in range(n + 1):
+        q = i / n; th = -.42 * math.cos(q * 2.6) * (1 - abs(slam)) + .26 * math.sin(a - q * 3.4) * q * (1 - abs(slam)) + (1.95 * q ** .8 * slam if slam > 0 else 1.5 * q * slam) + 8.5 * max(0, q - .52) ** 1.5 * (1 - .75 * max(0, slam))
+        c.append((x, y, th, 33 * (1 - q) ** .8 + 5)); x += math.sin(th) * H_ / n; y -= math.cos(th) * H_ / n
+    side = lambda k, i: (c[i][0] + math.cos(c[i][2]) * c[i][3] * k, c[i][1] + math.sin(c[i][2]) * c[i][3] * k)
+    tip = [(c[-1][0] + math.sin(c[-1][2] + b) * 5.5, c[-1][1] - math.cos(c[-1][2] + b) * 5.5) for b in (-.8, 0, .8)]; rim = lambda k0, k1, m=n: P(*[side(k0, i) for i in range(m + 1)], *[side(k1, i) for i in range(m, -1, -1)])
+    d = P(*[side(-1, i) for i in range(n + 1)], *tip, *[side(1, i) for i in range(n, -1, -1)])
+    s = clip(d, F(d, "#8a3fd0") + F(rim(-1.1, -.45), "#a75cf0") + F(rim(-.78, -.56, 34), "#d9a6ff") + F(rim(.1, 1.1), "#f7b3d6") + F(rim(.1, .24), "#6a28a8")) + L(d, "#2c0d52", 8)
+    for q in range(4, 42, 5): x, y = side(.64, q); r = c[q][3] * .34; s += g(S(E(0, 0, r * .8, r), "#ffe3f0", "#a8447e", 3.2, (0, 0)) + F(E(r * .12, 0, r * .3, r * .42), "#c85a94"), x, y, 1, math.degrees(c[q][2]))
+    w = p.t * 2 * math.pi; bob = lambda i: 3 * math.sin(w + i * 1.9)
+    front = "".join(S(cloud(z, z * .72, 7, x, 2 + bob(i) * .5), "#ffffff", "#4a9ad6", 4, (-2, -3), "#c8eafc") for i, (x, z) in enumerate(((-40, 13), (40, 14), (-20, 16), (22, 15), (0, 17))))
+    return g(S(E(0, 0, 54 + bob(0), 15), "#5cc0f4", "#1b5a9c", 5, (0, -3), "#3f9fe0") + L(E(0, 0, 40 - bob(0), 10), "#d8f4ff", 4), 0, 2) + s + front
+def tentacle_slam():
+    """it rears back, comes down hard and gets up again; the blow is on the third frame like everywhere"""
+    return [Pose(clip="attack", t=i / 6, sx=sx, sy=sy, ex=dict(slam=v)) for i, (v, sx, sy) in enumerate(((-.35, 1, 1), (-.7, .95, 1.06), (1, 1.06, .95), (.92, 1.03, .98), (.55, 1, 1), (.2, 1, 1)))]
+foe("sum_tentacle", scale=1.3, feet=None, noshadow=1, gait="slide", atk=tentacle_slam, body=tentacle, shw=46)
 
-# ================================================================== bosses, seen from the front
-def bigface(p, y, x=(22, 104), h=36, col="#ffcf33", pupil="#c7302f", st="#2a1216", brow=20, slant=40, lid="#3a1a1e"):
-    s = ""; op = {"mad": .86, "wow": 1.2, "blink": .12}.get(p.eye, 1)
-    for q in (-1, 1):
-        a, b = x; d = f"M{q * a},{y} L{q * b},{y - slant} C{q * (b + 8)},{y - 2} {q * (b * .82):.0f},{y + h * .6 * op:.0f} {q * (a + b) * .5:.0f},{y + h * .6 * op:.0f} C{q * (a + 14)},{y + h * .6 * op:.0f} {q * a},{y + h * .4 * op:.0f} {q * a},{y}Z"
-        s += f'<path d="{d}" fill="{lid}" stroke="{lid}" stroke-width="20" stroke-linejoin="round"/>' + F(d, col) + (F(E(q * (a + b) * .46, y + 2, 9, 11 * min(1, op)), pupil) if pupil else "") + L(f"M{q * (a - 7)},{y - 14} L{q * (b + 8)},{y - slant - 19}", st, brow)
-    return s
-def pawfeet(c, st, xs=(-78, 78), w=46): return lambda p: "".join(g(S(f"M{-w},-86 L{w},-86 L{w * .8:.0f},-8 Q0,12 {-w * .8:.0f},-8Z", c, st, 9, (-8, 0), inner=F(R(-60, -26, 120, 40, 0), dark(c, .55))), x + (p.fL if i == 0 else p.fR)[0] * 2.4, (p.fL if i == 0 else p.fR)[1] * 2.2) for i, x in enumerate(xs))
-def torso(c, st, belly, w=168, top=-300): return S(C((0, top), (w * .76, top + 32), (w, -170), (w * .78, -72), (0, -44), (-w * .78, -72), (-w, -170), (-w * .76, top + 32)), c, st, 11, (-16, -18), inner=F(E(-6, -122, w * .56, 80), belly))
-def bfist(c, st, claws=False, r=1): return g(S(C((-42, 16), (-44, -26), (-14, -48), (26, -46), (46, -12), (36, 32), (-10, 38)), c, st, 10, (-8, -9), inner=L("M-10,-14 V14 M12,-18 V10", st, 7)) + ("".join(S(P((x - 8, 30), (x + 8, 30), (x, 58)), BONE, BONE_D, 6, (0, 0)) for x in (-24, 0, 24)) if claws else ""), 0, 0, r)
-def arm(c, st, x0, y0):
-    """upper arm from the shoulder to wherever the hand is"""
-    def f(p, hx_, hy_): return L(f"M{x0},{y0} Q{(x0 + hx_) / 2 * 1.12:.0f},{(y0 + hy_) / 2 - 20:.0f} {hx_:.0f},{hy_:.0f}", st, 84) + L(f"M{x0},{y0} Q{(x0 + hx_) / 2 * 1.12:.0f},{(y0 + hy_) / 2 - 20:.0f} {hx_:.0f},{hy_:.0f}", c, 63)
-    return f
-def boss(name, c, st, body, R, L_, head, skill, feetc="#5d3230", behind=None, belly="#cf8a58", w=168, claws=False, Rat=(232, -168), Lat=(-226, -160), Rrot=16, **k):
-    PS = 2.7
-    def full(p):
-        h = lambda at, o: (at[0] + o[0] * PS, at[1] + o[1] * PS); rx, ry = h(Rat, p.R); lx, ly = h(Lat, p.L); up = arm(c, st, w * .72, -236), arm(c, st, -w * .72, -236)
-        s = f'<ellipse cx="0" cy="0" rx="{w * 1.14:.0f}" ry="42" fill="#1d2a38" opacity=".3"/>' + pawfeet(feetc, st)(p)
-        b = (behind(p) if behind else "") + torso(c, st, belly, w) + (body(p) if body else "") + up[0](p, rx, ry) + up[1](p, lx, ly)
-        b += (g(L_(p), lx, ly, 1, p.L[2]) if L_ else "") + g(bfist(c, st, claws), lx, ly, 1, p.L[2] * .4, True)
-        b += around(head(p), 0, -230, p.lag * .35)
-        if p.smear and R: b += g(smear(90, 270, Rrot + p.R[2] - 100, Rrot + p.R[2] - 4, "#fff6dc", p.smear * .85), rx, ry)
-        b += (g(R(p), rx, ry, 1, Rrot + p.R[2]) if R else "") + g(bfist(c, st, claws), rx, ry, 1, p.R[2] * .4)
-        return s + f'<g transform="translate({p.x * PS:.1f} {p.y * PS:.1f}) rotate({p.lean * .7:.1f}) scale({1 + (p.sx - 1) * .7:.3f} {1 + (p.sy - 1) * .7:.3f})">{b}</g>'
-    H[name] = dict(full=full, front=True, big=True, boss=True, skill=skill, pv=.36, scale=1, atk=k.pop("atk", "chop"), heavy=1, **k)
-
-BI = "#2a1216"
-def ear2(c, st, inn="#e58a78", d=None):
-    e = S(C((-92, -396), (-150, -440), (-168, -396), (-146, -346), (-104, -340)), c, st, 10, inner=F(C((-112, -388), (-144, -414), (-148, -384), (-126, -358)), inn)); return e + g(e, flip=True)
-def skullhead(c, st, extra=""): return S(C((0, -432), (92, -412), (136, -336), (124, -256), (62, -212), (0, -204), (-62, -212), (-124, -256), (-136, -336), (-92, -412)), c, st, 11, (-14, -16), inner=extra)
+# ================================================================== bosses, seen from the front: bosses.py
+H.update(bosses.BOSSES)
+# their colours, for the fortresses of the home march (vista.py)
+BI, BR = "#2a1216", "#9a5638"
+GN, GND = "#4aa65a", "#0f3322"
+TY, TYD = "#f0b45a", "#6e3f12"
+CJ, CJD = "#d8352f", "#3f0a10"
+MF, MFD = "#eef0ff", "#4a4a80"
+RV, RVD = "#4a3a7c", "#150c2c"
+KG, KGD = "#6ab0d8", "#123a5c"
 def mane(c, st, r1=268, r0=196, n=23, y=-292):
     return S(P(*[(math.cos(math.radians(-200 + i * 220 / (n - 1))) * (r1 if i % 2 else r0) * .98, y + math.sin(math.radians(-200 + i * 220 / (n - 1))) * (r1 if i % 2 else r0) * .92) for i in range(n)]), c, st, 10, (-12, -14))
-def bcape(c, st): return S("M-150,-250 C-210,-150 -200,-70 -176,-26 L-128,-52 L-86,-18 L-30,-44 L30,-44 L86,-18 L128,-52 L176,-26 C200,-70 210,-150 150,-250Z", c, st, 9, (-10, -12))
-def belt(gem="#e2443f", c="#4a2f3a"): return S(R(-172, -86, 344, 32, 12), c, BI, 8, (0, -8)) + S(E(0, -70, 27), GOLD, GOLD_D, 8, (-5, -6), inner=F(P((0, -84), (11, -70), (0, -56), (-11, -70)), gem))
-def bcrown(c="#ffc933", st=GOLD_D, gem="#e2443f", sh="#ea9a22", y=0): return g(S(P((-66, -416), (-78, -492), (-38, -462), (0, -512), (38, -462), (78, -492), (66, -416)), c, st, 10, (-12, -6), sh) + S(E(0, -440, 13), gem, line(gem), 6, (-3, -4)) + F(E(-38, -436, 7), "#fff1a8"), 0, y)
-def bmaw(p, y, w, teeth=6, h0=10, h1=62): return maw(p, 0, y, w, h0, h1, teeth)
-
-# Redthorn Boar
-BR = "#9a5638"
-boss("thorn_boar", BR, BI, None, None, None, None, ("slam", 11, 4, [170, 170, 170, 170, 70, 70, 70, 70, 80, 110, 180])); H["thorn_boar"]["full"] = thorn.boar      # drawn after a concept of its own
-
-# Gnash the Maw: crocodile captain
-GN, GND = "#4aa65a", "#0f3322"
-def gnashhead(p):
-    s = skullhead(GN, GND, "".join(F(E(x, y, 9), "#358a46") for x, y in ((-90, -350), (92, -340), (-104, -300), (106, -290)))) + bigface(p, -334, st=GND, lid="#0f3322")
-    s += S(C((0, -300), (84, -288), (108, -236), (84, -196), (0, -184), (-84, -196), (-108, -236), (-84, -288)), "#6fc46a", GND, 10, (-10, -12), inner=F(E(-26, -272, 8, 11), GND) + F(E(26, -272, 8, 11), GND)) + maw(p, 0, -212, 92, 26, 84, 9)
-    h = S("M-150,-376 C-130,-446 -60,-430 0,-480 C60,-430 130,-446 150,-376 C90,-344 -90,-344 -150,-376Z", "#2f56c4", "#101c4a", 11, (-10, -12)) + L("M-142,-376 C-90,-350 90,-350 142,-376", GOLD_D, 22) + L("M-142,-376 C-90,-350 90,-350 142,-376", GOLD, 11)
-    return s + h + S(E(0, -410, 26, 23), BONE, BONE_D, 7) + F(E(-9, -411, 7), BI) + F(E(9, -411, 7), BI) + S(R(-13, -394, 26, 14, 4), BONE, BONE_D, 6)
-boss("mire_gnash", GN, GND, lambda p: S(C((-150, -250), (-60, -262), (-44, -60), (-140, -66), (-170, -160)), "#2f56c4", "#101c4a", 10) + g(S(C((-150, -250), (-60, -262), (-44, -60), (-140, -66), (-170, -160)), "#2f56c4", "#101c4a", 10), flip=True) + belt("#55d6ff") + "".join(S(cloud(48, 26, 8, x, -250), GOLD, GOLD_D, 8) for x in (-140, 140)), lambda p: anchor(sc=1.75), None, gnashhead, ("slam", 7, 2, [200, 300, 60, 70, 90, 130, 220]), feetc="#6b3a28", belly="#c9f0a0", behind=lambda p: S(C((-60, -70), (-190, -60), (-270, -130), (-290, -230), (-240, -200), (-190, -150), (-90, -150)), GN, GND, 11) + "".join(g(S(P((-20, 14), (0, -28), (20, 14)), "#e8343c", RED_D, 8), x, y, 1.1, r) for x, y, r in ((-226, -176, -40), (-262, -214, -20), (-180, -140, -40))) + g(mane("#e8343c", RED_D, 60, 34, 9, 0), 0, -470, 1.2))
-
-# Sun Tyrant: pharaoh
-TY, TYD = "#f0b45a", "#6e3f12"
-def tyrhead(p):
-    nem = S(C((0, -446), (110, -420), (160, -330), (172, -210), (118, -196), (0, -180), (-118, -196), (-172, -210), (-160, -330), (-110, -420)), GOLD, GOLD_D, 11, (-12, -14), inner="".join(F(R(-200, y, 400, 17, 0), "#2f7fe0") for y in range(-430, -180, 36)))
-    s = nem + S(C((0, -396), (76, -384), (98, -316), (80, -240), (0, -208), (-80, -240), (-98, -316), (-76, -384)), "#ffcf7a", TYD, 10, (-10, -12)) + bigface(p, -314, (16, 80), 26, "#d8fbff", "#1d5a78", TYD, 12, 24, "#14406c")
-    s += S(R(-15, -222, 30, 62 + 10 * p.mouth, 8), "#2f7fe0", BLUE_D, 8, inner=L("M-15,-200 H15 M-15,-180 H15", GOLD, 7)) + (L("M-24,-246 Q0,-238 24,-246", TYD, 8) if not p.mouth else maw(p, 0, -246, 34, 8, 30, 4))
-    return s + S(R(-104, -420, 208, 26, 10), GOLD_L, GOLD_D, 9, (0, -7)) + S(C((-16, -418), (-24, -456), (0, -488), (24, -456), (16, -418)), "#55d6ff", "#10527c", 8, (-5, -6))
-def sunback(p): return g(S(star(16, 250, 188), GOLD, GOLD_D, 11, (-12, -14)) + S(E(0, 0, 168), "#ff9b3d", "#7c2d0c", 9, (-10, -12)), 0, -320, 1, 11.25 * p.t if p.clip != "attack" else 0)
-boss("sand_tyrant", TY, TYD, lambda p: S(C((-120, -250), (0, -270), (120, -250), (90, -196), (0, -176), (-90, -196)), "#2f7fe0", BLUE_D, 10, inner="".join(F(E(x, -214, 9), GOLD) for x in (-60, -30, 0, 30, 60))) + S(P((-110, -90), (110, -90), (70, -28), (34, -50), (0, -14), (-34, -50), (-70, -28)), "#fff6e6", "#6e5236", 9) + S(P((-26, -92), (26, -92), (16, -24), (-16, -24)), "#2f7fe0", BLUE_D, 8), lambda p: S(R(-12, -250, 24, 400, 9), GOLD, GOLD_D, 9, (-6, 0)) + g(glow(0, 0, 90, "#ffe173", .3 + .3 * p.smear) + S(star(12, 72, 48), "#ffd23f", GOLD_D, 9, (-7, -8)) + S(E(0, 0, 32), "#6fe0ff", "#10527c", 8, (-6, -7)), 0, -300), None, tyrhead, ("cast", 9, 4, [170, 130, 200, 60, 110, 110, 110, 110, 160]), feetc="#c98a3c", belly="#ffd894", behind=sunback, Rrot=6, atk="cast")
-
-# Cinderjaw: magma dragon
-CJ, CJD = "#d8352f", "#3f0a10"
-def cjhead(p):
-    hrn = S("M70,-400 C96,-430 150,-440 178,-500 C200,-430 170,-370 112,-352Z", BONE, BONE_D, 10, (-7, -8)); s = hrn + g(hrn, flip=True) + skullhead(CJ, CJD, F(C((-40, -440), (0, -360), (40, -440)), "#ff9b3d")) + bigface(p, -334, st=CJD, lid=CJD)
-    s += S(C((0, -304), (96, -290), (118, -240), (90, -204), (0, -192), (-90, -204), (-118, -240), (-96, -290)), "#e8503a", CJD, 10, (-10, -12), inner=F(E(-28, -276, 9, 11), CJD) + F(E(28, -276, 9, 11), CJD)) + maw(p, 0, -214, 100, 34, 96, 10, "#ff7a2b")
-    if p.mouth > .6: s += F(E(0, -196, 60, 34), "#ffd23f", .8) + F(E(0, -192, 34, 20), "#fff6cf")
-    return s + "".join(g(S(P((-22, 16), (0, -52), (22, 16)), "#ff9b3d", "#7a1a0c", 9, (-7, 0)), x, y, 1, r) for x, y, r in ((-46, -426, -16), (0, -444, 0), (46, -426, 16)))
-def cjtail(p): return S(C((70, -70), (220, -60), (300, -160), (290, -300), (262, -360), (236, -330), (240, -220), (180, -150), (80, -150)), CJ, CJD, 11) + "".join(g(S(P((-20, 14), (0, -30), (20, 14)), "#ff9b3d", "#7a1a0c", 8), x, y, 1.1, r) for x, y, r in ((292, -220, 80), (274, -128, 120))) + g(flame("#ff7a2b", "#fff3b0", "#7a1a0c", 2.5, p), 262, -370)
-boss("rock_cinderjaw", CJ, CJD, lambda p: "".join(L(d, "#ffb02e", 9) for d in ("M-110,-200 l26,26 l-10,34", "M116,-214 l-24,22 l12,30")) , None, None, cjhead, ("breath", 9, 3, [200, 180, 220, 100, 100, 100, 100, 100, 120]), feetc="#8f1c20", belly="#ffb057", behind=cjtail, claws=True, Rat=(206, -120), Lat=(-206, -120), atk="slam")
-
-# Moonfang: the white wolf
-MF, MFD = "#eef0ff", "#4a4a80"
-def mfhead(p):
-    e = S(P((-60, -392), (-136, -500), (-150, -372)), MF, MFD, 10, (-8, -9), inner=F(P((-84, -396), (-124, -462), (-132, -388)), "#ff9cc8")); s = e + g(e, flip=True) + skullhead(MF, MFD, F(C((-60, -440), (0, -330), (60, -440)), "#a9a2e0")) + bigface(p, -326, col="#ff7ab8", pupil="#7a1a50", st="#4a3a90", lid="#3a2a70")
-    s += (bmaw(p, -200, 58, 7) if p.mouth else "") + S(C((0, -298), (60, -276), (70, -236), (40, -212), (0, -206), (-40, -212), (-70, -236), (-60, -276)), "#ffffff", MFD, 9, (-7, -9)) + S(C((-24, -280), (24, -280), (14, -254), (0, -248), (-14, -254)), "#3a2a50", None, 5, (0, 0)) + (fangs((-34, 34), -216, 26, 11) if not p.mouth else "")
-    return s + g(S("M-44,-20 C-40,30 40,30 44,-20 C30,4 -30,4 -44,-20Z", GOLD, GOLD_D, 9, (-5, -6)), 0, -420, 1.3)
-boss("howl_moonfang", MF, MFD, lambda p: S(P((-150, -250), (-170, -200), (-120, -206), (-110, -150), (-64, -186), (-30, -120), (0, -178), (30, -120), (64, -186), (110, -150), (120, -206), (170, -200), (150, -250)), "#a9a2e0", "#3a2a70", 10) + belt("#a56be0", GOLD), None, None, mfhead, ("flurry", 7, 3, [200, 170, 120, 160, 160, 160, 120]), feetc="#c0c0ea", belly="#ffffff", behind=lambda p: g(S(C((60, -80), (190, -70), (280, -170), (270, -320), (220, -350), (210, -240), (150, -170), (70, -160)), MF, MFD, 11), 0, 0, 1, 3 * p.wing) + mane("#8f86d8", "#3a2a70", 274, 200), claws=True, Rat=(220, -146), Lat=(-220, -146), atk="slam")
-
-# Raven Queen
-RV, RVD = "#4a3a7c", "#150c2c"
-def rvhead(p):
-    s = S(P((-120, -360), (-190, -420), (-128, -420), (-150, -480), (-84, -444), (-60, -492), (0, -450), (60, -492), (84, -444), (150, -480), (128, -420), (190, -420), (120, -360)), "#6a4bb0", RVD, 10) + skullhead(RV, RVD) + bigface(p, -326, col="#ff7ab8", pupil="#7a1030", st=RVD, lid="#241040")
-    o = 34 * p.mouth; s += S(C((-40, -246 + o * .6), (0, -230 + o), (40, -246 + o * .6), (20, -200 + o), (0, -188 + o), (-20, -200 + o)), "#e2952a", GOLD_D, 9) if o else ""
-    return s + S(C((0, -300), (52, -282), (44, -236), (0, -172 - o * .2), (-44, -236), (-52, -282)), GOLD, GOLD_D, 10, (-8, -9), inner=L("M-12,-270 V-256 M12,-270 V-256", GOLD_D, 7)) + bcrown(y=-6)
-def rvwings(p):
-    f = lambda r, l, c: g(S(C((0, 16), (l * .5, 26), (l, 0), (l * .5, -26), (0, -16)), c, RVD, 9, (-4, -9), inner=L(f"M10,0 H{l * .8:.0f}", dark(c, .75), 6)), 0, 0, 1, r); w = "".join(f(r, l, c) for r, l, c in ((28, 190, "#5a3a9c"), (6, 226, "#6a45b4"), (-16, 246, "#5a3a9c"), (-38, 240, "#7a55c8"), (-60, 206, "#6a45b4")))
-    return "".join(g(g(w, 0, 0, 1, -16 * p.wing - 14 * p.smear), -110 if q else 110, -230, 1, 0, q) for q in (True, False))
-boss("band_raven", RV, RVD, lambda p: S(P((-150, -250), (-120, -180), (-84, -210), (-50, -150), (0, -196), (50, -150), (84, -210), (120, -180), (150, -250)), "#6a4bb0", RVD, 10) + S(P((0, -170), (36, -132), (0, -80), (-36, -132)), RED, RED_D, 10, (-7, -9)) + F(P((-8, -148), (6, -138), (-6, -120), (-18, -132)), "#ff9c94"), None, None, rvhead, ("flap", 9, 4, [130, 130, 170, 210, 70, 80, 100, 120, 160]), feetc=GOLD, belly="#6a56a8", behind=rvwings, claws=True, Rat=(176, -96), Lat=(-176, -96), w=146, atk="slam")
-
-# King Gorrum
-KG, KGD = "#6ab0d8", "#123a5c"
-def kghead(p):
-    s = skullhead(KG, KGD) + bigface(p, -330, st="#e8eefc", lid=KGD, brow=24, pupil="#2f56c4") + S(C((0, -300), (34, -290), (40, -258), (0, -244), (-40, -258), (-34, -290)), "#8fcbe8", KGD, 9, (-6, -8))
-    d = 26 * p.mouth; s += S(C((-140, -330), (-110, -260), (-50, -250), (0, -236), (50, -250), (110, -260), (140, -330), (150, -220), (110, -140 + d), (60, -150 + d), (34, -96 + d), (0, -120 + d), (-34, -96 + d), (-60, -150 + d), (-110, -140 + d), (-150, -220)), "#f4f7ff", "#5a6690", 11, (-12, -14), "#c9d6f2", inner=L("M-90,-220 q10,40 0,70 M-30,-206 q8,40 -4,80 M36,-206 q-6,40 4,80 M94,-220 q-10,40 0,70", "#c0cdea", 9))
-    if p.mouth: s += maw(p, 0, -216, 44, 8, 44, 5)
-    return s + S(C((0, -246), (50, -266), (104, -232), (56, -214), (0, -228), (-56, -214), (-104, -232), (-50, -266)), "#ffffff", "#5a6690", 9) + bcrown(gem="#55d6ff")
-boss("fort_king", KG, KGD, lambda p: S(C((-160, -250), (0, -280), (160, -250), (150, -70), (0, -46), (-150, -70)), "#2f56c4", "#101c4a", 10, (-14, -14)) + belt("#55d6ff") , lambda p: hammer("#c3d2e4", STEEL_D, n=120, sc=1.9), None, kghead, ("slam", 7, 2, [190, 330, 70, 110, 130, 200, 120]), feetc="#6b3a28", behind=lambda p: bcape("#1f3f94", "#0c1638") + "".join(S(cloud(74, 44, 9, x, -262), "#f4f7ff", "#5a6690", 9, (-8, -9)) for x in (-140, 140)))
 
 
 def skill_clip(u):
-    """boss skill: `hit` frames of wind-up, then the blow and the way back"""
-    kind, n, hit, ms = u["skill"]; out = []
-    top = dict(slam=dict(y=-6, sx=.92, sy=1.12, lean=-9, R=(-26, -44, -62), L=(16, -30, 20), lag=12), cast=dict(y=-6, sx=.94, sy=1.1, lean=-3, R=(-4, -36, -8), L=(-6, -48, -20), lag=8), breath=dict(x=-6, sx=1.1, sy=.9, lean=-10, R=(4, 8, 0), L=(-4, 8, 0), lag=16),
-               flurry=dict(sx=1.08, sy=.92, lean=-6, R=(16, -44, -30), L=(-16, -44, 30), lag=14), flap=dict(y=-10, sx=.95, sy=1.08, R=(6, -6, 0), L=(-6, -6, 0), lag=8, wing=1.6))[kind]
-    low = dict(slam=dict(x=8, sx=1.2, sy=.82, lean=12, R=(16, 20, 72), L=(-6, 12, 0), lag=-20), cast=dict(x=4, sx=1.06, sy=.96, lean=6, R=(14, -20, 26), L=(4, -40, -10), lag=-12), breath=dict(x=8, y=2, sx=1.08, sy=.94, lean=8, R=(8, 4, 0), L=(-8, 4, 0), lag=-16),
-               flurry=dict(x=6, sx=1.14, sy=.88, lean=8, R=(-22, 16, 40), L=(-8, -34, 20), lag=-12), flap=dict(y=-4, sx=1.12, sy=.92, R=(12, 4, 0), L=(-12, 4, 0), lag=-14, wing=-1.8))[kind]
-    lerp = lambda d, k: {a: (tuple(q * k for q in v) if isinstance(v, tuple) else (1 + (v - 1) * k if a in ("sx", "sy") else v * k)) for a, v in d.items()}
-    for i in range(hit):
-        q = lerp(top, .45 + .55 * (i + 1) / hit); q["x"] = q.get("x", 0) + (1.2 if i % 2 else -1.2); out.append(Pose(eye="mad", mouth=.3 if kind != "breath" else .15 + .2 * i, clip="skill", t=i / n, **q))
-    m = n - hit
-    for j in range(m):
-        k = 1 if j < m - 2 else (.55 if j == m - 2 else .15); d = dict(low)
-        if kind == "flurry" and j % 2: d = dict(low, R=(-8, -34, -20), L=(22, 16, -40), lean=-8)
-        q = lerp(d, k); wob = 1.4 * (-1) ** j if kind in ("breath", "cast") and k == 1 else 0; q["x"] = q.get("x", 0) + wob
-        out.append(Pose(eye="mad" if k > .3 else "n", mouth=1 if k == 1 else .4 * k, smear=(.95 if j == 0 else .5 if j == 1 else 0) if kind not in ("breath",) else 0, clip="skill", t=(hit + j) / n, **q))
-    return out
+    """the skill of a boss: `hit` frames of wind-up, then the blow and the way back"""
+    return u["skill"][0]()

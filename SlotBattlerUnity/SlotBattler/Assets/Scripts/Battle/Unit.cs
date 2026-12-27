@@ -58,6 +58,16 @@ namespace SB
         /// How fast the crowd shoves it aside, summed up over one step (see BattleSim.MakeRoom).
         public Vector2 shove;
 
+        /// The circle that is hit by areas and shots: on the middle of the drawn body, about as big as the body (Config/hitboxes.csv, measured from the
+        /// art by ArtSource/toon/build_units.py). `pos` stays the feet: walking, standing room and reach of a plain attack count from there.
+        public float hitY = 0.8f, hit = 0.7f;
+        public Vector2 Center => new Vector2(pos.x, pos.y + hitY);
+        public void SetHitbox() { if (Db.HitBoxes.TryGetValue(spriteId, out var h)) { hitY = h.x * scale; hit = h.y * scale; } }
+        /// Where the spells of a staff come from while the clip "cast" runs: the orb at its end (hitboxes.csv, staff_x and staff_y). Without a staff right in front of the body.
+        public Vector2 Staff => Db.Staffs.TryGetValue(spriteId, out var s) ? pos + new Vector2(s.x * facing, s.y) * scale : Center + new Vector2(facing * 0.5f, 0.4f);
+        /// Where a blow or shot from there meets the body: the middle of a small unit, the near side of a big one.
+        public Vector2 Struck(Vector2 from) { Vector2 d = from - Center; return Center + d.normalized * Mathf.Min(d.magnitude, Mathf.Max(0f, hit - 0.7f)); }
+
         // live state
         public float hp, maxHp;
         public readonly List<ShieldLayer> shields = new List<ShieldLayer>();
@@ -80,11 +90,15 @@ namespace SB
         public float tickT; public Vector2 aimDir;
         public float castT, castMax; public string casting; public int castStage; public Vector2 castPos; public Unit castTarget;
 
+        public bool away;                  // gone from the field for a moment (Shadowstep): not drawn, cannot be hit or aimed at, does nothing
+        public float holdT;                // the pose of a blow that has landed stays this much longer (Earthsplitter)
         public float channelT;             // the hero is busy with a skill that takes a while (Meteor Storm): no other action until it is over
+        public string channel;             // the clip that loops meanwhile, also during a cast and a beam
         public float freezeT;              // stunned by ice: the body stops in the middle of its move
         public bool Frozen => freezeT > 0 && stunT > 0;
         public bool stunMark;              // the running stun shows its stars (a knockback or a blow that says it all does not)
         public bool dummy;                 // review stage: stands still and takes hits
+        public float lane, dashT;          // running down a lane: its length, and the time the drill stays levelled along it
         public float recoverT;             // a boss stays where it is while its skill plays out
         public float releaseT = -1f;       // time since a skill went off, < 0 = none is playing (the view shows the rest of the clip)
 
@@ -114,19 +128,28 @@ namespace SB
         /// A skill with poses of its own (ArtSource/stylea/skills.py). `until`: when each pose ends, in seconds; the blow lands when pose number `hit` starts.
         public class Pose
         {
-            public readonly float[] until; public readonly float dur; public readonly int hit;
-            public Pose(float dur, int hit, params float[] until) { this.dur = dur; this.hit = hit; this.until = until; }
+            public readonly string clip; public readonly float[] until; public readonly float dur; public readonly int hit;      // clip: its frames (UnitArt.own), played over again when there are more poses
+            public Pose(string clip, float dur, int hit, params float[] until) { this.clip = clip; this.dur = dur; this.hit = hit; this.until = until; }
             public float Hit => until[hit - 1];
         }
-        public static readonly Pose Bash = new Pose(0.6f, 3, 0.09f, 0.22f, 0.32f, 0.41f, 0.51f, 0.6f);      // duck, coil, fly, slam, press, stand up (rig.bash)
-        public static readonly Pose PowerShot = new Pose(0.72f, 2, 0.15f, 0.5f, 0.6f);         // draw, charge, release, then the end of the normal shot
+        public static readonly Pose Bash = new Pose("shieldBash", 0.6f, 3, 0.09f, 0.22f, 0.32f, 0.41f, 0.51f, 0.6f);      // duck, coil, fly, slam, press, stand up (rig.bash)
+        public static readonly Pose PowerShot = new Pose("powerShot", 0.72f, 2, 0.15f, 0.5f, 0.6f);         // draw, charge, release, then the end of the normal shot
+        const float Turn = 0.22f / 6f;
+        /// Whirlwind: three turns of six pictures (rig.whirl). The blows land in the middle of each turn (BattleSkills).
+        public static readonly Pose Whirl = new Pose("whirl", Turn * 18, 1, Turns(18, Turn));
+        static float[] Turns(int n, float each) { var t = new float[n]; for (int i = 0; i < n; i++) t[i] = each * (i + 1); return t; }
+        /// Sunfall: gather, raise the sword and hold it up (the light is called when it is up), bring it down as the light lands, stand up (rig.sun_call).
+        public static readonly Pose SunCall = new Pose("sunCall", 0.86f, 2, 0.13f, 0.24f, 0.4f, 0.56f, 0.76f, 0.86f);
+        /// Arrow Rain: three volleys into the sky, three pictures each: nock, draw, let go (rig.sky_shot).
+        public const int SkyVolleys = 3; public const float SkyShotEach = 0.22f;
+        public static readonly Pose SkyShot = new Pose("skyShot", SkyShotEach * SkyVolleys, 2, Turns(3 * SkyVolleys, SkyShotEach / 3f));
         public Pose pose;
         float strikeAt = StrikeAt;
         public void Swing(float dur, Pose p = null)
         {
             pose = p; if (p != null) dur = p.dur;
             strikeAt = p != null ? p.Hit / p.dur : StrikeAt;
-            animAttackT = animDur = dur; releaseT = -1f;
+            animAttackT = animDur = dur; releaseT = -1f; holdT = 0f;
         }
         public float SwingT => animDur - animAttackT;
         /// Which pose shows now, -1 for none. The poses of the hit never start before the blow has landed.
@@ -150,7 +173,7 @@ namespace SB
         public bool NoWindUp => summon && moveSpd <= 0;
 
         public bool Alive => !dead;
-        public bool Targetable => !dead && spawnT <= 0 && stealthT <= 0 && pos.y < Db.FieldTop + 0.2f;
+        public bool Targetable => !dead && !away && spawnT <= 0 && stealthT <= 0 && pos.y < Db.FieldTop + 0.2f;
         public bool HardCc => stunT > 0 || airT > 0;
         public bool HasDebuff => stunT > 0 || airT > 0 || slowT > 0 || vulnT > 0 || dots.Count > 0;
         public bool IsBoss => !isHero && enemy.IsBoss;
@@ -224,6 +247,7 @@ namespace SB
     {
         public Vector2 pos, from, to;
         public Unit src, target;
+        public float radius = 0.2f;             // it hits when this circle meets the one of its target (Unit.hit)
         public float speed = 12f, t, arc;       // arc > 0: lobbed (bomb), t = 0..1 progress
         public float bow;                       // flies a curve that swings out this far to the left of its line (volleys)
         public bool homing = true, vanishIfTargetDead = true;
@@ -243,7 +267,8 @@ namespace SB
         public string vfx;
         public Vector2 pos; public float radius = 1f, angle, width = 0.5f, length = 8f, arcDeg = 60f;
         public float t, dur = 1f, tick = 0.5f, tickT;
-        public Unit follow;
+        public float open, close;                     // seconds it takes to appear and to go
+        public Unit follow; public Vector2 lift;      // lift: where it lies seen from the feet of the unit it follows
         public Action<Zone> onTick, onEnd;
         public bool done;
         public Color color = Color.white;

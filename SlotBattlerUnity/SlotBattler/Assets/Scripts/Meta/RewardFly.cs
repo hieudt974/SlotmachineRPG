@@ -30,11 +30,11 @@ namespace SB
             }
         }
 
-        /// The cells of a reward popup that was just closed (one row, see RewardPopup).
+        /// The cells of a reward popup that was just closed.
         public static void PlayRow(HomeScreen home, IList<Reward> rewards)
         {
             for (int i = 0; i < rewards.Count; i++)
-                Play(home, rewards[i], Game.I.popupLayer.TransformPoint(new Vector3((i - (rewards.Count - 1) / 2f) * 212f, 73f, 0f)));
+                Play(home, rewards[i], Game.I.popupLayer.TransformPoint(RewardPopup.CellMid(i, rewards.Count)));
         }
 
         static void Piece(HomeScreen home, RectTransform layer, Reward r, int share, Vector2 a, Vector2 b, float wait, float side)

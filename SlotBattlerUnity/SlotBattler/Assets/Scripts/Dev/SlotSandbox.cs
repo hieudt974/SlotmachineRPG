@@ -252,7 +252,7 @@ namespace SB
         public void TestAutoTap() => battleBtn.onClick.Invoke();
 
         /// Out of gold: the next wave begins, with its income, prices and pity. Too many heroes: the oldest ones leave.
-        /// The nudge and the bomb come back after every use.
+        /// The Nudge of the machine and the bomb come back after every use.
         public void TestRefill()
         {
             bool broke = !run.CanAffordSpin, full = run.OverLimit;

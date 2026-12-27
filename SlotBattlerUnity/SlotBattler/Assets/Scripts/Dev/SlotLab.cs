@@ -265,15 +265,10 @@ namespace SB
                 switch (a.what)
                 {
                     case LabDo.Spin: yield return SpinCo(); break;
-                    case LabDo.Nudge: yield return NudgeCo(a.arg); break;
                     case LabDo.Bomb:
                         ToggleBomb();
                         yield return Tw.Wait(0.8f);
                         yield return BombCo(run.slot.board[a.arg]);
-                        break;
-                    case LabDo.Fang:
-                        yield return Tw.Wait(0.4f);
-                        yield return FangCo(a.arg);
                         break;
                     case LabDo.X2: ToggleX2(); break;
                     case LabDo.Wave:
@@ -292,6 +287,27 @@ namespace SB
                         PickHeroPopup("OLD CROWN", "Its symbol shows up 5% more often", h => run.favoredHero = h);
                         yield return LabPick(h => run.favoredHero = h);
                         break;
+                    case LabDo.Contract:
+                        PickHeroPopup("ROYAL CONTRACT", "Its first line each wave summons 2 more", h => run.contractHero = h);
+                        yield return LabPick(h => run.contractHero = h);
+                        break;
+                    case LabDo.Feed:
+                    {
+                        var v = run.units[1]; var t = run.units[0]; Vector2 from = v.pos;
+                        int xp = -t.xp, gain = -t.level; bool same = v.deckIdx == t.deckIdx, evolved = run.Absorb(v, t);
+                        v.view.Destroy(); v.view = null; RefreshBoard(); RefreshSlotUI();
+                        AbsorbFx(t, from, gain + t.level, xp + t.xp, same, evolved);
+                        yield return Tw.Wait(0.8f);
+                        break;
+                    }
+                    case LabDo.Sell:
+                    {
+                        var s = run.units[0]; run.Sell(s);
+                        Fx.Play("coin_burst", s.pos); s.view.Destroy(); s.view = null; Sfx.Play("sell");
+                        RefreshBoard(); RefreshSlotUI();
+                        yield return Tw.Wait(0.8f);
+                        break;
+                    }
                 }
                 run.slot.script = null;
                 yield return Tw.Wait(0.6f);

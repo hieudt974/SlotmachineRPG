@@ -169,6 +169,7 @@ namespace SB
             if (clearStage > 0) { ClearDataStep(g); return; }
             if (BattleSandbox.I) { if (BattleSandbox.I.BotStep(this)) Finish("sandbox done"); return; }
             if (SlotSandbox.I) { if (SlotSandbox.I.BotStep(this)) Finish("slot test done"); return; }
+            if (g.run && g.run.BotHolds) return;
             var tut = FindFirstObjectByType<TutorialOverlay>();
             if (tut)
             {
@@ -202,7 +203,7 @@ namespace SB
                     {
                         if (!b.interactable || !b.image || !b.image.sprite) continue;
                         string sn = b.image.sprite.texture.name;
-                        if (sn == "btn_green" || sn == "btn_yellow" || ((sn.StartsWith("card_") || sn == "skill_row") && g.run)) { b.onClick.Invoke(); return; }
+                        if (sn == "btn_green" || sn == "btn_yellow" || ((sn.StartsWith("card_") || sn == "skill_row" || sn.StartsWith("offer_") && !sn.StartsWith("offer_tile")) && g.run)) { b.onClick.Invoke(); return; }
                     }
                 if (p.root) p.Close();
                 return;

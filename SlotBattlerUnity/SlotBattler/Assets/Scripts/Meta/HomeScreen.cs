@@ -633,6 +633,7 @@ namespace SB
                 bool claimed = Meta.ChestClaimed(camp, star), can = Meta.CanClaimChest(camp, star);
                 var b = UI.Btn(ct, "panel_inset", null, () => { popup.Close(); ChestTap(camp, star, Rewards); });      // and back here afterwards
                 b.TC((s - 2) * 300f, 34, 280, 310);
+                b.interactable = !claimed;
                 var bt = b.transform;
                 var row = new List<RectTransform>();
                 for (int k = 0; k < star; k++)
@@ -671,7 +672,7 @@ namespace SB
                 if (Meta.ClaimChest(camp, star)) RewardPopup.Show(title, rw, onClose);
                 return;
             }
-            RewardPopup.Preview(title, rw, Meta.ChestClaimed(camp, star) ? "Claimed" : "Clear Wave " + Meta.StarWave(camp, star) + " to open", onClose);
+            RewardPopup.Preview(title, rw, "Clear Wave " + Meta.StarWave(camp, star) + " to open", onClose);
         }
 
         static Button SideButton(Transform parent, string icon, float iconSize, string text, Action onClick)

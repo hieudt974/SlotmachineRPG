@@ -53,7 +53,7 @@ namespace SB
             gizmos.raycastTarget = false;
             foreach (Transform t in Game.I.world) original.Add(t);
             foreach (Transform t in Game.I.worldLayer) original.Add(t);
-            center = new Vector2(0, Game.I.CameraBottom + (Game.I.ViewH + 420 * Game.I.TilesPerUnit) / 2 - 1);
+            center = new Vector2(0, Game.I.CameraBottom + (Game.I.ViewH + (420 + Game.I.SafeBottom - Game.I.SafeTop) * Game.I.TilesPerUnit) / 2 - 1);
             SelectTab(0);
         }
 
@@ -89,11 +89,14 @@ namespace SB
             else if (tab == 2)
             {
                 foreach (var u in JsonUtility.FromJson<UnitManifest>(Resources.Load<TextAsset>("Art/units").text).items)
+                {
                     foreach (string clip in new[] { "Idle", "Walk", "Attack", "Skill" })
                     {
                         if (clip == "Skill" && (u.skill == null || u.skill.count == 0)) continue;
                         entries.Add(new Entry { key = u.id, label = u.id + " / " + clip });
                     }
+                    foreach (var c in u.Own()) entries.Add(new Entry { key = u.id, label = u.id + " / " + c.name });
+                }
             }
             else
                 foreach (var fx in JsonUtility.FromJson<VfxManifest>(Resources.Load<TextAsset>("Art/vfx").text).items)
@@ -114,21 +117,22 @@ namespace SB
             if (panel) Destroy(panel.gameObject);
             panel = UI.Rect(transform, "Controls").Fill();
             var top = UI.Panel(panel, "panel_dark", true, "title");
-            top.RT().TopBar(0, 180);
-            UI.Btn(top.transform, "btn_grey", "BACK", Close, 3).TL(24, 20, 180, 70);
-            UI.Label(top.transform, Current.label, 3, Pal.Gold, TextAnchor.MiddleCenter, true, true).TL(214, 12, 840, 90);
-            clock = UI.Label(top.transform, "", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
+            top.RT().TopBar(0, 180 + Game.I.SafeTop);
+            var bar = UI.Rect(top.transform, "content").Fill(0, 0, 0, Game.I.SafeTop);
+            UI.Btn(bar, "btn_grey", "BACK", Close, 3).TL(24, 20, 180, 70);
+            UI.Label(bar, Current.label, 3, Pal.Gold, TextAnchor.MiddleCenter, true, true).TL(214, 12, 840, 90);
+            clock = UI.Label(bar, "", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
             clock.TL(20, 100, tab < 2 ? 640 : 1040, 60);
-            if (tab < 2) UI.Btn(top.transform, "btn_grey", "RESET", ResetLayout, 3).TL(670, 94, 160, 68);
+            if (tab < 2) UI.Btn(bar, "btn_grey", "RESET", ResetLayout, 3).TL(670, 94, 160, 68);
             if (tab < 2)
-                UI.Btn(top.transform, showAreas ? "btn_green" : "btn_grey", "GIZMOS", () =>
+                UI.Btn(bar, showAreas ? "btn_green" : "btn_grey", "GIZMOS", () =>
                 {
                     showAreas = !showAreas;
                     gizmos.enabled = showAreas;
                     DrawMenu();
                 }, 3).TL(840, 94, 214, 68);
             var bottom = UI.Panel(panel, "panel_dark", true, "library");
-            bottom.RT().BottomBar(0, 600);
+            bottom.RT().BottomBar(0, 600 + Game.I.SafeBottom);
             void Button(int x, int y, int w, string title, System.Action action, bool active = false, int size = 3)
                 => UI.Btn(bottom.transform, active ? "btn_green" : "btn_grey", title, action, size).TL(x, y, w, 70);
             Button(20, 20, 100, "<", () => Select(index - 1));
@@ -229,8 +233,8 @@ namespace SB
                 {
                     var a = Art.Unit(e.key);
                     sheet.transform.localScale = Vector3.one * a.scale;
-                    frames = e.label.EndsWith("Idle") ? a.idle : e.label.EndsWith("Walk") ? a.walk :
-                        e.label.EndsWith("Skill") ? a.skill : a.attack;
+                    frames = a.Own(e.label.Substring(e.label.LastIndexOf(' ') + 1)) ?? (e.label.EndsWith("Idle") ? a.idle : e.label.EndsWith("Walk") ? a.walk :
+                        e.label.EndsWith("Skill") ? a.skill : a.attack);
                     fps = frames == a.idle ? a.idleFps : frames == a.walk ? a.walkFps : 12;
                 }
                 sheet.Set(frames[0]);
@@ -296,7 +300,7 @@ namespace SB
             layouts.TryGetValue(e.label, out var layout);
             foreach (var d in pool)
             {
-                d.dummy = true; d.hp = d.maxHp = 10000000;
+                d.dummy = true; d.hp = d.maxHp = 10000000; d.hitY = .85f; d.hit = .72f;      // the training dummy
                 if (d != target) { d.pos = center + offset + new Vector2(Others[k].x * side, Others[k].y); k++; }
                 if (layout != null && layout[dummies.Count].HasValue) d.pos = layout[dummies.Count].Value;
                 dummies.Add(d);
@@ -312,6 +316,8 @@ namespace SB
                 foreach (var ally in sim.heroes)
                     if (ally.summon && ally.owner == actor && ally.hero.id == "S_SKEL")
                         ally.pos = target.pos + Vector2.up * .8f;
+            if (e.skill?.id == "flame_turret")
+                foreach (var ally in sim.heroes) if (ally.summon) { ally.pos = target.pos + new Vector2(-2.3f, .1f); ally.traitT = 0; }      // its flame is short
             duration = e.skill != null && !e.skill.Active ? 10 : 6;
             nextAction = .55f;
             status = "READY";
@@ -344,7 +350,7 @@ namespace SB
             float px = Game.I.TilesPerUnit, bottom = Game.I.CameraBottom;
             Vector2 p = (Vector2)Game.I.ScreenToWorld(screen) + grab;
             p.x = Mathf.Clamp(p.x, .3f - Db.FieldHalfW, Db.FieldHalfW - .3f);
-            p.y = Mathf.Clamp(p.y, bottom + 600 * px + .2f, Mathf.Min(Db.FieldTop - 1.1f, bottom + Game.I.ViewH - 180 * px - 1.6f));
+            p.y = Mathf.Clamp(p.y, bottom + (600 + Game.I.SafeBottom) * px + .2f, Mathf.Min(Db.FieldTop - 1.1f, bottom + Game.I.ViewH - (180 + Game.I.SafeTop) * px - 1.6f));
             heldPos = p;
             if (!layouts.TryGetValue(Current.label, out var layout)) layouts[Current.label] = layout = new Vector2?[Others.Length + 1];
             layout[held] = p;
@@ -377,33 +383,43 @@ namespace SB
         }
 
         /// Part of AutoPlay (SB_AUTOPLAY_SCENE=BattleTest, SB_AUTOPLAY_PREVIEW=all or a list of labels, "VFX" for the sheets of the conditions):
-        /// plays the actions with the damage areas on and takes three pictures of each.
+        /// plays the actions with the damage areas on and takes three pictures of each. "label@.7;.9@2;-3": pictures at these seconds, the target stands there seen from the middle.
         internal System.Collections.IEnumerator Tour(AutoPlay bot, string wanted, System.Action<string> done)
         {
             if (System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_GIZMOS") == "0") gizmos.enabled = false;
             Time.captureDeltaTime = 1f / 30f;      // the same frames on every machine
             var names = wanted == "all" ? null : wanted.Split(',');
+            var played = new HashSet<string>();
             for (int t = 0; t < 2; t++)
             {
                 SelectTab(t);
                 for (int i = 0; i < entries.Count; i++)
                 {
                     string name = entries[i].label;
-                    float[] at = { .74f, .9f, 1.15f };
+                    float[] at = { .74f, .9f, 1.15f }, spot = null; string note = "";
+                    float[] Numbers(string list) => System.Array.ConvertAll(list.Split(';'), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
                     if (names != null)
                     {
-                        string hit = System.Array.Find(names, n => name.IndexOf(n.Split('@')[0], System.StringComparison.OrdinalIgnoreCase) >= 0);
+                        string hit = System.Array.Find(names, n => !played.Contains(name + n) && name.IndexOf(n.Split('@')[0], System.StringComparison.OrdinalIgnoreCase) >= 0);
                         if (hit == null) continue;
-                        if (hit.Contains("@")) at = System.Array.ConvertAll(hit.Split('@')[1].Split(';'), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                        played.Add(name + hit); var parts = hit.Split('@');
+                        if (parts.Length > 1) at = Numbers(parts[1]);
+                        if (parts.Length > 2)
+                        {   // the same action may be listed for several places
+                            spot = Numbers(parts[2]); note = "_to_" + parts[2].Replace(';', '_');
+                            var layout = new Vector2?[Others.Length + 1]; layout[0] = center + new Vector2(spot[0], spot[1]); layouts[name] = layout;
+                        }
                     }
                     Select(i);
                     foreach (float when in at)
                     {
                         while (elapsed < when) yield return null;
                         yield return null;      // batch mode has no end of frame
-                        bot.Shot(name.Replace(" / ", "_").Replace(' ', '-') + "_" + when.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                        bot.Shot(name.Replace(" / ", "_").Replace(' ', '-') + note + "_" + when.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
                     }
                     if (status == "CAST CONDITION UNMET") { AutoPlay.Errors++; bot.Log("FAIL " + name + ": cast condition unmet"); }
+                    if (spot != null) layouts.Remove(name);
+                    if (names != null) i--;      // once more, for its other places
                 }
             }
             if (System.Environment.GetEnvironmentVariable("SB_AUTOPLAY_DRAG") == "1") yield return DragCheck(bot);

@@ -113,7 +113,7 @@ namespace SB
                 rt.anchoredPosition = cellRT[cell].anchoredPosition;
                 return rt;
             }
-            var toA = Lifted(b, board[a]); var toB = Lifted(a, board[b]);      // the tapped symbol passes in front
+            var toA = Lifted(b, board[a]); var toB = Lifted(a, board[b]);      // the symbol from outside passes in front
             Vector2 pa = cellRT[a].anchoredPosition, pb = cellRT[b].anchoredPosition;
             Vector2 dir = (pb - pa).normalized, side = new Vector2(-dir.y, dir.x) * 40f;
 

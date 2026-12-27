@@ -4,13 +4,13 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /// Monster types as in enemies.csv, and the kinds of waves.
 const TYPE = { NORMAL: 'Thường', ELITE: 'Elite', BOSS: 'Boss', RAID_BOSS: 'Raid Boss', OBJECT: 'Vật thể' }, WAVE = { Normal: 'Thường', Elite: 'Elite', Boss: 'Boss' };
-const FIELD_W = 13.5, UNIT_PPU = 40 / 3, BG_PPU = 80 / 3;
+const FIELD_W = 13.5, BG_PPU = 80 / 3;
 const STATS = [['hp', 'HP'], ['atk', 'ATK'], ['armor', 'Giáp'], ['atk_speed', 'Tốc đánh', 'Số đòn trong 100 giây'], ['range', 'Tầm đánh', 'Ô'], ['move_speed', 'Tốc chạy', 'Ô mỗi giây'],
   ['skill_cd', 'Hồi chiêu', 'Giây'], ['start_shield', 'Khiên đầu trận', '1 = 50% HP tối đa'], ['knockback', 'Tỉ lệ đẩy lùi', '0 đến 1'], ['thorns', 'Phản đòn', 'Phần sát thương cận chiến phản lại'], ['dodge', 'Tỉ lệ né', '0 đến 1'],
   ['cc_taken', 'Chịu khống chế', '1 = choáng, chậm, đẩy lùi đủ tác dụng. 0.66 = bớt 34%'], ['splash', 'Bán kính nổ', 'Ô. 0 = đạn chỉ trúng 1 mục tiêu']];
 const MULTS = [['enemy_hp', 'HP quái'], ['enemy_atk', 'ATK quái'], ['enemy_armor', 'Giáp quái'], ['hero_hp', 'HP hero'], ['hero_atk', 'ATK hero'], ['hero_armor', 'Giáp hero']];
 const SCALES = ['HP quái', 'ATK quái', 'HP elite, boss', 'ATK elite, boss'];      // the four numbers of a wave, in the order of wave_scale.csv
-const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Sudden Death'], ['level', 'Level hero'], ['asset', 'Asset']];
+const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Sudden Death'], ['level', 'Level hero'], ['asset', 'Asset'], ['card', 'Thẻ']];
 
 let S, art = {}, foe = {};                       // server state, sprite sheets, enemies by id
 let wave = 1, view = 0, turn = 1, sel = null;    // view: 0 = the whole wave, n = turn n; turn: where new monsters go; sel: monster id
@@ -160,17 +160,24 @@ function face(id, size) {
   return `<span class="face" style="width:${size}px;height:${size}px"><i class="px" style="width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;margin:${(size - (y1 - y0) * k) / 2}px auto 0;` +
     `background:url(/art/Units/${id}_icon.png) ${-x0 * k}px ${-y0 * k}px / auto ${a.icon * k}px no-repeat"></i></span>`;
 }
-const headOf = id => art[id] ? art[id].topPx / UNIT_PPU : 1.5;
-const wideOf = id => art[id] ? 2 * art[id].halfWidthPx / UNIT_PPU : 1.5;
+const headOf = id => art[id] ? art[id].topPx / art[id].ppu : 1.5;
+const wideOf = id => art[id] ? 2 * art[id].halfWidthPx / art[id].ppu : 1.5;
 
+/// The idle loop as CSS, in sheet pixels around the feet. The sheets are packed: every frame has its own box (rects: x, y, w, h in the sheet, then its place in the fw x fh cell).
+function idleCss(a) {
+  const n = a.idle.count, step = i => {
+    const [x, y, w, h, ox, oy] = a.rects.slice((a.idle.start + i % n) * 6);
+    return `${+(i / n * 100).toFixed(3)}%{left:${ox - a.pivotX * a.fw}px;top:${oy - (1 - a.pivotY) * a.fh}px;width:${w}px;height:${h}px;background-position:${-x}px ${-y}px}`;
+  };
+  return `@keyframes idle-${a.id}{${Array.from({ length: n + 1 }, (_, i) => step(i)).join('')}}`;
+}
 /// A monster standing at map position (x, y) in tiles, T = pixels per tile, k = extra scale.
 function unit(id, x, y, T, k, t) {
   const a = art[id]; if (!a) return '';
-  const s = T / UNIT_PPU * k * (a.scale || 1), w = a.fw * s, h = a.fh * s, i = a.idle, rw = (a.skill ? 2.75 : a.big ? 1.9 : 1.25) * T * k;
+  const s = T / a.ppu * k * (a.scale || 1), rw = (a.skill ? 2.75 : a.big ? 1.9 : 1.25) * T * k;
   return `<div class="unit${id === sel && t === turn ? ' sel' : ''}" data-act="pick" data-open="1" data-id="${id}" data-turn="${t}" data-tip="${id}" draggable="true" style="left:${px(x, T)}px;top:${py(y, T)}px;z-index:${Math.round(2000 - y * 40)}">` +
     `<div class="ring" style="width:${rw}px;height:${rw * 0.42}px"></div>` +
-    `<div class="body px" style="left:${-a.pivotX * w}px;top:${-(1 - a.pivotY) * h}px;width:${w}px;height:${h}px;background-image:url(/art/Units/${id}.png);background-size:${a.cols * w}px auto;` +
-    `--k:${i.count};--d:${i.count / i.fps}s;--end:${-i.count * w}px;${a.front ? '' : `transform:scaleX(-1);transform-origin:${a.pivotX * w}px 0`}"></div></div>`;
+    `<div class="body" style="transform:scale(${a.front ? s : -s},${s})"><i style="background-image:url(/art/Units/${id}.png);animation:idle-${id} ${a.idle.count / a.idle.fps}s step-end infinite"></i></div></div>`;
 }
 /// Width of a plate of the whole-wave view in pixels, so that neighbours never cover each other.
 const pen = document.createElement('canvas').getContext('2d'); pen.font = '11px "Segoe UI", system-ui, sans-serif';
@@ -378,7 +385,7 @@ function renderLevels() {
   h += `<h2>Absorb</h2><table><tbody><tr><th>XP thưởng khi trùng loại</th><td>${rule('same_hero_bonus', 'XP thưởng khi absorb hero trùng loại')}</td></tr></tbody></table>` +
     `<p class="note">Hero giữ lại nhận hết XP của hero bị absorb. Nếu trùng loại thì được cộng thêm XP thưởng ở trên.</p><table class="gain"><thead><tr><th>Absorb 1 con</th><th>Khác loại</th><th>Trùng loại</th></tr></thead><tbody>` +
     [1, R.evolve_level_2].map(l => [l, L.xp[l - 1]]).map(([l, x]) => `<tr><th>${l === 1 ? 'Hero mới' : 'Hero level ' + l}</th><td class="val">${x} XP</td><td class="val">${x} + <b>${R.same_hero_bonus}</b> = ${x + R.same_hero_bonus} XP</td></tr>`).join('') + '</tbody></table>';
-  h += `<h2>HP và ATK</h2><table><tbody><tr><th title="0.3 = +30% chỉ số gốc">Cộng thêm mỗi level</th><td>${rule('stat_per_level', 'HP và ATK cộng thêm mỗi level')}</td></tr></tbody></table><p class="note">0.3 = +30% chỉ số gốc.</p>`;
+  h += `<h2>HP và ATK</h2><table><tbody><tr><th title="0.1 = +10% so với level trước">Tăng mỗi level</th><td>${rule('stat_per_level', 'HP và ATK tăng mỗi level')}</td></tr></tbody></table><p class="note">0.1 = +10% so với level trước, cộng dồn: level thấp tăng ít, level cao tăng nhiều.</p>`;
   h += `<h2>Tiến hóa</h2><table><thead><tr><th></th><th>Từ level</th><th>Nhân HP, ATK</th></tr></thead><tbody>` +
     [2, 3, 4].map(f => `<tr class="f${f}"><th><i></i>Dạng ${f}</th><td>${rule('evolve_level_' + f, `Level lên dạng ${f}`)}</td><td>${rule('evolve_stat_' + f, `Hệ số HP và ATK của dạng ${f}`)}</td></tr>`).join('') +
     '</tbody></table><p class="note">Mỗi lần tiến hóa hero được chọn 1 trong 2 skill.</p></section>';
@@ -395,14 +402,14 @@ function render() {
   $('#camps').innerHTML = S.camps.map(c => `<button data-act="camp" data-n="${c.i}" aria-current="${c.i === S.camp.i}"><b>${c.i}</b>${esc(c.name)}</button>`).join('');
   $('#pages').innerHTML = PAGES.map(([k, n]) => `<button data-act="page" data-n="${k}" aria-current="${page === k}">${n}</button>`).join('');
   const show = S.rules ? page : '';      // an old server has nothing for these pages: only the button to load the new code
-  $('#camps').hidden = $('main').hidden = show !== 'wave'; $('#monsters').hidden = show !== 'mon'; $('#rules').hidden = show !== 'rule'; $('#levels').hidden = show !== 'level'; $('#assets').hidden = show !== 'asset';
+  $('#camps').hidden = $('main').hidden = show !== 'wave'; $('#monsters').hidden = show !== 'mon'; $('#rules').hidden = show !== 'rule'; $('#levels').hidden = show !== 'level'; $('#assets').hidden = show !== 'asset'; $('#cards').hidden = show !== 'card';
   tip(null); renderStatus();
   if (!show) return;
   if (page === 'wave') { renderWaves(); renderTurns(); renderPanel(); renderMap(); } else renderPage();
-  history.replaceState(null, '', `#${S.camp.i}/${wave}/${view}${page === 'wave' ? '' : '/' + page}${page === 'asset' ? Assets.path() : ''}`);
+  history.replaceState(null, '', `#${S.camp.i}/${wave}/${view}${page === 'wave' ? '' : '/' + page}${page === 'asset' ? Assets.path() : page === 'card' ? Cards.path() : ''}`);
 }
 /// The part of the page with the inputs.
-const renderPage = () => ({ wave: renderPanel, mon: renderMonsters, rule: renderRules, level: renderLevels, asset: Assets.show })[page]();
+const renderPage = () => ({ wave: renderPanel, mon: renderMonsters, rule: renderRules, level: renderLevels, asset: Assets.show, card: Cards.show })[page]();
 
 // ---------------- hover card ----------------
 function tip(id, x, y) {
@@ -431,7 +438,7 @@ document.addEventListener('click', e => { const b = !e.target.closest('label, in
 document.addEventListener('pointermove', e => { const u = e.target.closest && !e.buttons && e.target.closest('[data-tip]'); tip(u ? u.dataset.tip : null, e.clientX, e.clientY); });
 document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') more = e.target.open; }, true);
 document.addEventListener('change', e => {
-  if (e.target.closest('#assets')) return;      // assets.js saves its own notes
+  if (e.target.closest('#assets, #cards')) return;      // these pages save their own notes
   const i = e.target, d = i.dataset, id = d.id || sel, v = i.type === 'checkbox' ? +i.checked : parseFloat(i.value.replace(',', '.'));
   if (d.word) { setCell('enemies', id, d.word, i.value.trim(), foe[id][d.word]); return; }
   if (d.ramp && i.value.trim() === '') { ramp[d.ramp] = ''; return; }
@@ -494,8 +501,9 @@ async function poll() {
 }
 async function start() {
   for (const a of (await (await fetch('/art/units.json')).json()).items) art[a.id] = a;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: Object.values(art).map(idleCss).join('\n') }));
   const [c, w, v, p, ...rest] = location.hash.slice(1).split('/');
-  wave = +w || 1; view = +v || 0; if (view) turn = view; page = PAGES.some(x => x[0] === p) ? p : 'wave'; Assets.open(rest);
+  wave = +w || 1; view = +v || 0; if (view) turn = view; page = PAGES.some(x => x[0] === p) ? p : 'wave'; (page === 'card' ? Cards : Assets).open(rest);
   await load(+c || 1);
 }
 poll();

@@ -135,7 +135,9 @@ namespace SB
             }
             foreach (var team in new[] { battle.heroes, battle.enemies })
                 foreach (var u in team)
-                    if (u.dummy && !u.dead) Arc(v, Game.I.WorldToCanvas(u.pos), u.radius * scale, 0, 360, Color.cyan);
+                    if (!u.dead && !u.away) Arc(v, Game.I.WorldToCanvas(u.Center), u.hit * scale, 0, 360, u.isHero ? new Color(.35f, .75f, 1f) : Color.cyan);
+            // shots hit when their circle meets the one of the target
+            foreach (var p in battle.projectiles) Arc(v, Game.I.WorldToCanvas(p.pos), p.radius * p.scale * scale, 0, 360, Color.yellow);
         }
     }
 }

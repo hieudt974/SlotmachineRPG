@@ -111,6 +111,7 @@ const Assets = (() => {
   function foeUnit(e) {
     const short = e.id.replace('mon_', ''), items = [], camp = D.camps.find(c => c.i === e.home), boss = BOSSES.indexOf(short), concept = `concept/ToonVector_v03/units/${e.id}.png`;
     items.push(item('concept', TOON, 'concept/' + e.id, e.name, concept, img(concept)));
+    if (boss >= 0) { const f = `concept/Boss_v02/${short}.webp`; items.push(item('concept', { id: 'boss2', name: 'Concept boss mới', desc: 'Chuỗi đòn đánh dùng làm mẫu cho bản vẽ hiện tại (ArtSource/toon/bosses.py).' }, 'concept/' + e.id + '_v02', 'Đòn đánh', f, img(f), { wide: true })); }
     if (boss >= 0) { const f = `concept/BossFront_v02/anim/${BOSS_GIFS[boss]}.gif`; items.push(item('concept', { id: 'boss', name: 'Concept boss nhìn chính diện', desc: 'Vẽ từ thời pixel, dùng để chốt dáng và đòn đánh.' }, 'concept/' + e.id + '_front', 'Chuyển động', f, img(f), { wide: true })); }
     if (['thorn_boar', 'mire_gnash', 'howl_moonfang'].includes(short)) { const f = 'concept/BossAngles_v01/Boar-Gnash-Moonfang.png'; items.push(item('concept', { id: 'boss', name: 'Concept boss nhìn chính diện', desc: '' }, 'concept/boss_angles', 'Các góc nhìn', f, img(f))); }
     items.push(...pixels([[e.id, e.name]]), ...sprites([[e.id, '']]));

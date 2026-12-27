@@ -70,7 +70,7 @@ namespace SB
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.82f), true, "dim").Fill();
             var title = UI.Label(overlay, "BUY 1 CARD", 7, Pal.Gold, TextAnchor.MiddleCenter, true, true);
             title.C(0, 690, 1000, 110);
-            var sub = UI.Label(overlay, "Cards change your slot machine until the end of this Camp", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
+            var sub = UI.Label(overlay, run.cards.Count < Db.CardSlots ? "Cards work until the end of this Camp   " + run.cards.Count + "/" + Db.CardSlots : "All " + Db.CardSlots + " card slots are full: a new card replaces one", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
             sub.C(0, 600, 1000, 50);
             for (int i = 0; i < offer.Count; i++)
             {
@@ -129,7 +129,34 @@ namespace SB
         void BuyCard(CardDef def)
         {
             if (phase != RunPhase.Cards) return;
-            if (!run.BuyCard(def)) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
+            if (!run.CanBuy(def)) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
+            if (run.NeedsSwap(def)) SwapCardPopup(def); else TakeCard(def, null);
+        }
+
+        /// The hand is full: which card makes room for the new one? Closed without a pick = back to the offer.
+        void SwapCardPopup(CardDef def)
+        {
+            const float rowH = 164f, step = 174f;
+            Sfx.Play("ui_click");
+            var p = new Popup("REPLACE A CARD", 1000, run.cards.Count * step + 270f, true);
+            UI.Label(p.body, "Which card goes for " + def.name + "?", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TC(0, 6, 880, 50);
+            for (int i = 0; i < run.cards.Count; i++)
+            {
+                var card = run.cards[i];
+                var row = UI.Btn(p.body, OfferArt(card.def.rarity), null, () => { p.Close(); TakeCard(def, card); });
+                row.GetComponent<PressFx>().sfx = null;
+                row.TC(0, 66 + i * step, 900, rowH);
+                RarityColumn(row.transform, card.def.rarity, 150, rowH);
+                UI.Img(row.transform, Relic(card.def)).LC(26, 0, 112, 112);
+                var name = UI.Label(row.transform, card.def.name, 3, RarityInk(card.def.rarity), TextAnchor.UpperLeft, true);
+                name.wrap = false; name.TL(180, 24, 690, 44);
+                UI.Label(row.transform, card.def.desc, 2, Pal.Ink, TextAnchor.UpperLeft).TL(180, 72, 690, 76);
+            }
+        }
+
+        void TakeCard(CardDef def, CardInst swap)
+        {
+            if (phase != RunPhase.Cards || !run.BuyCard(def, swap)) return;
             Tutorial.Clear();
             RefreshPurse();
             Sfx.Play("card_pick");
@@ -139,35 +166,82 @@ namespace SB
                 PickHeroPopup("OLD CROWN", "Its symbol shows up 5% more often", h => run.favoredHero = h, () => { if (!disposed && phase == RunPhase.Cards) NextWave(); });
                 return;
             }
+            if (def.id == "slot_royal_contract")
+            {
+                PickHeroPopup("ROYAL CONTRACT", "Its first line each wave summons 2 more", h => run.contractHero = h, () => { if (!disposed && phase == RunPhase.Cards) NextWave(); });
+                return;
+            }
             NextWave();
         }
 
-        void ShowOwnedCards()
+        /// All cards of the run as a grid of icons. A tap on one opens a bubble with its name and what it does; first = the bubble that is open at once.
+        void ShowOwnedCards(CardDef first = null)
         {
             if (run.cards.Count == 0) return;
             Time.timeScale = 0f;
-            var p = new Popup("YOUR CARDS", 1000, 1300);
+            const int cols = 5; const float tile = 148f, stepX = 172f, stepY = 206f, pad = 24f;
+            int n = run.cards.Count, rows = Mathf.Max(2, (n + cols - 1) / cols);
+            float plateH = rows * stepY + 2f * pad;
+            var p = new Popup("YOUR CARDS " + n + "/" + Db.CardSlots, 1000, plateH + 196f);
             p.onClose = () => { if (!disposed) Time.timeScale = phase == RunPhase.Battle ? BattleScale : 1f; };
-            var content = UI.Scroll(p.body, out var sr);
-            sr.RT().Fill(0, 0, 0, 10);
-            float y = 0;
-            foreach (var c in run.cards)
+            RectTransform tip = null, shown = null;
+            void Hide() { if (tip) { tip.gameObject.SetActive(false); Destroy(tip.gameObject); } tip = null; shown = null; }
+            // a tap beside the cards closes the bubble
+            var back = p.panel.gameObject.AddComponent<Button>(); back.transition = Selectable.Transition.None; back.onClick.AddListener(Hide);
+            var plate = UI.Panel(p.body, "panel_inset", false, "plate").TopBar(10, plateH);
+            UI.Label(p.body, "Tap a card to see what it does", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).BottomBar(0, 50);
+
+            void Show(CardDef def, RectTransform at)
             {
-                var def = c.def;
-                var row = UI.Panel(content, OfferArt(def.rarity), false, "row");
-                row.TopBar(y, 170, 6, 6);
-                RarityColumn(row.transform, def.rarity, 153, 170);
-                var well = UI.Panel(row.transform, "panel_inset", false, "well");
-                well.TL(18, 19, 132, 132);
-                UI.Img(well.transform, Relic(def)).C(0, 0, 120, 120);
-                var name = UI.Label(row.transform, def.name, 3, RarityInk(def.rarity), TextAnchor.UpperLeft, true);
-                name.wrap = false; name.TL(186, 22, 350, 50);
-                RarityTag(row.transform, def.rarity, 30, 18);
-                RarityGems(row.transform, def.rarity, 237, 29);
-                UI.Label(row.transform, def.desc, 2, Pal.Ink, TextAnchor.UpperLeft).TL(186, 82, 700, 76);
-                y += 180;
+                bool again = shown == at;      // two copies of a card are two tiles
+                Hide();
+                if (again) return;
+                shown = at;
+                tip = CardTip(p.panel, def, at);
             }
-            UI.SetContentHeight(content, y);
+            for (int i = 0; i < n; i++)
+            {
+                var def = run.cards[i].def;
+                var b = UI.Btn(plate.transform, OfferArt(def.rarity, "tile_"), null, null);
+                var rt = b.RT(); b.TC((i % cols - (cols - 1) / 2f) * stepX, pad + i / cols * stepY, tile, tile);
+                b.onClick.AddListener(() => Show(def, rt));
+                UI.Img(b.transform, Relic(def)).C(0, 3, 118, 118);
+                // the rarity: one to four gems under the card
+                int gems = (int)def.rarity + 1;
+                for (int g = 0; g < gems; g++)
+                    UI.Img(plate.transform, FieldSkin.Panel(OfferArt(def.rarity, "gem_")), false, "gem").TC((i % cols - (cols - 1) / 2f) * stepX + (g - (gems - 1) / 2f) * 32f, pad + i / cols * stepY + tile + 6f, 32, 32);
+                if (def == first && !shown) Show(def, rt);
+            }
+        }
+
+        /// The bubble of a card: a band with the name in the colour of its rarity, the text below it and a tail that points at the icon.
+        static RectTransform CardTip(RectTransform panel, CardDef def, RectTransform at)
+        {
+            const float w = 620f, head = 84f, tail = 46f;
+            var tip = UI.Rect(panel, "tip");
+            var edge = UI.Solid(tip, Art.Hex("1a1c3c"), false, "tail");       // half of it shows below the box
+            var box = UI.Panel(tip, "tooltip", true, "box");      // takes the taps: what lies under it is not to be hit through it
+            var desc = UI.Label(box.transform, def.desc, 3, Color.white, TextAnchor.MiddleCenter, false, true);
+            float textH = desc.HeightFor(w - 72f), h = head + textH + 50f;
+            // over the icon, inside the popup
+            Vector2 top = panel.InverseTransformPoint(at.TransformPoint(new Vector3(at.rect.center.x, at.rect.yMax)));
+            float room = panel.rect.width / 2f - w / 2f - 16f, x = Mathf.Clamp(top.x, -room, room);
+            tip.C(x, top.y + 28f, w, h); tip.pivot = new Vector2(0.5f, 0f);
+            box.Fill();
+            desc.TC(0, head + 14f, w - 72f, textH + 8f);
+            var band = UI.Panel(box.transform, OfferArt(def.rarity, "tag_"), false, "name").TopBar(0, head);
+            var name = UI.Label(band.transform, def.name, 4, Color.white, TextAnchor.MiddleCenter, true, true);
+            name.wrap = false; name.Fill(16, 10, 16, 6);
+            if (name.PreferredWidth() > w - 40f) name.scale = 3;
+            // the tail: a square on its corner behind the lower edge, and a smaller one in the colour of the box that opens the edge
+            var fill = UI.Solid(tip, Art.Hex("343b78"), false, "tail");
+            foreach (var im in new[] { edge, fill })
+            {
+                float s = im == edge ? tail : tail - 12f;
+                im.BC(top.x - x, 4f - s / 2f, s, s); UI.CenterPivot(im.transform); im.transform.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+            Tw.PopIn(tip, 0.16f);
+            return tip;
         }
 
         // ------------------------------------------------------------------ result
@@ -281,7 +355,7 @@ namespace SB
 
         // ------------------------------------------------------------------ FTUE (camp 1)
         const int TutSpin1 = 0, TutSpin2 = 1, TutFreeSpins = 2, TutToBattle = 3;
-        const int TutW2Spin = 10, TutW2Nudge = 11, TutW2Free = 12;
+        const int TutW2Spin = 10, TutW2Free = 12;
         const int TutDone = 99;
         const int TutMerge = 50, TutBomb = 51;
         int tutStep = TutDone;
@@ -294,6 +368,7 @@ namespace SB
             if (run.wave == 1)
             {
                 tutStep = TutSpin1;
+                run.nudgeCharges = 0; RefreshSlotUI();      // the Nudge is shown in the second wave
                 Tutorial.Message("Commander! Monsters are coming.\nSpin the Slot to summon heroes!", () =>
                     Tutorial.Point(spinBtn.RT(), "Tap SPIN! 3 matching symbols\nin a line summon 1 hero.\n" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave."));
             }
@@ -309,14 +384,11 @@ namespace SB
         {
             if (!run.tutorial) return;
             if (tutStep == TutSpin1 || tutStep == TutSpin2) run.slot.forceNext = SlotForce.Hit;
-            else if (tutStep == TutW2Spin)
-            {
-                run.slot.forceNext = SlotForce.NudgeBoard;
-                run.nudgeCharges = Mathf.Max(1, run.nudgeCharges);   // the next step makes the player use one
-            }
+            else if (tutStep == TutW2Spin) run.slot.forceNext = SlotForce.NudgeBoard;      // the machine uses its Nudge on it
         }
 
-        void TutorialAfterSpin(int hits)
+        /// nudged: the machine used its own Nudge in this spin.
+        void TutorialAfterSpin(bool nudged)
         {
             if (TutorialCheckBomb()) return;
             if (phase != RunPhase.Ready) return;
@@ -333,12 +405,9 @@ namespace SB
                     TutorialFreeSpins();
                     break;
                 case TutW2Spin:
-                    if (run.slot.hintValid)
-                    {
-                        tutStep = TutW2Nudge;
-                        Tutorial.Point(arrowBtn[run.slot.hintIndex].RT(), "So close! NUDGE pushes a column down by one.\nYou get 1 free NUDGE each wave.");
-                    }
-                    else { tutStep = TutW2Free; TutorialCheckMerge(); }
+                    tutStep = TutW2Free;
+                    TutorialCheckMerge();
+                    if (nudged && !tutMergePending) Tutorial.Hint("So close! The machine NUDGED a column down\nto make a line. It does so once each wave.", -1f, 6f);
                     break;
                 default:
                     TutorialCheckMerge();
@@ -361,12 +430,6 @@ namespace SB
                 Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
             }
             else Tutorial.Hint("Keep spinning while you can afford it!");
-        }
-
-        void TutorialAfterNudge(int hits)
-        {
-            if (tutStep == TutW2Nudge) tutStep = TutW2Free;
-            TutorialCheckMerge();
         }
 
         /// Shown once, after the first spin of the camp that opens the Bomb.

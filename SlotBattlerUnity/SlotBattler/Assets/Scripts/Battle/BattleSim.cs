@@ -37,6 +37,7 @@ namespace SB
         public Action<Unit, float> onHeal;
         public Action<Unit, string, Color> onText;
         public Action<string, Vector2, float> onVfx;
+        public Action<Unit, Vector2, float> onPhantom;          // a shadow of the unit strikes there, looking to that side
         public Action<string, Vector2, Vector2> onAimedVfx;      // key, origin, direction: effects drawn in several directions
         /// Effects that show a damage area: the middle of the picture lies on the middle of the area and it reaches exactly as far as the blow
         /// (sheets with a `radius` in vfx.json, ArtSource/stylea/areas.py). Pass the same numbers as to the damage query.
@@ -102,6 +103,7 @@ namespace SB
                     body = Db.BodyHero + 0.1f * (p.Form - 1),      // later forms are drawn bigger
                     pos = p.pos,
                 };
+                u.SetHitbox();
                 foreach (var sk in run.SkillsOf(p)) { if (sk.Active) u.actives.Add(new SkillInst { def = sk, timer = sk.cd * 0.5f }); else u.perks.Add(sk.id); }
                 if (def.id == "H_KNIGHT") u.taunt = 0.35f;
                 if (camp.rule == "bog") u.movePct -= 0.25f;
@@ -193,6 +195,7 @@ namespace SB
                 body = d.IsBoss ? Db.BodyBoss : d.IsBig ? Db.BodyElite : d.role == "Swarmer" ? Db.BodySmall : Db.BodyNormal,
                 pos = s.pos, spawnT = Db.SpawnEffectTime, facing = -1f,
             };
+            u.SetHitbox();
             if (camp.rule == "bog") u.movePct -= 0.25f;
             u.RecalcMaxHp(); u.hp = u.maxHp;
             u.atkTimer = u.AttackInterval * Rand(0.3f, 0.6f);
@@ -283,7 +286,8 @@ namespace SB
             // timers
             if (u.stunT > 0) { u.stunT -= dt; if (u.stunT <= 0) u.stunMark = false; }
             if (u.freezeT > 0) u.freezeT -= dt;
-            if (u.channelT > 0) u.channelT -= dt;
+            if (u.dashT > 0) u.dashT -= dt;
+            if (u.channelT > 0) { u.channelT -= dt; if (u.channelT <= 0) u.channel = null; }
             if (u.airT > 0)
             {
                 u.airT -= dt;
@@ -297,7 +301,8 @@ namespace SB
             if (u.curseT > 0) { u.curseT -= dt; if (u.curseT <= 0) u.cursedBy = null; }
             if (u.isHero && !TickTrait(u, dt)) return;
             if (u.hitFlash > 0) u.hitFlash -= dt;
-            if (u.animAttackT > 0) u.animAttackT -= dt;
+            if (u.holdT > 0 && !u.WindingUp) u.holdT -= dt;
+            else if (u.animAttackT > 0) u.animAttackT -= dt;
             if (u.releaseT >= 0) u.releaseT += dt;
             if (u.breathT > 0) { u.breathT -= dt; if (u.releaseT >= 0.4f) u.releaseT -= 0.3f; }      // the frames with the open jaws, over and over
             if (u.strike != null && !u.WindingUp) { FireStrike(u); if (u.dead) return; }
@@ -336,13 +341,14 @@ namespace SB
             // skill cooldown runs unless a channel is active
             if (u.skillCdBase > 0 && u.skillActive <= 0 && u.casting == null) u.skillTimer = Mathf.Min(u.SkillCd, u.skillTimer + dt);
             if (u.skillActive <= 0 && u.casting == null) for (int i = 0; i < u.actives.Count; i++) { var a = u.actives[i]; a.timer = Mathf.Min(u.CdOf(a), a.timer + dt); }
+            if (u.away) { u.state = UState.Skill; return; }
             if (u.HardCc) { u.state = UState.Idle; return; }
 
             if (u.casting != null) { TickCast(u, dt); return; }
             if (u.skillActive > 0) { TickChannel(u, dt); return; }
             if (u.channelT > 0) { u.atkTimer -= dt; u.state = UState.Skill; return; }
             if (u.recoverT > 0) { u.recoverT -= dt; u.atkTimer -= dt; u.state = UState.Skill; return; }
-            if (u.strike != null || u.PoseFrame >= 0) { u.state = UState.Attack; u.atkTimer -= dt; return; }
+            if (u.strike != null || u.PoseFrame >= 0 || u.holdT > 0) { u.state = UState.Attack; u.atkTimer -= dt; return; }
             if (u == previewActor || u.dummy || u.IsObject)
             {
                 u.state = u.animAttackT > 0 ? UState.Attack : UState.Idle;
@@ -588,7 +594,7 @@ namespace SB
 
         void Shove(Unit a, Unit b, float room)
         {
-            if (a.dead || a.spawnT > 0 || a.airMax > 0 || b.dead || b.spawnT > 0 || b.airMax > 0) return;
+            if (a.dead || a.away || a.spawnT > 0 || a.airMax > 0 || b.dead || b.away || b.spawnT > 0 || b.airMax > 0) return;
             float min = (a.body + b.body) * room;
             Vector2 d = b.pos - a.pos; d.y /= BodyFlat;
             float sq = d.sqrMagnitude;
@@ -717,7 +723,7 @@ namespace SB
             {
                 if (u.IsBoss) { BossBlow(u, t, dmg); return; }
                 Damage(u, t, dmg, DmgKind.Basic);
-                onVfx?.Invoke(u.enemy.hitFx, t.pos + new Vector2(0, 0.7f), 1f);
+                onVfx?.Invoke(u.enemy.hitFx, t.Struck(u.Center), 1f);
                 onSfx?.Invoke("hit_melee");
                 if (u.enemy.knockbackChance > 0 && Rand() < u.enemy.knockbackChance) Knockback(t, (t.pos - u.pos).normalized, 1f, 0.25f);
             }
@@ -736,7 +742,7 @@ namespace SB
                 if (p.target == null || p.target.dead) return;
                 if (u.IsBoss) { BossBlow(u, p.target, dmg); return; }
                 Damage(u, p.target, dmg, DmgKind.Basic);
-                onVfx?.Invoke(u.enemy.hitFx, p.target.pos + new Vector2(0, 0.7f), 1f);
+                onVfx?.Invoke(u.enemy.hitFx, p.target.Struck(p.pos), 1f);
                 onSfx?.Invoke("hit_arrow");
             }, u.enemy.projArc);
             if (u.enemy.id == "mon_fort_thrower") shot.from = shot.pos = u.pos + new Vector2(u.facing * 0.6f, 1.75f);      // the rock leaves the raised hand
@@ -744,12 +750,12 @@ namespace SB
         }
 
         /// A boss does not poke like a creep: its plain attack throws the target back and catches everyone in its area.
-        /// The hammers hit the ground around the target; the anchor, the jaws and the claws sweep a cone in front of the boss.
+        /// The hammers hit the area around the target; the anchor, the jaws and the claws sweep a cone in front of the boss.
         void BossBlow(Unit u, Unit t, float dmg)
         {
-            Vector2 dir = (t.pos - u.pos).sqrMagnitude > 0.001f ? (t.pos - u.pos).normalized : Vector2.down;
-            List<Unit> Ground(string fx, float r) { onAreaVfx?.Invoke(fx, t.pos, r); return DamageRadius(heroes, t.pos, r); }
-            List<Unit> Sweep(string fx, float r, float arc) { onConeVfx?.Invoke(fx, u.pos, dir, r); return InCone(heroes, u.pos, dir, r, arc); }
+            Vector2 at = t.Center, dir = Aim(u.Center, at, Vector2.down);
+            List<Unit> Ground(string fx, float r) { onAreaVfx?.Invoke(fx, at, r); return DamageRadius(heroes, at, r); }
+            List<Unit> Sweep(string fx, float r, float arc) { onConeVfx?.Invoke(fx, u.Center, dir, r); return InCone(heroes, u.Center, dir, r, arc); }
             List<Unit> hit;
             switch (u.enemy.id)
             {
@@ -758,7 +764,7 @@ namespace SB
                 case "mon_mire_gnash": hit = Sweep("cut_anchor", 3.5f, 130f); break;
                 case "mon_rock_cinderjaw": hit = Sweep("cut_fire", 3.3f, 100f); break;
                 case "mon_howl_moonfang": hit = Sweep("cut_moon", 3f, 120f); break;
-                default: hit = DamageRadius(heroes, t.pos, 1.3f); onVfx?.Invoke(u.enemy.hitFx, t.pos + new Vector2(0, 0.7f), 1.8f); break;
+                default: hit = DamageRadius(heroes, at, 1.3f); onVfx?.Invoke(u.enemy.hitFx, at, 1.8f); break;
             }
             if (!hit.Contains(t)) hit.Add(t);
             foreach (var h in hit)
@@ -775,7 +781,7 @@ namespace SB
             var p = new Projectile
             {
                 src = src, target = target, sprite = sprite, speed = speed, onHit = onHit, arc = arc,
-                pos = src.pos + new Vector2(src.facing * 0.4f, 0.9f), to = target.pos + new Vector2(0, 0.6f),
+                pos = src.Center + new Vector2(src.facing * 0.4f, 0f), to = target.Center, radius = ShotRadius(sprite),
             };
             p.from = p.pos;
             projectiles.Add(p);
@@ -788,7 +794,7 @@ namespace SB
             var p = new Projectile
             {
                 src = src, target = null, homing = false, sprite = sprite, speed = speed, onHit = onHit, arc = arc,
-                pos = src.pos + new Vector2(src.facing * 0.4f, 0.9f), to = to,
+                pos = src.Center + new Vector2(src.facing * 0.4f, 0f), to = to, radius = ShotRadius(sprite),
             };
             p.from = p.pos;
             projectiles.Add(p);
@@ -796,36 +802,60 @@ namespace SB
             return p;
         }
 
-        static readonly Vector2 PierceLift = new Vector2(0, 0.35f);      // how high a piercing shot flies above the feet; its lane lies at the same height
+        /// The circle of a shot, in tiles at scale 1: thin things are slim, orbs, bombs and rocks are as big as they are drawn.
+        static float ShotRadius(string sprite) => sprite == "fireball" ? 0.35f : sprite.StartsWith("orb") || sprite.StartsWith("mon_") || sprite == "skull_bolt" || sprite == "boulder" || sprite == "bomb" || sprite == "pot" || sprite == "die" || sprite == "dynamite" || sprite == "gear" ? 0.28f : 0.18f;
 
-        /// A shot that flies on through everyone in its lane. Each enemy is hit once, at the moment the shot gets there.
+        /// Direction from one point to another; `or` when they are the same.
+        static Vector2 Aim(Vector2 from, Vector2 to, Vector2 or) => (to - from).sqrMagnitude > 0.001f ? (to - from).normalized : or;
+
+        /// The way from a to b, as a share of it, after which a circle of radius r around c is met; < 0 = it is not.
+        static float Meets(Vector2 a, Vector2 b, Vector2 c, float r)
+        {
+            Vector2 d = b - a, m = a - c; float cc = m.sqrMagnitude - r * r;
+            if (cc <= 0f) return 0f;      // already inside
+            float dd = d.sqrMagnitude, bb = Vector2.Dot(m, d), disc = bb * bb - dd * cc;
+            if (dd < 1e-8f || bb >= 0f || disc < 0f) return -1f;
+            float k = (-bb - Mathf.Sqrt(disc)) / dd;
+            return k <= 1f ? k : -1f;
+        }
+
+        /// A shot that flies on through everyone it touches. Each enemy is hit once, at the moment the shot gets there. Its lane starts on the middle of the shooter.
         Projectile Pierce(Unit u, Vector2 dir, float length, float halfWidth, string sprite, float speed, Action<Unit> hit)
         {
-            Vector2 a = u.pos + PierceLift; var done = new HashSet<Unit>();
+            Vector2 a = u.Center, last = a; var done = new HashSet<Unit>();
             onDamageArea?.Invoke(AreaShape.Line, a, dir, length, halfWidth);
             var pr = ShootAt(u, a + dir * length, sprite, speed, null);
-            pr.from = pr.pos = a + dir * 0.5f;
+            pr.from = pr.pos = a + dir * 0.5f; pr.radius = halfWidth;
             pr.onMove = p =>
             {
-                float front = Vector2.Dot(p.pos - a, dir);
-                foreach (var e in InLine(enemies, a, dir, front, halfWidth, false))
-                    if (Vector2.Dot(e.pos - a, dir) >= front - 1.4f && done.Add(e)) hit(e);
+                foreach (var e in enemies.ToArray()) if (!e.dead && !e.away && e.spawnT <= 0 && !done.Contains(e) && Meets(last, p.pos, e.Center, e.hit + halfWidth) >= 0f) { done.Add(e); hit(e); }
+                last = p.pos;
             };
             return pr;
         }
+
+        /// A shot goes this far into the circle of its target: the corners between circle and body are air.
+        const float ShotDepth = 0.75f;
 
         void TickProjectiles(float dt)
         {
             for (int i = projectiles.Count - 1; i >= 0; i--)
             {
                 var p = projectiles[i];
-                if (p.homing && p.target != null && !p.target.dead) p.to = p.target.pos + new Vector2(0, 0.6f);
+                bool aimed = p.homing && p.target != null && !p.target.dead;
+                if (aimed) p.to = p.target.Center;
                 float total = Mathf.Max(0.05f, Vector2.Distance(p.from, p.to));
                 p.t += p.speed * dt / total;
                 Vector2 flat = Vector2.Lerp(p.from, p.to, Mathf.Clamp01(p.t));
                 Vector2 prev = p.pos;
                 float swing = Mathf.Sin(Mathf.Clamp01(p.t) * Mathf.PI);
                 p.pos = flat + new Vector2(0, p.arc * swing) + Vector2.Perpendicular((p.to - p.from).normalized) * (p.bow * swing);
+                // it lands where the two circles meet, not in the middle of the target (a lobbed one on its way down)
+                if (aimed && !p.target.away && (p.arc <= 0f || p.t > 0.5f))
+                {
+                    float k = Meets(prev, p.pos, p.target.Center, p.target.hit * ShotDepth + p.radius * p.scale);
+                    if (k >= 0f) { p.pos = Vector2.Lerp(prev, p.pos, k); p.t = 1f; }
+                }
                 Vector2 v = p.pos - prev;
                 if (v.sqrMagnitude > 0.000001f) p.rot = Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg;
                 p.onMove?.Invoke(p);
@@ -844,7 +874,7 @@ namespace SB
             {
                 var z = zones[i];
                 z.t += dt;
-                if (z.follow != null) { if (z.follow.dead) z.t = z.dur; else z.pos = z.follow.pos; }
+                if (z.follow != null) { if (z.follow.dead) z.t = z.dur; else z.pos = z.follow.pos + z.lift; }
                 if (z.onTick != null)
                 {
                     z.tickT -= dt;
@@ -859,7 +889,7 @@ namespace SB
             }
         }
 
-        Zone AddZone(Zone z) { z.tickT = z.tick; zones.Add(z); onZone?.Invoke(z); return z; }
+        Zone AddZone(Zone z) { z.tickT = z.tick; if (z.follow != null) z.lift = z.pos - z.follow.pos; zones.Add(z); onZone?.Invoke(z); return z; }
 
         public void Damage(Unit src, Unit t, float amount, DmgKind kind)
         {
@@ -873,7 +903,7 @@ namespace SB
                 if (src.critChance > 0 && (kind == DmgKind.Basic || kind == DmgKind.Skill) && Rand() < src.critChance)
                 {
                     m *= src.critMult;
-                    onVfx?.Invoke("crit_hit", t.pos + new Vector2(0, 0.7f), 0.8f);
+                    onVfx?.Invoke("crit_hit", t.Struck(src.Center), 0.8f);
                 }
             }
             if (suddenDeath) m *= rules.suddenDeathDmgMult;
@@ -907,7 +937,7 @@ namespace SB
         void Kill(Unit t, Unit src)
         {
             if (t.dead) return;
-            t.dead = true; t.hp = 0; t.state = UState.Dead; t.casting = null; t.skillActive = 0; t.strike = null;
+            t.dead = true; t.hp = 0; t.state = UState.Dead; t.casting = null; t.skillActive = 0; t.channelT = 0; t.channel = null; t.strike = null;
             t.shields.Clear(); t.dots.Clear();
             onDeath?.Invoke(t);
             if (t.summon) { SummonDied(t); return; }
@@ -990,6 +1020,7 @@ namespace SB
         public Action<AreaShape, Vector2, Vector2, float, float> onDamageArea;
         public Action<Vector2, float> onSupportArea;      // heals, shields and buffs around a point
 
+        // All areas test the hit circles of the units (Unit.Center, Unit.hit): what the area touches is hit.
         // Target searches and friendly heals also use InRadius. Only report damage queries.
         List<Unit> DamageRadius(List<Unit> pool, Vector2 c, float r)
         {
@@ -1010,9 +1041,9 @@ namespace SB
             for (int i = 0; i < pool.Count; i++)
             {
                 var o = pool[i];
-                if (o.dead || o.spawnT > 0) continue;
-                float rr = r + o.radius;
-                if ((o.pos - c).sqrMagnitude <= rr * rr) res.Add(o);
+                if (o.dead || o.away || o.spawnT > 0) continue;
+                float rr = r + o.hit;
+                if ((o.Center - c).sqrMagnitude <= rr * rr) res.Add(o);
             }
             return res;
         }
@@ -1021,28 +1052,28 @@ namespace SB
         {
             var res = new List<Unit>();
             onDamageArea?.Invoke(AreaShape.Cone, c, dir, r, arcDeg);
-            float cos = Mathf.Cos(arcDeg * 0.5f * Mathf.Deg2Rad);
+            float half = arcDeg * 0.5f * Mathf.Deg2Rad, cos = Mathf.Cos(half), sin = Mathf.Sin(half);
             foreach (var o in InRadius(pool, c, r))
             {
-                Vector2 d = o.pos - c;
-                if (d.sqrMagnitude < 0.36f || Vector2.Dot(d.normalized, dir) >= cos) res.Add(o);
+                Vector2 d = o.Center - c; float along = Vector2.Dot(d, dir), side = Mathf.Abs(d.x * dir.y - d.y * dir.x);
+                // inside the opening, or its circle reaches over the edge of the cone
+                if (along >= cos * d.magnitude || (new Vector2(along, side) - new Vector2(cos, sin) * Mathf.Clamp(along * cos + side * sin, 0f, r)).sqrMagnitude <= o.hit * o.hit) res.Add(o);
             }
             return res;
         }
 
-        List<Unit> InLine(List<Unit> pool, Vector2 a, Vector2 dir, float length, float halfWidth, bool report = true)
+        List<Unit> InLine(List<Unit> pool, Vector2 a, Vector2 dir, float length, float halfWidth)
         {
-            if (report) onDamageArea?.Invoke(AreaShape.Line, a, dir, length, halfWidth);
+            onDamageArea?.Invoke(AreaShape.Line, a, dir, length, halfWidth);
             var res = new List<Unit>();
             for (int i = 0; i < pool.Count; i++)
             {
                 var o = pool[i];
-                if (o.dead || o.spawnT > 0) continue;
-                Vector2 d = o.pos - a;
-                float along = Vector2.Dot(d, dir);
-                if (along < -o.radius || along > length + o.radius) continue;
-                float side = Mathf.Abs(d.x * dir.y - d.y * dir.x);
-                if (side <= halfWidth + o.radius) res.Add(o);
+                if (o.dead || o.away || o.spawnT > 0) continue;
+                Vector2 d = o.Center - a;
+                float along = Vector2.Dot(d, dir), side = Mathf.Abs(d.x * dir.y - d.y * dir.x);
+                float x = along - Mathf.Clamp(along, 0f, length), y = Mathf.Max(0f, side - halfWidth);
+                if (x * x + y * y <= o.hit * o.hit) res.Add(o);
             }
             return res;
         }

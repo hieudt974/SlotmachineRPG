@@ -279,15 +279,19 @@ namespace SB
             Open(title, rewards, onClose, note, false);
         }
 
+        const float CellW = 212f, CellH = 250f;
+        static int Cols(int n) => n <= 4 ? Mathf.Max(1, n) : n <= 6 ? 3 : 4;
+        static int Rows(int n) => (n + Cols(n) - 1) / Cols(n);
+        static float CellX(int i, int n) { int c = Cols(n); return (i % c - (Mathf.Min(c, n - i / c * c) - 1) / 2f) * CellW; }
+        /// Middle of the picture of reward i of n, from the middle of a popup without a note.
+        public static Vector2 CellMid(int i, int n) => new Vector2(CellX(i, n), 73f + ((Rows(n) - 1) / 2f - i / Cols(n)) * CellH);
+
         static void Open(string title, IList<Reward> rewards, Action onClose, string note, bool granted)
         {
             if (rewards == null || rewards.Count == 0) { if (onClose != null) onClose(); return; }
             int n = rewards.Count;
-            int cols = Mathf.Min(4, n);
-            int rows = (n + cols - 1) / cols;
-            const float cellW = 212f, cellH = 250f;
             float noteH = string.IsNullOrEmpty(note) ? 0f : 70f;
-            float bodyH = 24f + rows * cellH + noteH + 150f;
+            float bodyH = 24f + Rows(n) * CellH + noteH + 150f;
             var p = new Popup(title, 940, bodyH + 120f, field: FieldSkin.InCamp);
             MetaUi.FitTitle(p);
             p.onClose = onClose;
@@ -295,14 +299,11 @@ namespace SB
 
             for (int i = 0; i < n; i++)
             {
-                int row = i / cols, col = i % cols;
-                int cnt = Mathf.Min(cols, n - row * cols);
-                float x = (col - (cnt - 1) / 2f) * cellW;
-                float y = 24f + row * cellH;
+                float x = CellX(i, n), y = 24f + i / Cols(n) * CellH;
                 var r = rewards[i];
                 var cell = MetaUi.RewardCell(body, r, 170f);
                 cell.TC(x, y, 170, 170);
-                UI.Label(body, Meta.RewardName(r), 2, Pal.Cream, TextAnchor.UpperCenter, false, true).TC(x, y + 178f, cellW - 8f, 60);
+                UI.Label(body, Meta.RewardName(r), 2, Pal.Cream, TextAnchor.UpperCenter, false, true).TC(x, y + 178f, CellW - 8f, 60);
                 if (granted)
                 {
                     var t = (Transform)cell;
@@ -595,7 +596,7 @@ namespace SB
     {
         public static void Show()
         {
-            var p = new Popup("SETTINGS", 960, 1454, field: FieldSkin.InCamp);
+            var p = new Popup("SETTINGS", 960, 1582, field: FieldSkin.InCamp);
             Build(p);
         }
 
@@ -688,6 +689,7 @@ namespace SB
             });
             add("btn_yellow", "Card effects test", () => Game.I.StartSlotLab());
             add("btn_yellow", "Cut-in test", () => Game.I.StartCutInLab());
+            add("btn_yellow", "Battle test", () => Game.I.StartBattleTest());
             ClearDataButton(body).TL(0f, y + ((n + 1) / 2) * (bh + gap), 2 * bw + 20f, bh);
         }
 

@@ -113,6 +113,7 @@ namespace SB
             if (worldRoot) Destroy(worldRoot.gameObject);
             if (hud) Destroy(hud.gameObject);
             if (overlay) Destroy(overlay.gameObject);
+            if (warning) Destroy(warning.gameObject);
             var w = Game.I.world;
             for (int i = w.childCount - 1; i >= 0; i--) Destroy(w.GetChild(i).gameObject);
             var wl = Game.I.worldLayer;
@@ -264,7 +265,7 @@ namespace SB
             for (int i = 0; i < n && i < 18; i++)
             {
                 var c = run.cards[i];
-                var b = UI.Btn(cardStrip, OfferArt(c.def.rarity, "tile_"), null, ShowOwnedCards);
+                var b = UI.Btn(cardStrip, OfferArt(c.def.rarity, "tile_"), null, () => ShowOwnedCards(c.def));
                 b.GetComponent<PressFx>().sfx = null;
                 b.TL(i < 9 ? 0 : 1080 - 24 - 70, (i % 9) * 74, 70, 70);
                 UI.Img(b.transform, Relic(c.def, true)).C(0, 3, 60, 60);
@@ -298,10 +299,15 @@ namespace SB
             RefreshHud(); RefreshCardStrip(); RefreshBoard(); RefreshSlotUI(true);
             string income = "+" + run.lastIncome + " gold";
             bool ban = run.Has("slot_ban_stamp");
-            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Boss ? "BOSS!  " + income : run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red, ban ? 430 : 260);      // above the Ban Stamp popup
             // at once, before the player can spin
-            if (ban) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => run.bannedHero = h, TutorialOnReady);
-            else TutorialOnReady();
+            void Go()
+            {
+                if (ban) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => run.bannedHero = h, TutorialOnReady);
+                else TutorialOnReady();
+            }
+            if (run.WaveKind == WaveType.Boss) { BossWarning(Go); return; }
+            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red, ban ? 430 : 260);      // above the Ban Stamp popup
+            Go();
         }
 
         /// Pick one of the 5 deck heroes (Ban Stamp, Old Crown). onClose without a pick = no hero.
@@ -372,7 +378,6 @@ namespace SB
             if (disposed) return;
             float dt = Time.deltaTime;
             TickEvolve();
-            PulseSwapRims();
             // slot markers fade
             float glow = dragging ? 1f : 0f;
             if (!Mathf.Approximately(marksAlpha, marksTarget) || !Mathf.Approximately(marksGlow, glow))
@@ -478,6 +483,90 @@ namespace SB
             run.wave++;
             run.BeginWave();
             EnterReady(false);
+        }
+
+        // ------------------------------------------------------------------ boss warning
+        RectTransform warning;
+        const float WarnTime = 2.6f;
+        static Texture2D hazardTex;
+
+        /// Slanted black and yellow stripes that repeat sideways.
+        static Texture2D Hazard()
+        {
+            if (hazardTex) return hazardTex;
+            const int n = 64;
+            hazardTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Mathf.Repeat(x + y + 0.5f, n), edge = Mathf.Min(Mathf.Abs(d - n / 2f), Mathf.Min(d, n - d));      // one pixel of blend at each edge
+                    float k = Mathf.Clamp01(0.5f + (d < n / 2f ? edge : -edge));
+                    px[y * n + x] = Color.Lerp(Pal.Ink, Pal.Gold, k);
+                }
+            hazardTex.SetPixels(px); hazardTex.Apply();
+            return hazardTex;
+        }
+
+        /// Before the wave of a boss: a red alarm over the whole screen shows who is coming. It takes all taps until it is over, then done runs.
+        void BossWarning(System.Action done)
+        {
+            EnemyDef boss = null;
+            foreach (var g in Db.WaveGroups(run.camp, run.wave)) foreach (var e in g) if (boss == null && e.IsBoss) boss = e;
+            if (boss == null) { done?.Invoke(); return; }
+            var root = UI.Rect(Game.I.topLayer, "bossWarning").Fill();
+            warning = root;
+            root.gameObject.AddComponent<FieldSkin>();
+            var cg = root.gameObject.AddComponent<CanvasGroup>();
+            UI.Solid(root, new Color(0.05f, 0.04f, 0.1f, 0.6f), true, "dim").Fill();
+            var alarm = UI.Solid(root, Color.clear, false, "alarm").Fill();
+            const float w = 1240f, h = 440f, strip = 56f;
+            var band = UI.Rect(root, "band").C(0, 200, w, h);
+            band.localRotation = Quaternion.Euler(0, 0, 3f);
+            UI.Solid(band, Pal.Ink, false, "rim").Fill(0, -8, 0, -8);
+            UI.Solid(band, Art.Hex("7d1f35"), false, "plate").Fill();
+            var stripes = new RawImage[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var s = UI.Rect(band, "stripes").gameObject.AddComponent<RawImage>();
+                s.texture = Hazard(); s.raycastTarget = false;
+                if (i == 0) s.TC(0, 0, w, strip); else s.BC(0, 0, w, strip);
+                UI.Solid(band, Pal.Ink, false, "line").C(0, (i == 0 ? 1 : -1) * (h / 2f - strip - 4f), w, 8);
+                stripes[i] = s;
+            }
+            var face = MetaUi.Portrait(band, boss.sprite, 400f, true).Pin(0.5f, 0.5f);
+            var word = UI.Label(band, "WARNING!", 8, Pal.Yellow, TextAnchor.MiddleCenter, true, true);
+            word.wrap = false; while (word.scale > 4 && word.PreferredWidth() > 580f) word.scale--;
+            word.C(190, 74, 600, 130);
+            var name = UI.Label(band, boss.name, 5, Color.white, TextAnchor.MiddleCenter, true, true);
+            name.wrap = false; while (name.scale > 3 && name.PreferredWidth() > 580f) name.scale--;
+            name.C(190, -24, 600, 70);
+            var sub = UI.Label(band, "Boss wave " + run.wave, 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
+            sub.wrap = false; sub.C(190, -92, 600, 50);
+
+            int beats = 0; bool landed = false;
+            Tw.To(root, WarnTime, k =>
+            {
+                float t = k * WarnTime;
+                float open = Tw.OutBack(Mathf.Clamp01(t / 0.25f)), leave = Mathf.Clamp01((t - (WarnTime - 0.25f)) / 0.25f);
+                band.localScale = new Vector3(1f, Mathf.Max(0f, open) * (1f - leave), 1f);
+                cg.alpha = Mathf.Min(1f, t / 0.1f) * (1f - leave);
+                // three slow pulses of the alarm, each with its sound
+                float beat = t / 0.8f;
+                alarm.color = new Color(Pal.Red.r, Pal.Red.g, Pal.Red.b, 0.34f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Repeat(beat, 1f) * Mathf.PI)), 2f));
+                if (beats < 3 && beat >= beats) { beats++; Sfx.Play("wall_hit", 0.8f); }
+                word.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Mathf.Repeat(beat, 1f) * Mathf.PI));
+                for (int i = 0; i < 2; i++) stripes[i].uvRect = new Rect((i == 0 ? -1f : 1f) * t * 1.2f, 0f, w / strip, 1f);
+                float come = Mathf.Clamp01((t - 0.2f) / 0.4f);
+                face.RT().anchoredPosition = new Vector2(Mathf.LerpUnclamped(-900f, -315f, Tw.OutBack(come)), 0f);
+                if (!landed && come >= 1f) { landed = true; shakeT = Mathf.Max(shakeT, 0.25f); Sfx.Play("hit_heavy"); }
+            }, null, () =>
+            {
+                Destroy(root.gameObject);
+                if (disposed) return;
+                warning = null;
+                done?.Invoke();
+            });
         }
 
         // ------------------------------------------------------------------ banner

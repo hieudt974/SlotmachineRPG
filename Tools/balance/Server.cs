@@ -113,6 +113,7 @@ public static class BalanceServer
             case ".json": type = "application/json"; break;
             case ".png": type = "image/png"; break;
             case ".gif": type = "image/gif"; break;
+            case ".webp": type = "image/webp"; break;
             case ".wav": type = "audio/wav"; break;
             case ".ttf": type = "font/ttf"; break;
             default: throw new Refused(404, "Not found.");
@@ -431,7 +432,7 @@ public static class BalanceServer
         {
             keyCol = "key"; int form = id[id.Length - 1] - '0';
             if (id == "same_hero_bonus") { max = StatConfig.MaxXp; whole = true; name = "XP thưởng khi trùng loại"; }
-            else if (id == "stat_per_level") { max = StatConfig.MaxMult; name = "HP, ATK cộng thêm mỗi level"; }
+            else if (id == "stat_per_level") { max = StatConfig.MaxGrowth; name = "HP, ATK tăng mỗi level"; }
             else if (form < 2 || form > Db.MaxForm) throw new Refused(400, "Không có luật " + id);
             else if (id == "evolve_stat_" + form) { min = 0.01f; max = StatConfig.MaxMult; name = "Hệ số HP, ATK của dạng " + form; }
             else if (id == "evolve_level_" + form) { min = form > 2 ? Db.EvolveLevel[form - 3] + 1 : 2; max = form < Db.MaxForm ? Db.EvolveLevel[form - 1] - 1 : Db.MaxLevel; whole = true; name = "Level lên dạng " + form; }

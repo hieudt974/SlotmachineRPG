@@ -49,6 +49,18 @@ namespace SB
                 r.Num("cc_taken", ref e.ccRes, 0f, 1f); r.Num("splash", ref e.splash, 0f, 10f);
             }
             foreach (var id in Db.Enemies.Keys) if (!seen.Contains(id)) Report("enemies.csv: no row for " + id);
+            Db.HitBoxes.Clear(); Db.Staffs.Clear();
+            foreach (var r in Read("hitboxes"))
+            {
+                float y = 0.8f, hit = 0.7f;
+                r.Need("center_y", ref y, 0f, 10f); r.Need("radius", ref hit, 0.05f, 10f);
+                Db.HitBoxes[r.Text("id")] = new Vector2(y, hit);
+                float sx = -99f, sy = 0f; r.Num("staff_x", ref sx, -10f, 10f); r.Num("staff_y", ref sy, 0f, 10f);      // empty = no staff
+                if (sx > -99f) Db.Staffs[r.Text("id")] = new Vector2(sx, sy);
+            }
+            foreach (var e in Db.Enemies.Values) if (!Db.HitBoxes.ContainsKey(e.sprite)) Report("hitboxes.csv: no row for " + e.sprite);
+            foreach (var d in Db.Summons.Values) if (!Db.HitBoxes.ContainsKey(d.art)) Report("hitboxes.csv: no row for " + d.art);
+            foreach (var h in Db.Heroes) for (int f = 1; f <= Db.MaxForm; f++) if (!Db.HitBoxes.ContainsKey(h.Sprite(f))) Report("hitboxes.csv: no row for " + h.Sprite(f));
         }
 
         /// The words of the type column, in the order of EnemyType.
@@ -84,7 +96,7 @@ namespace SB
 
             var rules = new Rules("level_rules"); Row Rule(string key) => rules.Take(key);
             int bonus = 0; Rule("same_hero_bonus")?.Whole("value", ref bonus, 0, MaxXp); Db.SameHeroBonus = bonus;
-            float per = 0f; Rule("stat_per_level")?.Need("value", ref per, 0f, MaxMult); Db.StatPerLevel = per;
+            float per = 0f; Rule("stat_per_level")?.Need("value", ref per, 0f, MaxGrowth); Db.StatPerLevel = per;
             var evolve = new int[Db.MaxForm - 1]; var mult = new float[Db.MaxForm + 1]; mult[1] = 1f; int from = 1;
             for (int f = 2; f <= Db.MaxForm; f++)
             {
@@ -135,6 +147,8 @@ namespace SB
         public const float MaxRuleTime = 600f;
         public const int MaxXp = 100000;
         public const float MaxMult = 1000f;
+        /// Growth per level is compounded: more than +100% a level would run out of numbers.
+        public const float MaxGrowth = 1f;
 
         internal static void ApplyCamps()
         {

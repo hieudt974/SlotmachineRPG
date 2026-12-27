@@ -271,7 +271,7 @@ public static class RulesTest
     {
         string real = StatConfig.HeadlessDir, dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sb_rules_" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(dir);
-        foreach (var f in new[] { "heroes", "enemies", "campaigns", "waves", "wave_scale", "battle_rules" }) System.IO.File.Copy(real + "/" + f + ".csv", dir + "/" + f + ".csv");
+        foreach (var f in new[] { "heroes", "enemies", "campaigns", "waves", "wave_scale", "battle_rules", "hitboxes" }) System.IO.File.Copy(real + "/" + f + ".csv", dir + "/" + f + ".csv");
         var con = Console.Out; Console.SetOut(System.IO.TextWriter.Null); StatConfig.HeadlessDir = dir;
         bool Try(string levels, string rules)
         {
@@ -289,7 +289,7 @@ public static class RulesTest
         {
             Check("level files: both missing is reported, levels still work", Try(null, null) && StatConfig.Problems.Count > 0);
             Check("level files: the numbers of the files count", Try("level,xp\n1,2\n2,5\n3,6\n4,9\n5,12\n6,20\n", Rules) && StatConfig.Problems.Count == 0 && Db.MaxLevel == 6 && Db.XpFor(6) == 20
-                && Db.SameHeroBonus == 2 && Db.Form(5) == 3 && Db.Form(6) == 4 && Math.Abs(Db.UnitMult(6) - 3.5f * 1.3f) < 0.001f);
+                && Db.SameHeroBonus == 2 && Db.Form(5) == 3 && Db.Form(6) == 4 && Math.Abs(Db.UnitMult(6) - 1.5f * 1.5f * 1.5f * 1.5f * 1.5f * 1.3f) < 0.001f);
             Check("level files: ; between the cells and decimal commas work", Try("level;xp\n1;2\n2;5\n3;6\n4;9\n5;12\n6;20\n", Rules.Replace(',', ';').Replace("0.5", "0,5")) && StatConfig.Problems.Count == 0 && Db.StatPerLevel == 0.5f);
             Check("level files: XP that falls, is empty or is no number is reported", Try("level,xp\n1,2\n2,1\n3,\n4,abc\n5,12.5\n6,20\n", Rules) && StatConfig.Problems.Count == 4 && Db.XpFor(6) == 20);
             Check("level files: a gap and a double row are reported", Try("level,xp\n1,1\n2,2\n2,3\n4,5\n5,6\n6,7\n7,8\n", Rules) && StatConfig.Problems.Count >= 2 && Db.XpFor(2) == 3 && Db.MaxLevel == 6);
@@ -365,7 +365,7 @@ public static class RulesTest
             }
             foreach (var v in seen)
             {
-                bool ok = hit.Exists(h => h.cone == v.cone && Math.Abs(h.r - v.r) < 0.02f && (h.c - v.c).magnitude < 0.02f && Math.Abs(h.t - v.t) < 0.05f);
+                bool ok = hit.Exists(h => h.cone == v.cone && Math.Abs(h.r - v.r) < 0.02f && (h.c - v.c).magnitude < 0.02f && Math.Abs(h.t - v.t - (v.key == "sun_zone" ? BattleSim.SunHit : 0f)) < 0.05f);      // the light of Sunfall gathers before it lands
                 Check("areas: an effect covers exactly what it hits", ok); used.Add(v.key);
                 if (!ok) Console.WriteLine("FAIL area " + who + ": " + v.key + " r " + v.r);
             }
@@ -408,6 +408,140 @@ public static class RulesTest
         Check("power shot: goes through the whole line once, nobody beside it", hits == 3 && Array.TrueForAll(line, e => e.hp < 1e6f) && beside.hp == 1e6f);
     }
 
+    /// Hits are tested with the circle on the middle of the body (Config/hitboxes.csv): an area hits whom it touches, a shot lands where the circles meet.
+    static void HitCircles()
+    {
+        foreach (var d in Db.Enemies.Values)
+        {
+            var sim = new BattleSim(NewRun("H_MAGE", 1), true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(-3, 5); h.atkTimer = 0; h.moveSpd = 0; h.range = 9;
+            var e = sim.SpawnTest(d, new UnityEngine.Vector2(2, 5)); e.spawnT = 0; e.atkTimer = e.skillTimer = -99; e.moveSpd = 0; e.maxHp = e.hp = 1e7f; e.kbT = 0;
+            Check("hit circle: covers the body (" + d.id + ")", e.hit > 0.3f && e.hitY > 0.2f && e.Center.y - e.hit > e.pos.y - 0.6f);
+            Projectile shot = null; float met = -1f;
+            sim.onProjectile = p => { if (p.src != h || shot != null) return; shot = p; var hit = p.onHit; p.onHit = q => { met = UnityEngine.Vector2.Distance(q.pos, e.Center); hit(q); }; };
+            for (int i = 0; i < 200 && met < 0; i++) sim.Step(0.02f);
+            Check("hit circle: a shot lands on the edge of the body (" + d.id + ")", shot != null && met >= 0 && met <= e.hit + shot.radius + 0.01f && met >= e.hit * 0.7f);
+        }
+    }
+
+    /// Shadowstep: gone at once, smoke at the target after 0.35 s, there after another 0.15 s, then the blow. Nobody can hit her on the way.
+    static void Shadowstep()
+    {
+        var sim = new BattleSim(NewRun("H_BLADE", 1), true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(-3, 4); h.atkTimer = 99;
+        SkillDef def = null; foreach (var pair in h.hero.skills) foreach (var k in pair) if (k.id == "shadowstep") def = k;
+        h.actives.Add(new SkillInst { def = def, timer = 99 });
+        var e = sim.SpawnTest(Db.Enemy("mon_thorn_goblin"), new UnityEngine.Vector2(2, 4)); e.spawnT = 0; e.atkTimer = 99; e.moveSpd = 0; e.maxHp = e.hp = 1e6f;
+        var smoke = new List<float>(); float back = -1, blow = -1, start = -1; bool safe = true;
+        sim.onVfx = (key, c, k) => { if (key == "shadow_smoke") smoke.Add(sim.time); };
+        sim.onDamage = (t, x, k) => { if (t == e && k == DmgKind.Skill && blow < 0) blow = sim.time; };
+        for (int i = 0; i < 150; i++)
+        {
+            sim.Step(0.01f);
+            if (h.away) { if (start < 0) start = sim.time; safe &= !h.Targetable; } else if (start >= 0 && back < 0) back = sim.time;
+        }
+        Check("shadowstep: smoke where she leaves, 0.35s later smoke where she arrives", smoke.Count == 2 && Math.Abs(smoke[0] - start) < 0.02f && Math.Abs(smoke[1] - start - 0.35f) < 0.03f);
+        Check("shadowstep: she stands there 0.15s later and strikes", Math.Abs(back - start - 0.5f) < 0.03f && blow > back && blow < back + 0.2f && UnityEngine.Vector2.Distance(h.pos, e.pos) < 2f);
+        Check("shadowstep: nobody can aim at her on the way", safe);
+    }
+
+    /// Whirlwind: three blows within the spin, standing still. Earthsplitter: the pose of the blow stays a quarter of a second longer.
+    static void AxePoses()
+    {
+        foreach (var id in new[] { "whirlwind", "earthsplitter" })
+        {
+            var sim = new BattleSim(NewRun("H_AXE", 1), true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 5); h.atkTimer = 99;
+            SkillDef def = null; foreach (var pair in h.hero.skills) foreach (var k in pair) if (k.id == id) def = k;
+            h.actives.Add(new SkillInst { def = def, timer = 99 });
+            var e = sim.SpawnTest(Db.Enemy("mon_rock_boulderback"), new UnityEngine.Vector2(1.6f, 5)); e.spawnT = 0; e.atkTimer = 99; e.moveSpd = 0; e.maxHp = e.hp = 1e6f;
+            int hits = 0; float first = -1, end = -1; var poses = new HashSet<int>(); bool still = true;
+            sim.onDamage = (t, x, k) => { if (t != e || k != DmgKind.Skill) return; hits++; if (first < 0) first = sim.time; };
+            for (int i = 0; i < 150; i++) { sim.Step(0.01f); if (h.PoseFrame >= 0) { poses.Add(h.PoseFrame); still &= h.pos.x == 0 && h.pos.y == 5; } if (h.animAttackT > 0) end = sim.time; }
+            if (id == "whirlwind") Check("whirlwind: three turns of six pictures, three blows, on the spot", hits == 3 && poses.Count == 18 && still);
+            else Check("earthsplitter: back to idle 0.25s later than a plain swing", hits == 1 && Math.Abs(end - first - 0.25f - 0.35f * 2f / 3f) < 0.05f);
+        }
+    }
+
+    /// A hero with one skill or perk and some monsters that stand still and do nothing.
+    static int dice;      // other numbers for the same stage
+    static (BattleSim sim, Unit h, Unit[] foes) Stage(string hero, string skill, params (float x, float y)[] at)
+    {
+        var run = NewRun(hero, 1); for (int i = 0; i < dice; i++) run.rng.Next(); var sim = new BattleSim(run, true); var h = sim.heroes[0]; h.pos = new UnityEngine.Vector2(0, 3); h.moveSpd = 0; h.range = 9; h.maxHp = h.hp = 1e7f;
+        foreach (var pair in h.hero.skills) foreach (var k in pair) if (k.id == skill) { if (k.Active) { h.actives.Add(new SkillInst { def = k, timer = 99 }); h.atkTimer = 1e6f; } else h.perks.Add(k.id); }
+        var l = new List<Unit>();
+        foreach (var (x, y) in at) { var e = sim.SpawnTest(Db.Enemy("mon_thorn_goblin"), new UnityEngine.Vector2(x, y)); e.spawnT = 0; e.atkTimer = 1e6f; e.moveSpd = 0; e.baseAmr = 0; e.maxHp = e.hp = 1e6f; l.Add(e); }
+        return (sim, h, l.ToArray());
+    }
+
+    /// Ricochet Gale, Chain Spark, Arcane Focus and the splash of Pip's orbs: who is hit, in which order and how hard.
+    static void Bouncing()
+    {
+        string Order(string hero, string perk, float seconds, out float[] share, out List<float> times, params (float, float)[] at)
+        {
+            var (sim, h, foes) = Stage(hero, perk, at); h.atkTimer = 0; var s = new System.Text.StringBuilder(); var d = new List<float>(); var ts = new List<float>();
+            sim.onDamage = (t, x, k) => { int i = Array.IndexOf(foes, t); if (i < 0) return; s.Append((char)('A' + i)); d.Add(x / h.Atk); ts.Add(sim.time); h.atkTimer = 1e6f; };
+            for (float t = 0; t < seconds; t += 0.01f) sim.Step(0.01f);
+            share = d.ToArray(); times = ts; return s.ToString();
+        }
+        bool Near(float a, float b) => Math.Abs(a - b) < 0.02f;
+        Check("ricochet: three enemies are hit once each", Order("H_BOW", "ricochet", 2f, out var q, out _, (0, 5), (2, 6), (4, 7)) == "ABC" && Near(q[0], 1f) && Near(q[1], 0.65f) && Near(q[2], 0.65f));
+        Check("ricochet: with two it comes back to the first one", Order("H_BOW", "ricochet", 2f, out q, out _, (0, 5), (2, 6)) == "ABA");
+        Check("ricochet: a lone enemy is hit once", Order("H_BOW", "ricochet", 2f, out q, out _, (0, 5)) == "A");
+        Check("chain spark: jumps one after the other", Order("H_MAGE", "chain_spark", 2f, out q, out var when, (0, 5), (2, 6), (4, 7), (-2, 9)) == "ABC" && Near(q[0], 1f) && Near(q[2], 0.55f) && Near(when[1] - when[0], 0.2f) && Near(when[2] - when[1], 0.2f));
+        Check("pip: the splash is 25% of the damage", Order("H_MAGE", "", 2f, out q, out _, (0, 5), (0.9f, 5)) == "AB" && Near(q[0], 1f) && Near(q[1], 0.25f));
+
+        foreach (var perks in new[] { "", "chain_spark" })
+        {
+            var (sim, h, foes) = Stage("H_MAGE", "arcane_focus", (0, 5)); if (perks != "") h.perks.Add(perks);
+            var shots = new List<string>(); int swings = 0; bool one = true;
+            sim.onAttack = u => { if (u != h) return; one &= swings == shots.Count; swings++; };
+            sim.onProjectile = p => shots.Add(p.sprite + (p.scale > 1.3f ? "!" : ""));
+            sim.onZone = z => { if (z.vfx == "chain_bolt") shots.Add("bolt"); };
+            var big = new List<int>(); sim.onAreaVfx = (key, c, r) => { if (key == "blast_arcane") big.Add(swings); };
+            for (float t = 0; t < 18f; t += 0.01f) sim.Step(0.01f);
+            Check("arcane focus: one shot per attack, the 4th is the big orb" + (perks == "" ? "" : " (with Chain Spark)"), one && swings >= 8 && big.Count >= 2 && big[0] == 4 && big[1] == 8);
+        }
+    }
+
+    /// Skills with a clip that goes on: the hero stands there for the whole time, and the damage comes when the picture shows it.
+    static void Casting()
+    {
+        foreach (var (hero, id, clip, busy, first, hits) in new[] { ("H_KNIGHT", "sunfall", "", 0.86f, 0.24f + 0.35f, 1), ("H_BLADE", "phantom_legion", "dance", 1.54f, 0.22f, 8), ("H_BOW", "arrow_rain", "", 0.66f, 0f, 0), ("H_HOOK", "kraken", "seaCall", 2.5f, 0.5f, 5), ("H_MAGE", "meteor_storm", "cast", 2.15f, 0.6f, 7), ("H_MAGE", "astral_beam", "cast", 2.45f, 0.45f, 21) })
+        {
+            var (sim, h, foes) = Stage(hero, id, (1f, 5)); var e = foes[0]; int n = 0, off = 0; float start = -1, end = -1, blow = -1, sum = 0;
+            sim.onSkill = u => { if (u == h && start < 0) { start = sim.time; h.actives.Clear(); } };
+            sim.onDamage = (t, x, k) => { if (t != e) return; n++; sum += x / h.Atk; if (blow < 0) blow = sim.time; };
+            var pos = h.pos;
+            for (float t = 0; t < 5f; t += 0.01f)
+            {
+                sim.Step(0.01f); bool on = clip != "" ? h.channel == clip : h.PoseFrame >= 0;
+                if (on) { end = sim.time; if (h.pos != pos) off++; }
+            }
+            Check("casting " + id + ": the clip runs for " + busy + "s on the spot", start >= 0 && Math.Abs(end - start - busy) < 0.06f && off == 0);
+            if (hits > 0) Check("casting " + id + ": " + hits + " hits, the first after " + first + "s", n == hits && Math.Abs(blow - start - first) < 0.12f);
+        }
+        // 15 arrows in 3 volleys, each hurts one enemy for 45%: a boss catches far more of them than a goblin, and the middle one is always hit
+        float[] got = new float[2]; bool single = true, quota = true; int least = 99;
+        for (int round = 0; round < 40; round++)
+            for (int big = 0; big < 2; big++)
+            {
+                dice = round; var (sim, h, foes) = Stage("H_BOW", "arrow_rain", (1f, 6), (2.2f, 6.6f), (0f, 7f)); var e = foes[0]; int n = 0, now = 0; var at = new List<float>(); dice = 0;
+                if (big == 1) { e.spriteId = "mon_thorn_boar"; e.SetHitbox(); foes[1].pos = new UnityEngine.Vector2(-5, 11f); foes[2].pos = new UnityEngine.Vector2(5, 11f); }
+                sim.onSkill = u => { if (u == h) h.actives.Clear(); };
+                sim.onProjectile = p => { if (p.speed != 40f) return; at.Add(sim.time); var f = p.onHit; p.onHit = q => { now = 0; f(q); single &= now <= 1; }; };
+                sim.onDamage = (t, x, k) => { now++; quota &= Math.Abs(x / h.Atk - 0.45f) < 0.01f; if (t == e) n++; };
+                for (float t = 0; t < 3f; t += 0.01f) sim.Step(0.01f);
+                quota &= at.Count == 15 && at[4] - at[0] < 0.2f && at[5] - at[4] > 0.15f && at[10] - at[9] > 0.15f; got[big] += n / 40f; least = Math.Min(least, n);
+            }
+        Console.WriteLine("ok   (arrows that hit a goblin in the middle: " + got[0] + ", a boss: " + got[1] + ", at least " + least + ")");
+        Check("arrow rain: 15 arrows in 3 volleys of 5, 45% ATK each", quota);
+        Check("arrow rain: an arrow hurts one enemy only", single);
+        Check("arrow rain: a boss catches more arrows than a goblin", least > 0 && got[1] > got[0] * 2f);
+        // the beam leaves the orb of the staff, goes through everybody up to the edge of the field and hurts nobody who is not in it yet
+        var (s2, m, f2) = Stage("H_MAGE", "astral_beam", (1f, 7), (1f, 10.8f), (1f, 12.5f)); m.spriteId = "hero_mage_f4"; Zone beam = null; s2.onZone = z => { if (z.kind == ZoneKind.Beam) beam = z; };
+        f2[2].spawnT = 0; for (float t = 0; t < 3f; t += 0.01f) s2.Step(0.01f);
+        Check("astral beam: starts at the staff", beam != null && UnityEngine.Vector2.Distance(beam.pos, m.Staff) < 0.02f && Math.Abs(m.Staff.x - m.pos.x) > 0.5f);
+        Check("astral beam: reaches to the edge of the field", f2[0].hp < 1e6f && f2[1].hp < 1e6f && f2[2].hp == 1e6f);
+    }
+
     /// A shot that explodes hurts around the spot where the shot is, not around the feet of its target; Power Shot's lane lies on the arrow.
     static void ShotAreas()
     {
@@ -424,7 +558,7 @@ public static class RulesTest
             {
                 if (skill == "power_shot") { if (shape == BattleSim.AreaShape.Line) { seen = true; lane = (c, d); } return; }
                 if (Math.Abs(radius - r) > 0.01f) return;
-                var t = foe ? h : e; seen = true; ok &= UnityEngine.Vector2.Distance(c, t.pos + new UnityEngine.Vector2(0, 0.6f)) < 0.05f;
+                var t = foe ? h : e; seen = true; ok &= UnityEngine.Vector2.Distance(c, t.Center) < t.hit + 0.6f;      // where the shot met the body
             };
             for (int i = 0; i < 300 && !seen; i++) sim.Step(0.01f);
             if (skill == "power_shot")
@@ -483,23 +617,23 @@ public static class RulesTest
             var e = sim.SpawnTest(Db.Enemy("mon_rock_boulderback"), h.pos + new UnityEngine.Vector2(facing, 0));
             e.spawnT = 0; e.atkTimer = 99; e.maxHp = e.hp = 10000;
             int poses = 0, waves = 0; float landed = -1;
-            var aim = (e.pos - h.pos).normalized;
+            var aim = (e.Center - h.Center).normalized;
             sim.onAimedVfx = (key, pos, dir) => {
                 if (key != "shield_bash") return;
                 waves++;
-                Check("bash: wave starts at contact", h.BashFrame == 2 && pos == h.pos && dir == aim);
+                Check("bash: wave starts at contact", h.BashFrame == Unit.Bash.hit && pos == h.Center && dir == aim);
             };
             for (int i = 0; i < 61; i++)
             {
                 sim.Step(0.01f);
-                if (h.BashFrame == 2 && landed < 0) landed = i * 0.01f;
+                if (h.BashFrame == Unit.Bash.hit && landed < 0) landed = i * 0.01f;
                 if (h.BashFrame < 0) continue;
                 poses |= 1 << h.BashFrame;
                 Check("bash: stationary", h.pos.x == 0 && h.pos.y == 5 && h.facing == facing);
-                Check("bash: contact damage and stun", h.BashFrame == 2 ? e.hp < 10000 && e.stunT > 0 : e.hp == 10000 && waves == 0);
+                Check("bash: contact damage and stun", h.BashFrame >= Unit.Bash.hit ? e.hp < 10000 && e.stunT > 0 : e.hp == 10000 && waves == 0);
             }
             Check("bash: the blow lands after 0.32s", Math.Abs(landed - 0.32f) < 0.025f);
-            Check("bash: all poses and one hit", poses == 7 && waves == 1);
+            Check("bash: all poses and one hit", poses == (1 << Unit.Bash.until.Length) - 1 && waves == 1);
             for (int i = 0; i < 6; i++) sim.Step(0.025f);      // the target was pushed back, he takes a step first
             Check("bash: normal swing resumes", !h.Bashing && h.basicCount == 1);
         }
@@ -517,33 +651,135 @@ public static class RulesTest
         string Lines(SlotStep st) { var l = new List<string>(); foreach (var h in st.hits) l.Add(h.line.ToString()); return string.Join(",", l.ToArray()); }
 
         var slot = Board(0, 0, 2,  1, 0, 0,  0, 0, 2);
-        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Nudge(0)) == "1,4");
-        Check("repay: the hint sees that row 2 can pay again", slot.hintValid && slot.hintIndex == 0);
-        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Nudge(0)) == "4");
+        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Push(0)) == "1,4");
+        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Push(0)) == "4");
         Check("repay: paid cells are dimmed", slot.marked[3] && slot.marked[4] && slot.marked[5] && !slot.marked[6]);
-        slot.Nudge(0);
-        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Nudge(0)) == "");
+        slot.Push(0);
+        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Push(0)) == "");
 
         slot = Board(0, 1, 2,  0, 2, 1,  0, 1, 2);
-        slot.Nudge(1);
-        Check("repay: a full column pushed around does not pay again", Lines(slot.Nudge(0)) == "");
+        slot.Push(1);
+        Check("repay: a full column pushed around does not pay again", Lines(slot.Push(0)) == "");
     }
 
-    /// Crooked Fang: one swap per wave, offered again after every miss until it is used, fresh in the next wave.
+    static RunState CardRun(string cards, int camp = 3)
+    {
+        var run = new RunState(Db.Camp(camp), new List<string>(Db.StarterDeck), 1);
+        foreach (var id in cards.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) run.cards.Add(new CardInst { def = Db.Card(id) });
+        run.wave = 2; run.BeginWave(); run.gold = 100000; run.nudgeCharges = 0;
+        return run;
+    }
+    static int Total(List<SlotStep> steps) { int n = 0; foreach (var s in steps) foreach (var h in s.hits) n += h.count; return n; }
+    static List<SlotStep> Spin(RunState run, params int[] b) { run.slot.forcedBoard = (int[])b.Clone(); return run.slot.Spin(); }
+    static readonly int[] Row0 = { 0, 0, 0, 1, 2, 3, 2, 4, 1 }, Row4 = { 4, 4, 4, 1, 2, 3, 2, 0, 1 }, NoLine = { 0, 1, 2, 3, 4, 0, 1, 2, 3 };
+
+    /// Crooked Fang: one swap per wave, by itself, only when it makes a line.
     static void Fang()
     {
-        var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); run.wave = 1; run.BeginWave();
-        run.cards.Add(new CardInst { def = Db.Card("slot_crooked_fang") });
-        run.gold = 100000;
-        void Miss() { run.slot.forcedBoard = new[] { 0, 1, 2, 3, 4, 0, 1, 2, 3 }; run.slot.Spin(); }
-        Miss(); Check("fang: ready after a miss", run.fangReady);
-        Miss(); Check("fang: still ready after another miss when it was not used", run.fangReady);
-        run.slot.Fang(0);
-        Check("fang: the cell and the center trade places", run.slot.board[0] == 4 && run.slot.board[4] == 0 && !run.fangReady);
-        Miss(); Check("fang: only once per wave", !run.fangReady);
-        run.wave = 2; run.BeginWave(); run.gold = 100000;
-        Check("fang: not ready before the first miss of a wave", !run.fangReady);
-        Miss(); Check("fang: back in the next wave", run.fangReady);
+        var run = CardRun("slot_crooked_fang"); int[] one = { 0, 1, 0, 3, 0, 2, 4, 2, 1 };
+        Check("fang: kept when no swap makes a line", Spin(run, NoLine).Count == 1 && !run.fangUsed);
+        var st = Spin(run, one);
+        Check("fang: swaps a cell with the center into a line", st.Count == 2 && st[1].card == "slot_crooked_fang" && st[1].hits.Count == 1 && run.fangUsed);
+        Check("fang: only once per wave", Spin(run, one).Count == 1);
+        run.wave = 3; run.BeginWave(); run.nudgeCharges = 0; run.gold = 100000;
+        Check("fang: back in the next wave", Spin(run, one).Count == 2);
+    }
+
+    static void NewCards()
+    {
+        // economy
+        int Income(string cards) { var r = CardRun(cards); r.gold = 1000; r.WinBattle(100f); r.wave = 3; r.BeginWave(); return r.gold - 1000; }
+        int plain = Income("");
+        Check("cards: Echo Mirror pays 100 gold each wave", Income("slot_echo_mirror") == plain + 100);
+        Check("cards: Spare Battery pays 20% of the unspent gold", Income("slot_spare_battery") == plain + 200);
+        var run = CardRun("slot_chalice"); Spin(run, Row0); Spin(run, NoLine);
+        Check("cards: a miss does not empty the Chalice", run.chalice == 100);
+        run = CardRun("slot_rewind_clock"); int full = run.SpinCost; Spin(run, NoLine); int one = Db.SpinCostAt(1) - run.SpinCost; Spin(run, NoLine);
+        Check("cards: Rewind Clock takes 25 gold off after every miss", full == 100 && one == 25 && Db.SpinCostAt(2) - run.SpinCost == 25);
+        Check("cards: free spins of Rebound Axis and Golden Crest", CardRun("slot_rebound_axis").freeSpins == 1 && CardRun("slot_golden_crest").freeSpins == 2 && CardRun("slot_rebound_axis slot_golden_crest").freeSpins == 3);
+        run = CardRun("slot_bounty"); for (int i = 0; i < 4; i++) run.PlaceNew(i);
+        run.Sell(run.units[0]); run.Sell(run.units[0]);
+        Check("cards: Bounty gives one free spin per wave", run.freeSpins == 1);
+
+        // once per wave
+        run = CardRun("slot_echo_lantern"); run.lastHitHero = 0;
+        Check("cards: Echo Lantern once per wave", Total(Spin(run, Row0)) == 2 && Total(Spin(run, Row0)) == 1);
+        int[] four = { 0, 0, 0, 1, 0, 2, 2, 4, 1 };
+        run = CardRun("slot_resonant_anvil"); Check("cards: Resonant Anvil once per wave", Total(Spin(run, four)) == 2 && Total(Spin(run, four)) == 1);
+        int[] ends = { 0, 1, 0, 3, 4, 2, 2, 1, 4 };
+        run = CardRun("slot_copycap"); Check("cards: Copycap once per wave", Total(Spin(run, ends)) == 1 && Total(Spin(run, ends)) == 0);
+        run = CardRun("slot_powder_keg"); var st = Spin(run, NoLine);
+        Check("cards: the bomb of Powder Keg goes off after a miss, once per wave", st.Count >= 2 && st[1].kind == StepKind.Bomb && run.bombCharges == 1 && Spin(run, NoLine).Count == 1);
+
+        // Double Ledger: the first spin of the wave that wins; Grand Ledger: every one
+        bool Drops(List<SlotStep> l) => l.Exists(s => s.kind == StepKind.Cascade);
+        run = CardRun("slot_double_ledger");
+        Check("ledger: a miss does not use it up, the first winning spin drops, the next one does not", !Drops(Spin(run, NoLine)) && Drops(Spin(run, Row0)) && !Drops(Spin(run, Row0)));
+        run = CardRun("slot_grand_ledger"); Check("ledger: the better one drops on every winning spin", Drops(Spin(run, Row0)) && Drops(Spin(run, Row0)));
+        int bombs = 0, sameSpin = 0, later = 0;
+        for (int seed = 0; seed < 300; seed++)
+        {   // a Bomb that hits: on the spin that won first it drops too, on a later one it does not
+            run = CardRun("slot_double_ledger"); run.rng = new System.Random(seed); var slot = run.slot;
+            Spin(run, seed % 2 == 0 ? NoLine : Row0);
+            if (seed % 4 == 3) Spin(run, NoLine);
+            var b = slot.Bomb(slot.board[4]);
+            if (b[0].hits.Count == 0) { Check("ledger: a Bomb without a line does not drop", b.Count == 1); continue; }
+            bombs++;
+            if (seed % 4 == 3) { if (Drops(b)) later++; } else if (!Drops(b)) sameSpin++;
+        }
+        Check("ledger: works for the Bomb of the first winning spin, not for a later one", bombs > 20 && sameSpin == 0 && later == 0);
+
+        // heroes
+        run = CardRun("slot_royal_contract"); run.contractHero = 4;
+        Check("cards: Royal Contract gives +2 to the first line of its hero", Total(Spin(run, Row0)) == 1 && Total(Spin(run, Row4)) == 3 && Total(Spin(run, Row4)) == 1);
+        Check("cards: Militia +1 level each, on golden spins too", Spin(CardRun("slot_militia"), Row0)[0].hits[0].level == 2 && Spin(CardRun("slot_militia slot_militia"), Row0)[0].hits[0].level == 3);
+        run = CardRun("slot_militia slot_golden_lever"); run.slot.spinsThisRun = 4; Check("cards: Militia +1 level each, on golden spins too", Spin(run, Row0)[0].hits[0].level == 4);
+        Check("cards: Rally Horn and Lone Champion change the limit", CardRun("").unitLimit == 6 && CardRun("slot_rally_horn slot_rally_horn").unitLimit == 8 && CardRun("slot_lone_champion").unitLimit == 4 && CardRun("slot_lone_champion slot_rally_horn").unitLimit == 5);
+        int Fed(string cards, int kind, int times) { var r = CardRun(cards); var t = r.PlaceNew(0); for (int i = 0; i < times; i++) { var v = r.PlaceNew(kind); int say = r.XpAfter(v, t); r.Absorb(v, t); Check("cards: the preview of a sacrifice is right", say == t.xp); } return t.xp - 1; }
+        Check("cards: Blood Oath makes the twin bonus 2", Fed("", 0, 4) == 4 * (1 + Db.SameHeroBonus) && Fed("slot_blood_oath", 0, 4) == 4 * (2 + Db.SameHeroBonus) && Fed("slot_blood_oath", 1, 4) == 4);
+        Check("cards: Lone Champion pays exactly half more", Fed("slot_lone_champion", 1, 4) == 6 && Fed("slot_lone_champion", 1, 5) == 7 && Fed("slot_lone_champion", 0, 4) == 6 * (1 + Db.SameHeroBonus));
+    }
+
+    /// 6 card slots, swaps, copies and upgrades.
+    static void Slots()
+    {
+        var run = CardRun("slot_old_crown slot_x2 slot_chalice slot_gold_tooth slot_torn_note"); run.GainEssence(100); run.favoredHero = 2;
+        var bell = Db.Card("slot_twisted_bell"); var tail = Db.Card("slot_greedy_tail");
+        Check("slots: the 6th card needs no swap", !run.NeedsSwap(bell) && run.BuyCard(bell) && run.cards.Count == 6);
+        int left = run.essence;
+        Check("slots: the 7th needs one and costs nothing without it", run.NeedsSwap(tail) && !run.BuyCard(tail) && run.essence == left && run.cards.Count == 6);
+        Check("slots: a swap takes the place of the old card", run.BuyCard(tail, run.cards[0]) && run.cards.Count == 6 && run.cards[0].def == tail && !run.Has("slot_old_crown") && run.favoredHero == -1);
+
+        run = CardRun("slot_double_ledger slot_x2 slot_chalice slot_gold_tooth slot_torn_note slot_twisted_bell"); run.GainEssence(100);
+        var grand = Db.Card("slot_grand_ledger");
+        Check("slots: Grand Ledger takes the slot of Double Ledger", !run.NeedsSwap(grand) && run.BuyCard(grand) && run.cards.Count == 6 && run.cards[0].def == grand && !run.Has("slot_double_ledger"));
+
+        bool without = false, with = false, back = false, third = false, second = false, twice = false;
+        var none = CardRun(""); var owner = CardRun("slot_double_ledger slot_rally_horn slot_militia"); var has = CardRun("slot_grand_ledger slot_rally_horn slot_rally_horn slot_militia slot_militia slot_x2");
+        for (int i = 0; i < 1500; i++)
+        {
+            foreach (var c in none.RollCards(false)) without |= c == grand;
+            foreach (var c in owner.RollCards(false)) { with |= c == grand; second |= c.id == "slot_rally_horn"; }
+            foreach (var c in has.RollCards(false)) { back |= c.id == "slot_double_ledger"; third |= c.maxPick == 2; twice |= c.id == "slot_x2"; }
+        }
+        Check("offer: Grand Ledger only for the owner of Double Ledger, which does not come back", !without && with && !back);
+        Check("offer: cards that can be owned twice come twice, never three times", second && !third && !twice);
+    }
+
+    /// Four-Leaf Clover: +2 heroes for every line of the first win through it, then it is gone until the next wave.
+    static void Clover()
+    {
+        var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); run.cards.Add(new CardInst { def = Db.Card("slot_clover") });
+        run.wave = 1; run.BeginWave(); run.gold = 100000;
+        int Total(List<LineHit> hits) { int n = 0; foreach (var h in hits) n += h.count; return n; }
+        List<LineHit> Spin(params int[] b) { run.slot.forcedBoard = b; return run.slot.Spin()[0].hits; }
+        run.cloverCell = 0;
+        Check("clover: a line beside it leaves it alone", Total(Spin(1, 2, 3, 4, 0, 2, 3, 3, 3)) == 1 && run.cloverCell == 0);
+        var hits = Spin(0, 0, 0, 0, 1, 2, 0, 3, 4);
+        Check("clover: two lines through it at once, both get +2", hits.Count == 2 && Total(hits) == 6 && run.cloverCell == -1);
+        Check("clover: used up for the rest of the wave", Total(Spin(1, 1, 1, 0, 2, 3, 2, 4, 0)) == 1);
+        run.wave = 2; run.BeginWave();
+        Check("clover: a new one in the next wave", run.cloverCell >= 0);
     }
 
     public static int Main()
@@ -560,6 +796,8 @@ public static class RulesTest
                 int paid = 0, left = run.gold;
                 while (left >= Db.SpinCostAt(paid)) left -= Db.SpinCostAt(paid++);
                 Check("gold: the first wave pays for exactly 3 spins", paid == 3 && left == 0);
+                int[] price = { 100, 150, 200, 250, 300, 400, 500, 600 };
+                for (int n = 0; n < price.Length; n++) Check("gold: +50 per spin, +100 from the 6th on", Db.SpinCostAt(n) == price[n]);
             }
             Check("bomb: locked before camp 3", run.bombCharges == 0 && !run.BombUnlocked);
             if (seed < 300)
@@ -572,21 +810,25 @@ public static class RulesTest
                 open.BeginWave();
                 Check("bomb: 1 free per wave from camp 3 on", open.bombCharges == 1);
             }
-            run.PlaceHits(slot.Spin()[0].hits);
-            Check("nudge: 1 free per spin", run.nudgeCharges == 1);
-            slot.Spin();
-            Check("nudge: does not pile up", run.nudgeCharges == 1);
+            Check("nudge: 1 per wave", run.nudgeCharges == 1);
+            int pushed = 0;
+            for (int k = 0; k < 2; k++)
+            {
+                var steps = slot.Spin(); run.PlaceHits(steps[0].hits);
+                foreach (var s in steps) if (s.kind == StepKind.Nudge) { pushed++; Check("nudge: the machine only nudges a miss, and always into a line", steps[0].hits.Count == 0 && s.hits.Count > 0); }
+            }
+            Check("nudge: used by itself, at most once per wave", pushed <= 1 && run.nudgeCharges == 1 - pushed);
 
             var a = (int[])slot.board.Clone();
             int col = seed % 3;
-            var st = slot.Nudge(col);
+            var st = slot.Push(col);
             bool ok = true;
             for (int i = 0; i < 9; i++) ok &= st.board[i] == (i % 3 == col ? a[(i + 6) % 9] : a[i]);
             Check("nudge: only that column moves, 1 cell down", ok);
 
             a = (int[])slot.board.Clone();
             int sym = a[seed % 9];
-            st = slot.Bomb(sym);
+            st = slot.Bomb(sym)[0];
             ok = true; bool land = true;
             for (int i = 0; i < 9; i++) ok &= st.gone[i] == (a[i] == sym);
             for (int c = 0; c < 3; c++)
@@ -664,10 +906,10 @@ public static class RulesTest
             Check("camps: boss is a boss", Db.Enemy(c.boss).type == EnemyType.Boss);
         }
         Repay();
-        Fang();
+        Fang(); Clover(); NewCards(); Slots();
         Traits();
         ShieldBash();
-        PowerShot(); ShotAreas(); Breath();
+        PowerShot(); ShotAreas(); HitCircles(); Shadowstep(); AxePoses(); Bouncing(); Casting(); Breath();
         Areas();
         Waves();
         Types();

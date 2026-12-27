@@ -5,21 +5,22 @@ using UnityEngine.UI;
 
 namespace SB
 {
-    /// Battle test scene (Assets/Scenes/BattleTest.unity, menu SlotBattler > Open battle test scene).
+    /// Battle test (Settings > Battle test, also on the phone; scene Assets/Scenes/BattleTest.unity, menu SlotBattler > Open battle test scene).
     /// Put any heroes on the field, spawn any enemies, and watch the real BattleSim / BattleView play them:
     /// tap a hero button to place it, tap a hero on the field to remove it, tap an enemy button to queue it
     /// (or, while fighting, spawn it at once). SKILL fills every skill bar, GOD keeps heroes at full HP,
-    /// DUMMY makes new enemies stand still without attacking.
+    /// DUMMY makes new enemies stand still without attacking. EXIT goes to the home screen. Nothing here is written to the save.
     public class BattleSandbox : MonoBehaviour
     {
         public const string SceneName = "BattleTest";
         public static BattleSandbox I;
 
-        const float PanelH = 770f, TopH = 230f;
+        const float PanelH = 770f, TopH = 250f;
 
         RunState run;
         BattleSim sim;
         BattleView bview;
+        AnimationPreview preview;
         Transform worldRoot;
         RectTransform hud;
         PixelLabel statusLabel, logLabel, tierLabel, waveLabel, queueLabel;
@@ -35,8 +36,25 @@ namespace SB
 
         public static void Begin()
         {
+            if (I) return;
             var go = UI.Rect(Game.I.screenLayer, "BattleSandbox").Fill().gameObject;
             go.AddComponent<BattleSandbox>();
+        }
+
+        /// Takes the heroes, the enemies and every effect off the field, also in the middle of a fight.
+        public static void Close()
+        {
+            if (!I) return;
+            var box = I;
+            I = null;
+            if (box.bview != null) box.bview.Dispose();
+            box.bview = null; box.sim = null;
+            foreach (var p in box.run.units) if (p.view != null) { p.view.Destroy(); p.view = null; }
+            if (box.preview) Destroy(box.preview.gameObject);
+            foreach (Transform t in Game.I.world) Destroy(t.gameObject);
+            foreach (Transform t in Game.I.worldLayer) Destroy(t.gameObject);
+            Time.timeScale = 1f;
+            Destroy(box.gameObject);
         }
 
         void Awake()
@@ -52,7 +70,7 @@ namespace SB
             BuildWorld();
             BuildHud();
             // the wall hides under the panel: more room for the fight
-            Game.I.SetCameraBottom(Db.WallY + 1.2f - PanelH * Game.I.TilesPerUnit);
+            Game.I.SetCameraBottom(Db.WallY + 1.2f - (PanelH + Game.I.SafeBottom) * Game.I.TilesPerUnit);
             Sfx.Music("music_battle");
             Log("Tap heroes to place them, enemies to queue them, then FIGHT.");
             Refresh();
@@ -89,7 +107,7 @@ namespace SB
             if (Fighting) { UI.Toast("Stop the fight first"); return null; }
             foreach (var piece in run.units) piece.view.tr.gameObject.SetActive(false);
             gameObject.SetActive(false);
-            var preview = UI.Rect(Game.I.screenLayer, "AnimationPreview").Fill().gameObject.AddComponent<AnimationPreview>();
+            preview = UI.Rect(Game.I.screenLayer, "AnimationPreview").Fill().gameObject.AddComponent<AnimationPreview>();
             preview.Open(() =>
             {
                 gameObject.SetActive(true);
@@ -107,14 +125,17 @@ namespace SB
             input.gameObject.AddComponent<SandboxInput>().box = this;
 
             var top = UI.Solid(hud, new Color(Pal.Ink.r, Pal.Ink.g, Pal.Ink.b, 0.7f), false, "top");
-            top.TopBar(0, TopH);
-            UI.Btn(top.transform, "btn_blue", "ANIM / VFX", () => OpenPreview(), 3).TL(24, 6, 360, 64);
-            statusLabel = UI.Label(top.transform, "", 3, Pal.Cream, TextAnchor.MiddleRight, false, true).TR(24, 10, 560, 60);
+            // the bars reach the edges of the screen, what is on them stays clear of the camera hole and the gesture bar
+            top.TopBar(0, TopH + Game.I.SafeTop);
+            var t = UI.Rect(top.transform, "content").Fill(0, 0, 0, Game.I.SafeTop);
+            UI.Btn(t, "btn_red", "EXIT", () => Game.I.ShowHome(), 3).TL(24, 6, 140, 80);
+            UI.Btn(t, "btn_blue", "ANIM / VFX", () => OpenPreview(), 3).TL(176, 6, 290, 80);
+            statusLabel = UI.Label(t, "", 3, Pal.Cream, TextAnchor.MiddleRight, false, true).TR(24, 16, 570, 60);
             statusLabel.wrap = false;
-            logLabel = UI.Label(top.transform, "", 2, Color.white, TextAnchor.UpperLeft, false, true).TL(24, 74, 1032, 150);
+            logLabel = UI.Label(t, "", 2, Color.white, TextAnchor.UpperLeft, false, true).TL(24, 94, 1032, 150);
 
             var panel = UI.Panel(hud, "panel_dark", true, "panel");
-            panel.RT().BottomBar(0, PanelH);
+            panel.RT().BottomBar(0, PanelH + Game.I.SafeBottom);
             var p = panel.transform;
 
             // heroes
@@ -270,7 +291,7 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ enemies
-        float SpawnY(EnemyDef def) => Mathf.Min(Db.SpawnY(def), Game.I.CameraBottom + Game.I.ViewH - (TopH + 120f) * Game.I.TilesPerUnit);
+        float SpawnY(EnemyDef def) => Mathf.Min(Db.SpawnY(def), Game.I.CameraBottom + Game.I.ViewH - (TopH + Game.I.SafeTop + 120f) * Game.I.TilesPerUnit);
 
         public void AddEnemy(EnemyDef def)
         {

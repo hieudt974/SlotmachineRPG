@@ -29,6 +29,7 @@ File nằm trong `Assets/Resources/Config/`, cũng sửa được bằng Excel h
 | `campaigns.csv` | Hệ số nhân theo từng campaign, cho toàn bộ quái (`enemy_*`) và hero (`hero_*`). 1 = đúng số trong sheet, 1.2 = +20%, 0.8 = -20% |
 | `enemies.csv` | Phe, loại và chỉ số gốc của từng con quái, elite, boss |
 | `heroes.csv` | Chỉ số gốc của từng hero |
+| `hitboxes.csv` | Vòng tròn va chạm của từng unit, tính bằng ô: `center_y` là độ cao của tâm so với chân, `radius` là bán kính. `staff_x`, `staff_y` (chỉ Pip) là đầu gậy khi đang giữ phép, nơi tia sét và beam bắn ra. `ArtSource/toon/build_units.py` đo từ hình vẽ và ghi đè mỗi khi vẽ lại unit đó |
 | `waves.csv` | Quái của từng wave, mỗi dòng là một lượt spawn |
 | `wave_scale.csv` | 4 hệ số nhân HP và ATK của từng wave |
 | `battle_rules.csv` | Sudden Death |
@@ -70,9 +71,9 @@ Khi trận dài hơn `suddenDeathTime` giây, luật này áp dụng cho cả ha
 ## levels.csv và level_rules.csv
 - `xp` là tổng XP, số nguyên, level sau phải nhiều hơn level trước. XP của level 1 cũng là XP của một hero mới gọi ra.
 - Absorb: hero giữ lại nhận hết XP của hero bị absorb, cộng `same_hero_bonus` nếu trùng loại.
-- `stat_per_level`: HP và ATK cộng thêm mỗi level, 0.3 = +30% chỉ số gốc.
+- `stat_per_level`: HP và ATK tăng mỗi level so với level trước, cộng dồn, 0.1 = +10%. Từ 0 đến 1.
 - `evolve_level_2` đến `evolve_level_4`: level bắt đầu dạng 2, 3, 4, phải tăng dần và không quá level cao nhất. `evolve_stat_2` đến `evolve_stat_4`: hệ số nhân HP và ATK của dạng đó.
-- HP hoặc ATK theo level = gốc × (1 + `stat_per_level` × (level − 1)) × `evolve_stat` của dạng.
+- HP hoặc ATK theo level = gốc × (1 + `stat_per_level`)^(level − 1) × `evolve_stat` của dạng.
 
 ## Lưu ý khi chỉnh cân bằng
 - `campaigns.csv`: tăng `hero_*` và `enemy_*` bằng nhau thì độ khó không đổi, chỉ số hiển thị to hơn. Muốn camp khó hơn, chỉ tăng `enemy_hp` và `enemy_atk`.

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace SB
 {
-    /// Slot machine panel (spin, nudge, bomb) and the hero field (free drag and drop, absorb, sell).
+    /// Slot machine panel (spin, bomb) and the hero field (free drag and drop, absorb, sell).
     public partial class RunController
     {
         const float WX = 315f, WY = 102f, Pitch = 150f;      // top-left of the reel window inside the panel, cell pitch
@@ -17,7 +17,6 @@ namespace SB
         readonly GameObject[] cloverOv = new GameObject[9];
         readonly Image[] cellRims = new Image[9];
         readonly Button[] cellBtn = new Button[9];
-        readonly Button[] arrowBtn = new Button[3];          // push column 1-3 down
         Button spinBtn, battleBtn, bombTool, x2Tool;
         PixelLabel spinLabel, spinCost, nudgeCount, bombCount, x2Label, unitLabel;
         Image bombLock;
@@ -69,7 +68,7 @@ namespace SB
             }
             frame = UI.Img(slotPanel, FieldSkin.Panel("slot_frame"), false, "frame").TL(WX - 60, WY - 60, 570, 570).RT();
 
-            // tap a cell: the Bomb picks its symbol, Crooked Fang swaps it with the center
+            // tap a cell: the Bomb picks its symbol
             for (int i = 0; i < 9; i++)
             {
                 int cell = i;
@@ -81,15 +80,7 @@ namespace SB
                 cellBtn[i].onClick.AddListener(() => OnCell(cell));
             }
 
-            // nudge: one arrow under each column, clear of the frame (it ends at WY + 510)
-            for (int i = 0; i < 3; i++)
-            {
-                int col = i;
-                var b = UI.Btn(slotPanel, "btn_blue", null, () => OnNudge(col));
-                At(b, CellCenter(i).x, WY + 546, 126, 64);
-                UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 60, 50);
-                arrowBtn[i] = b;
-            }
+            // the Nudges the machine still has in this wave: it uses them by itself
             var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 494, 216, 84);
             UI.Icon(np.transform, "nudge", 56).LC(16, 0, 56, 56);
             nudgeCount = UI.Label(np.transform, "", 2, Color.white, TextAnchor.MiddleLeft, true, true).Fill(80, 6, 4, 6);
@@ -175,17 +166,14 @@ namespace SB
             for (int i = 0; i < 9; i++)
             {
                 if (cells || bombMode) cellBg[i].sprite = FieldSkin.Panel(bombMode ? "slot_cell_bomb" : "slot_cell");
-                cloverOv[i].SetActive(run.cloverCell == i);
+                if (!spinning) cloverOv[i].SetActive(run.cloverCell == i);      // a used clover goes when its line lights up (ProcessHits)
                 var rim = cellRims[i];
-                bool swap = run.fangReady && i != SlotMachine.Center;
-                rim.enabled = !spinning && (bombMode || swap);
-                if (rim.enabled) rim.sprite = FieldSkin.Panel(bombMode ? "slot_target" : "slot_swap");
+                rim.enabled = !spinning && bombMode;
+                if (rim.enabled) rim.sprite = FieldSkin.Panel("slot_target");
                 rim.color = Color.white;
             }
-            bool can = slot.hasBoard && !spinning;
             spinBtn.interactable = battleBtn.interactable = x2Tool.interactable = !spinning;
-            foreach (var b in arrowBtn) b.interactable = can && run.nudgeCharges > 0;
-            nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
+            nudgeCount.text = "NUDGE\nauto x" + run.nudgeCharges;
             nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
             bombTool.interactable = !spinning && (!bombOpen || BombReady);
@@ -206,19 +194,10 @@ namespace SB
             }
             infoLabel.text = sellMode ? "Drop on a hero to SACRIFICE - drop on the button to SELL"
                 : bombMode ? "Tap a symbol: every copy of it explodes"
-                : run.fangReady ? "Crooked Fang: tap a cell to swap it with the center"
                 : run.OverLimit ? "Too many heroes: drag one onto another to sacrifice it"
                 : !slot.hasBoard ? ""
                 : "Drag heroes to move them, or onto each other to level up";
             RefreshPurse();
-        }
-
-        /// Crooked Fang is ready: the frames of the cells that can be swapped breathe.
-        void PulseSwapRims()
-        {
-            if (phase != RunPhase.Ready || spinning || bombMode || !run.fangReady) return;
-            var c = new Color(1f, 1f, 1f, 0.7f + 0.3f * Mathf.Sin(Tw.Now * 5f));
-            for (int i = 0; i < 9; i++) if (i != SlotMachine.Center) cellRims[i].color = c;
         }
 
         // ------------------------------------------------------------------ spin
@@ -306,8 +285,7 @@ namespace SB
             spinning = false;
             RefreshSlotUI(true); RefreshBoard();
             bool hit = steps.Exists(s => s.hits.Count > 0);     // not the last step: a Double Ledger chain always ends on a miss
-            if (!hit && slot.hintValid && !run.tutorial && run.nudgeCharges > 0) Tw.Punch(arrowBtn[slot.hintIndex].transform, 0.3f, 0.4f);
-            TutorialAfterSpin(hit ? 1 : 0);
+            TutorialAfterSpin(steps.Exists(s => s.kind == StepKind.Nudge && s.card == null));
         }
 
         /// Play what the slot machine did: the spin, then every card that reacted, each with its own hits.
@@ -316,11 +294,12 @@ namespace SB
             foreach (var st in steps)
             {
                 LineBeam[] previews = null;
-                if (st.card != null && st.card != CrookedFang)      // the Fang is the player's own tap: it answers at once
+                string by = st.card != null ? Db.Card(st.card).name : st.kind == StepKind.Nudge ? "NUDGE" : null;
+                if (by != null)
                 {
                     yield return Tw.Wait(0.25f);
                     if (st.card == TwinCherries) CardPlate(Db.Card(st.card), CopyScan + CopyLift + CopyFly + CopyTwin + CopyFade);
-                    else CellPop(1, Db.Card(st.card).name, Pal.Yellow);
+                    else CellPop(1, by, Pal.Yellow);
                     Sfx.Play("card_pick", 0.7f);
                 }
                 switch (st.kind)
@@ -635,6 +614,7 @@ namespace SB
                     beam = new LineBeam();
                     yield return LineSweep(L, beam);
                 }
+                if (h.clover && hits.FindLastIndex(x => x.clover) == hits.IndexOf(h)) foreach (var c in cloverOv) c.SetActive(false);      // the last line through it takes it away
                 if (h.count > 1) CellPop(L[1], "x" + h.count, Pal.Yellow);
                 for (int k = 0; k < h.count; k++)
                 {
@@ -787,31 +767,6 @@ namespace SB
             if (order == 1 && botAp) botAp.ShotOnce("slot_line_sweep");
         }
 
-        // ------------------------------------------------------------------ nudge
-        void OnNudge(int col)
-        {
-            if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard) return;
-            if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: you get a new one each wave"); Sfx.Play("error"); return; }
-            StartCoroutine(NudgeCo(col));
-        }
-
-        IEnumerator NudgeCo(int col)
-        {
-            spinning = true; bombMode = false;
-            Tutorial.Clear();
-            CancelDrag();
-            run.nudgeCharges--;
-            int before = run.nudgeCharges;
-            var st = run.slot.Nudge(col);
-            RefreshSlotUI();
-            for (int i = 0; i < 9; i++) cellBg[i].sprite = FieldSkin.Panel("slot_cell");
-            yield return PlaySteps(new List<SlotStep> { st });
-            if (run.nudgeCharges > before) UI.Toast("Golden Crest: the Nudge is free");
-            spinning = false;
-            RefreshSlotUI(true); RefreshBoard();
-            TutorialAfterNudge(st.hits.Count);
-        }
-
         // ------------------------------------------------------------------ bomb
         void ToggleBomb()
         {
@@ -829,10 +784,10 @@ namespace SB
             Tutorial.Clear();
             CancelDrag();
             run.bombCharges--;
-            var st = run.slot.Bomb(symbol);
+            var steps = run.slot.Bomb(symbol);
             RefreshSlotUI();
             for (int i = 0; i < 9; i++) cellBg[i].sprite = FieldSkin.Panel("slot_cell");
-            yield return PlaySteps(new List<SlotStep> { st });
+            yield return PlaySteps(steps);
             spinning = false;
             RefreshSlotUI(true); RefreshBoard();
             TutorialAfterBomb();
@@ -842,23 +797,7 @@ namespace SB
         void OnCell(int cell)
         {
             if (phase != RunPhase.Ready || spinning || sellMode || !run.slot.hasBoard) return;
-            if (bombMode) { StartCoroutine(BombCo(run.slot.board[cell])); return; }
-            if (!run.fangReady) return;
-            if (cell == SlotMachine.Center) { UI.Toast("Tap another cell to swap it with the center"); return; }
-            StartCoroutine(FangCo(cell));
-        }
-
-        IEnumerator FangCo(int cell)
-        {
-            spinning = true;
-            Tutorial.Clear();
-            CancelDrag();
-            var st = run.slot.Fang(cell);
-            RefreshSlotUI();
-            yield return PlaySteps(new List<SlotStep> { st });
-            spinning = false;
-            RefreshSlotUI(true); RefreshBoard();
-            TutorialCheckMerge();
+            if (bombMode) StartCoroutine(BombCo(run.slot.board[cell]));
         }
 
         // ------------------------------------------------------------------ field
@@ -902,7 +841,7 @@ namespace SB
         public void BoardDown(Vector2 screen)
         {
             downPiece = null; dragging = false;
-            if (phase != RunPhase.Ready || spinning) return;
+            if (phase != RunPhase.Ready || spinning || EvolveDue) return;
             downPiece = PieceAt(Game.I.ScreenToWorld(screen));
             downScreen = screen;
         }
@@ -1025,11 +964,11 @@ namespace SB
                 if (!run.CanSell(p)) { UI.Toast("You cannot sell your last hero"); Sfx.Play("error"); }
                 else
                 {
-                    int g = run.Sell(p);
+                    int free = run.freeSpins, g = run.Sell(p);
                     Fx.Play("coin_burst", p.view.Pos);
                     p.view.Destroy(); p.view = null;
                     Sfx.Play("sell");
-                    UI.Toast("+" + g + " gold");
+                    UI.Toast("+" + g + " gold" + (run.freeSpins > free ? "   Bounty: +1 free spin" : ""));
                 }
                 RefreshBoard(); RefreshSlotUI();
                 return;
@@ -1063,7 +1002,7 @@ namespace SB
         {
             Fx.Play("smoke_poof", from + new Vector2(0, 0.6f), 0.9f);
             Fx.Play("merge_burst", o.pos + new Vector2(0, 0.7f));
-            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), (gain == 0 ? "+" + xp + " XP" : "+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")) + (same && Db.SameHeroBonus > 0 ? "\nTWIN +" + Db.SameHeroBonus + " XP" : ""), Pal.Green, 4);
+            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), (gain == 0 ? "+" + xp + " XP" : "+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")) + (same && run.TwinBonus > 0 ? "\nTWIN +" + run.TwinBonus + " XP" : ""), Pal.Green, 4);
             Sfx.Play("merge");
             if (!lab) Meta.Track("merge");
             if (!evolved) { if (NextPick() == null) TutorialAfterMerge(); return; }

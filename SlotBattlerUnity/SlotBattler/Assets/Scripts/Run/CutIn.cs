@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace SB
 {
@@ -49,9 +48,9 @@ namespace SB
     class CutPart { public CutSheet sheet; public int x, y, w, h; public float ox, oy, uw, uh; }
 
     /// The cut-in of an evolution: a slanted band with the hero, the old form turns into the new one in a way only this hero does it.
-    /// Plays over everything and takes all taps; a tap skips it. The 30 acts are data, see ArtSource/toon/cutin_acts.py; cutin_view.html
+    /// Plays over everything and takes all taps; it cannot be skipped. The 30 acts are data, see ArtSource/toon/cutin_acts.py; cutin_view.html
     /// plays the same data in a browser, so a change in here belongs in there too.
-    public class CutIn : MonoBehaviour, IPointerDownHandler
+    public class CutIn : MonoBehaviour
     {
         const float PX = 3.35f;                       // canvas units per unit of the drawings
         const float Tilt = -7f, FromMid = -140f;      // slant of the band, its middle above the middle of the screen
@@ -162,10 +161,6 @@ namespace SB
             c.Redraw();
             return true;
         }
-
-        public void OnPointerDown(PointerEventData e) => Skip();
-
-        public void Skip() { if (t > 0.1f && t < def.len - 0.1f) t = def.len - 0.1f; }
 
         /// Tests: show the picture of a moment and stay there.
         internal void Seek(float time) { hold = true; t = time; Redraw(); }

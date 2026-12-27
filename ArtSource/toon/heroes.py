@@ -1,7 +1,7 @@
 """10 heroes x 4 forms. Every entry is a unit dict for rig.draw. `backview` is the body seen from behind (home march)."""
 from rig import *
 from weapons import *
-import crest, fern, nyx, pip_art
+import bo, crest, fern, nyx, pip_art
 
 H = {}
 def hero(name, **k):
@@ -68,7 +68,7 @@ hero("knight_f2", size=(1.08, 1.02), body=lambda p: egg(SKIN, cloth(-60, BLUE, "
 hero("knight_f3", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#e2343a", GOLD, GOLD) + S(P((-7, -52), (9, -52), (9, -40), (20, -40), (20, -28), (9, -28), (9, -14), (-7, -14), (-7, -28), (-18, -28), (-18, -40), (-7, -40)), GOLD_L, GOLD_D, 5)), hat=helm_full("#ffc93e", GOLD_D, "#fff3a8", STEEL, "#e52d39", RED_D, True, "#e2952a"), hatAt=(0, -60),
      R=sword(120, 13, guard="#e8343c", gst=RED_D), Rrot=20, L=off_hand(lambda b: kite(BLUE, BLUE_D, GOLD, GOLD_D, GOLD_L, 1.04, b)), Lat=(-66, -48), Lnohand=True, Rbehind=True, trail=(60, 152, "#ffe9a8"), under=cape_low("#c5202f", RED_D), cape=cape("#c5202f", RED_D))
 hero("knight_f4", size=(1.13, 1.05), body=lambda p: egg(SKIN, cloth(-60, "#f6f8ff", GOLD, GOLD) + ("" if p.back else S(star(4, 20, 8, cx=2, cy=-34), "#6fe0ff", "#1d5a78", 5))), hat=helm_full("#ffd65a", GOLD_D, "#b8f4ff", "#f6f8ff", "#55d6ff", "#10527c", True, "#eba32e"), hatAt=(0, -60),
-     R=sword(126, 13, "#fff6c8", "#ffd23f", GOLD_D, "#55d6ff", "#10527c", glowc="#ffe173"), Rrot=20, L=off_hand(lambda b: kite("#55b8ff", "#10527c", GOLD, GOLD_D, "#ffffff", 1.06, b)), Lat=(-66, -48), Lnohand=True, Rbehind=True, trail=(60, 164, "#fff1a8"), behind=lambda p: wings(p, sc=1.05), cape=lambda p: wings(p, sc=1.05))
+     R=lambda p: ((glow(0, -118, 62 + 900 * p.smear, "#ffe173", .3) + F(star(8, 74 + 600 * p.smear, 20, -90 + 1100 * p.smear, 0, -118), "#ffe173", .75)) if p.clip == "sun" and 0 < p.smear < .1 else "") + sword(126, 13, "#fff6c8", "#ffd23f", GOLD_D, "#55d6ff", "#10527c", glowc="#ffe173") + (spark(0, -118, 34) if p.clip == "sun" and 0 < p.smear < .1 else ""), Rrot=20, L=off_hand(lambda b: kite("#55b8ff", "#10527c", GOLD, GOLD_D, "#ffffff", 1.06, b)), Lat=(-66, -48), Lnohand=True, Rbehind=True, trail=(60, 164, "#fff1a8"), behind=lambda p: wings(p, sc=1.05), cape=lambda p: wings(p, sc=1.05))
 
 # ================================================================== BRUNN, axe
 def beanie(p):
@@ -99,11 +99,18 @@ hero("axe_f4", size=(1.26, 1.07), feet="#2c2340", hr=19, body=dwarf(cloth(-52, "
 # ================================================================== NYX, blade: all drawings in nyx.py, after the user's concept Concept/Nyx_v02
 def nyx_form(front, back): return lambda p: back(p) if p.back else front(p)
 def nyx_tail(f, x, y): return lambda p: nyx.px(f(), x, y)
+# scale: the concept has her narrower than the egg of the others; this brings the whole sprite (not the march) to the size of the team
 NYX = dict(hc=nyx.HAND, hr=14.5, feet="#381c59", Lat=(-45, -32), Rat=(49, -33), R=lambda p: nyx.dagger(), Rrot=32, tailAt=(-42, -56))
-hero("blade_f1", **{**NYX, "body": nyx.form1, "backview": nyx.back1, "tail": lambda p: "" if p.back else nyx.px(nyx.tail1(), 427, 768), "Rbehind": True, "Ratback": (54, -44), "Latback": (-51, -25), "trail": (44, 92, "#ffd1e2")})
-hero("blade_f2", **{**NYX, "size": (1.02, 1.02), "body": nyx.form2, "backview": nyx.plain_back(2), "tail": nyx_tail(nyx.tail2, 1148, 768), "taillag": 1, "trail": (46, 98, "#ffb6dc")})
-hero("blade_f3", **{**NYX, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
-hero("blade_f4", **{**NYX, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": lambda p: nyx.scythe(), "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), "atk": "slash"})
+def nyx_whirl(p):
+    """the scythe in her hand; in Phantom Legion it turns flat above her head, with a trail behind the blade"""
+    if p.clip != "dance": return nyx.scythe()
+    a = 360 * p.t; n = 30; arc = lambda r, k: [(math.sin(math.radians(a + 14 - k * i / n)) * r(i / n), -math.cos(math.radians(a + 14 - k * i / n)) * r(i / n)) for i in range(n + 1)]
+    tr = "".join(F(P(*arc(lambda q: 132, k), *arc(lambda q: 132 - w * (1 - q) ** .8, k)[::-1]), c, o) for k, w, c, o in ((230, 62, "#8a4be0", .5), (190, 40, "#e2b8ff", .8)))
+    return g(tr + g(nyx.scythe(), 0, 0, 1, a), 0, 0, 1, -8, sy=.4)
+hero("blade_f1", **{**NYX, "scale": 1.2, "body": nyx.form1, "backview": nyx.back1, "tail": lambda p: "" if p.back else nyx.px(nyx.tail1(), 427, 768), "Rbehind": True, "Ratback": (54, -44), "Latback": (-51, -25), "trail": (44, 92, "#ffd1e2")})
+hero("blade_f2", **{**NYX, "scale": 1.15, "size": (1.02, 1.02), "body": nyx.form2, "backview": nyx.plain_back(2), "tail": nyx_tail(nyx.tail2, 1148, 768), "taillag": 1, "trail": (46, 98, "#ffb6dc")})
+hero("blade_f3", **{**NYX, "scale": 1.22, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
+hero("blade_f4", **{**NYX, "scale": 1.17, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": nyx_whirl, "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), "atk": "slash"})
 
 # ================================================================== FERN, bow: all drawings in fern.py, after the user's concept Concept/Fern_v02
 def quiver(col="#8a4b2a", band=GOLD, f1c="#fff0cf", f2c="#ee4a4a", st=WOOD_D):
@@ -125,7 +132,7 @@ fern_hero(4, (1241, 1025), (549, 1064), feet="#4a2c1d", hc=fern.MS, hat=fern.hat
 def burst_c(col): return F(star(8, 52, 22), col, .6)
 def pip_hero(n, R_, L_, **k):
     """hands in the pixels of the concept; what he holds is drawn with the hand on it"""
-    at = lambda q: pip_art.at(n, *q); K_, *o = pip_art.HEAD[n]; un = pip_art.under(n, K_, *o)
+    at = lambda q: pip_art.at(n, *q); K_, *o = pip_art.HEAD[n]; un = pip_art.under(n, K_, *o); k["tip"] = {1: -545, 2: -513, 3: -468, 4: -420}[n] / pip_art.K[n]      # the orb of the staff, see rig.tip_of
     hero(f"mage_f{n}", feet=pip_art.feet_col(), atk="cast", hc=None, Rat=at(R_), Lat=at(L_), Rnohand=1, Lnohand=1, hatAt=pip_art.HATAT, hat=pip_art.hat(n, K_, *o), behind=un, bustback=un, body=getattr(pip_art, f"form{n}"), **k)
 pip_palm = lambda n: g(pip_art.palm(), 0, 0, 1 / pip_art.K[n])
 pip_hero(1, (843, 788), (338, 779), Rrot=13.6, footw=22, L=pip_palm(1), R=lambda p: pip_art.moonstaff(p, 3.6) + pip_palm(1) + ("" if p.smear else spark(36, -182, 12) + spark(-32, -184, 8)), backview=pip_art.backbody, backhat=pip_art.backhat, Ratback=(76, -40), Latback=(-61, -42))
@@ -133,27 +140,36 @@ pip_hero(2, (845, 788), (333, 785), Rrot=14.2, footw=26, L=pip_palm(2), R=lambda
 pip_hero(3, (845, 756), (330, 768), Rrot=13.2, footw=29, L=pip_art.book(3.45, 3), R=lambda p: pip_art.ringstaff(p, 3.45, 3) + g(pip_art.palm(52, "#2a1220", 22), 0, 0, 1 / 3.45), under=pip_art.cape3, backview=pip_art.plain_back(3))
 pip_hero(4, (952, 798), (405, 814), Rrot=7.1, footw=29, L=pip_art.book(3.8, 4), R=lambda p: pip_art.ringstaff(p, 3.8, 4) + g(pip_art.palm(52, "#2a1510", 22), 0, 0, 1 / 3.8), under=pip_art.cape4, backview=pip_art.plain_back(4))
 
-# ================================================================== BO, hook
+# ================================================================== BO, hook: battle and cut-ins in bo.py, after the user's concept Concept/Bo_v02
+# The old drawings below stay in use for the home march and all icons (`ui`, see build_units.py), as the user asked on 2026-12-27
+old_bo = {}
 stripes = F(R(-70, -56, 140, 90, 0), "#fff6e6") + "".join(F(R(-70, y, 140, 9, 0), "#3b66d9") for y in (-50, -33, -16)) + F("M26,-56 H70 V0 H4 Q30,-20 26,-56Z", "#1b1b50", .18)
 def grin(p): return "" if p.back else S(C((-24, -66), (4, -62), (36, -68), (28, -48 + 12 * p.mouth), (6, -42 + 16 * p.mouth), (-16, -48 + 12 * p.mouth), t=.6), "#fffbe8" if not p.mouth else "#7c2f36", "#5a2413", 6, (0, 0), inner=(L("M-10,-66 V-40 M6,-66 V-40 M22,-66 V-40", "#d9b79a", 4) + F(R(7, -70, 14, 34, 0), GOLD)) if not p.mouth else F(R(-30, -72, 80, 14, 0), "#fffbe8") + F(R(7, -72, 13, 14, 0), GOLD) + F(E(6, -26, 16, 12), "#ff7d86"))
 def bandana(p):
     s = S(C((-46, -128), (-80, -150), (-112, -142), (-94, -124), (-110, -102), (-78, -106), (-48, -110)), "#e8343c", RED_D, 8)
     return s + S("M-57,-102 C-62,-150 -34,-172 0,-172 C34,-172 62,-150 57,-102 C20,-116 -20,-116 -57,-102Z", "#e8343c", RED_D, 8, inner="".join(F(E(x, y, r), "#fff3e0") for x, y, r in ((-32, -128, 7), (-8, -148, 8), (20, -130, 7), (38, -150, 7), (-30, -158, 5)))) + L("M-54,-104 Q0,-120 54,-104", "#a81e2c", 7)
-def rope(p): return L("M-60,-40 C-70,0 -30,24 14,24 C48,24 70,10 78,-20", "#6e5236", 14) + L("M-60,-40 C-70,0 -30,24 14,24 C48,24 70,10 78,-20", "#f0d8a0", 7) if p.clip == "idle" and not p.back else ""
-hero("hook_f1", size=(1.12, 1), feet="#5b3524", hc=SKIN2, hr=17, atk="thrust", body=lambda p: egg(SKIN2, stripes) + face(p, -88, sock="#8a4428", brow="#3a2018") + grin(p), backview=bk(SKIN2, stripes, "#3a2018"), hat=bandana, over=rope, R=harpoon(), Rrot=14, Rat=(72, -54), trail=None)
+old_bo[1] = dict(size=(1.12, 1), feet="#5b3524", hc=SKIN2, hr=17, atk="thrust", body=lambda p: egg(SKIN2, stripes) + face(p, -88, sock="#8a4428", brow="#3a2018") + grin(p), backview=bk(SKIN2, stripes, "#3a2018"), hat=bandana, R=harpoon(), Rrot=14, Rat=(72, -54), trail=None)
 def souwester(p): return S("M-52,-112 C-52,-158 -28,-172 0,-172 C28,-172 52,-158 52,-112Z", "#ffc93e", GOLD_D, 8) + S(C((-92, -92), (-50, -118), (0, -122), (50, -118), (88, -100), (50, -92), (0, -94), (-50, -90)), "#ffd75f", GOLD_D, 8, (0, -7))
-hero("hook_f2", size=(1.16, 1.02), feet="#3a3350", hc=SKIN2, hr=17, atk="thrust", body=lambda p: egg(SKIN2, cloth(-54, "#ffc93e", "#8a4b2a") + L("M0,-54 V-8", "#d98a1c", 6) + F(E(14, -44, 4), "#8a4b2a") + F(E(14, -20, 4), "#8a4b2a")) + face(p, -88, sock="#8a4428") + beard("#4a7be0", "#16275c", -74, 52, -20) + (S(E(3, -52, 12, 6 + 8 * p.mouth), "#7c2f36", "#16275c", 5, (0, 0)) if p.mouth else "") + stache("#7fa4f4", "#16275c", -70, 40) + nose(3, -76, "#e08a5a"), backview=bk(SKIN2, cloth(-54, "#ffc93e", "#8a4b2a"), "#4a7be0"), hat=souwester, over=rope, R=harpoon(), Rrot=14, Rsc=1.08, Rat=(72, -54))
+old_bo[2] = dict(size=(1.16, 1.02), feet="#3a3350", hc=SKIN2, hr=17, atk="thrust", body=lambda p: egg(SKIN2, cloth(-54, "#ffc93e", "#8a4b2a") + L("M0,-54 V-8", "#d98a1c", 6) + F(E(14, -44, 4), "#8a4b2a") + F(E(14, -20, 4), "#8a4b2a")) + face(p, -88, sock="#8a4428") + beard("#4a7be0", "#16275c", -74, 52, -20) + (S(E(3, -52, 12, 6 + 8 * p.mouth), "#7c2f36", "#16275c", 5, (0, 0)) if p.mouth else "") + stache("#7fa4f4", "#16275c", -70, 40) + nose(3, -76, "#e08a5a"), backview=bk(SKIN2, cloth(-54, "#ffc93e", "#8a4b2a"), "#4a7be0"), hat=souwester, R=harpoon(), Rrot=14, Rsc=1.08, Rat=(72, -54))
 def bicorne(p):
     s = S(C((-70, -150), (-96, -190), (-70, -204), (-44, -186), (-40, -160)), "#eef2fb", "#5a6690", 7) + S("M-84,-122 C-70,-168 -30,-160 0,-186 C30,-160 70,-168 84,-122 C50,-104 -50,-104 -84,-122Z", "#2f56c4", "#101c4a", 8) + L("M-78,-122 C-50,-108 50,-108 78,-122", GOLD_D, 14) + L("M-78,-122 C-50,-108 50,-108 78,-122", GOLD, 7)
     return s if p.back else s + g(S(E(0, 0, 14, 12), BONE, BONE_D, 5) + F(E(-5, 0, 3.6), "#2b1b20") + F(E(5, 0, 3.6), "#2b1b20") + S(R(-7, 9, 14, 8, 3), BONE, BONE_D, 4), 0, -142)
-hero("hook_f3", size=(1.2, 1.05), feet="#2c2340", hc=SKIN2, hr=18, atk="chop", body=lambda p: egg(SKIN2, cloth(-54, "#2f56c4", GOLD, GOLD) + F(P((-14, -54), (20, -54), (4, -20)), "#fff6e6")) + face(p, -88, sock="#8a4428") + beard("#4a7be0", "#16275c", -74, 52, -20) + (S(E(3, -52, 12, 6 + 8 * p.mouth), "#7c2f36", "#16275c", 5, (0, 0)) if p.mouth else "") + stache("#7fa4f4", "#16275c", -70, 42) + nose(3, -76, "#e08a5a"), backview=bk(SKIN2, cloth(-54, "#2f56c4", GOLD, GOLD), "#4a7be0"), hat=bicorne, hatAt=(0, -112), behind=cape("#24439c", "#101c4a", 66), cape=cape("#24439c", "#101c4a", 66), R=anchor(), Rrot=10, Rsc=.98, Rat=(74, -50), trail=(70, 190, "#dfeaf5"))
+old_bo[3] = dict(size=(1.2, 1.05), feet="#2c2340", hc=SKIN2, hr=18, atk="chop", body=lambda p: egg(SKIN2, cloth(-54, "#2f56c4", GOLD, GOLD) + F(P((-14, -54), (20, -54), (4, -20)), "#fff6e6")) + face(p, -88, sock="#8a4428") + beard("#4a7be0", "#16275c", -74, 52, -20) + (S(E(3, -52, 12, 6 + 8 * p.mouth), "#7c2f36", "#16275c", 5, (0, 0)) if p.mouth else "") + stache("#7fa4f4", "#16275c", -70, 42) + nose(3, -76, "#e08a5a"), backview=bk(SKIN2, cloth(-54, "#2f56c4", GOLD, GOLD), "#4a7be0"), hat=bicorne, hatAt=(0, -112), behind=cape("#24439c", "#101c4a", 66), cape=cape("#24439c", "#101c4a", 66), R=anchor(), Rrot=10, Rsc=.98, Rat=(74, -50), trail=(70, 190, "#dfeaf5"))
 def coral(p):
     c = "M0,0 C-4,-24 -22,-30 -26,-54 M-4,-20 C6,-34 4,-48 8,-66 M-14,-34 C-26,-36 -36,-44 -42,-40"; o = ""
     for x, r in ((-34, -14), (0, 0), (34, 14)): o += g(L(c, "#7c2d0c", 20) + L(c, "#ff8a3c", 10), x, -128, .82, r, x > 0)
     return o + S(R(-54, -134, 108, 18, 8), GOLD, GOLD_D, 7, (0, -5))
 def tent(p):
     d = "M0,0 C-34,6 -58,-14 -50,-44 C-42,-24 -20,-30 0,-20Z"; return "".join(g(S(d, "#7fe8c8", "#0f4a48", 7, (-4, -5), inner="".join(F(E(x, y, 4), "#ff9cc0") for x, y in ((-16, -8), (-32, -14)))), x, y, k, r + 5 * p.wing, f) for x, y, k, r, f in ((-34, -20, 1.1, 0, False), (34, -20, 1.1, 0, True), (-30, -46, .9, 24, False), (30, -46, .9, -24, True)))
-hero("hook_f4", size=(1.2, 1.08), feet="#124a48", hc="#7fe8c8", hr=18, atk="thrust", body=lambda p: egg("#7fe8c8", cloth(-50, "#7a3fc4", GOLD, GOLD)) + face(p, -90, sock="#1f8a80", glow="#d8fff0") + ("" if p.back else "".join(g(S("M-8,0 C-14,20 -4,30 4,38 C-2,44 -12,40 -16,34", "#5cd0b0", "#0f4a48", 6, (-3, -3)), x, -72 - (4 if x == 4 else 0), .95 + .15 * p.mouth, r) for x, r in ((-26, 12), (-6, 4), (16, -4), (36, -12)))), backview=egg("#7fe8c8", cloth(-50, "#7a3fc4", GOLD, GOLD)), hat=coral, hatAt=(0, -122), behind=lambda p: tent(p), cape=lambda p: tent(p), R=trident(), Rrot=12, Rsc=1.04, Rat=(76, -54))
+old_bo[4] = dict(size=(1.2, 1.08), feet="#124a48", hc="#7fe8c8", hr=18, atk="thrust", body=lambda p: egg("#7fe8c8", cloth(-50, "#7a3fc4", GOLD, GOLD)) + face(p, -90, sock="#1f8a80", glow="#d8fff0") + ("" if p.back else "".join(g(S("M-8,0 C-14,20 -4,30 4,38 C-2,44 -12,40 -16,34", "#5cd0b0", "#0f4a48", 6, (-3, -3)), x, -72 - (4 if x == 4 else 0), .95 + .15 * p.mouth, r) for x, r in ((-26, 12), (-6, 4), (16, -4), (36, -12)))), backview=egg("#7fe8c8", cloth(-50, "#7a3fc4", GOLD, GOLD)), hat=coral, hatAt=(0, -122), behind=lambda p: tent(p), cape=lambda p: tent(p), R=trident(), Rrot=12, Rsc=1.04, Rat=(76, -54))
+for q in old_bo.values(): q.setdefault("hc", SKIN)
+def bo_hero(n, R_, L_, **k):
+    """hands in the pixels of the concept"""
+    hero(f"hook_f{n}", ui=old_bo[n], feet=bo.FEET[n], hc=SKIN2 if n < 4 else "#7cebca", body=getattr(bo, f"form{n}"), hat=getattr(bo, f"hat{n}"), hatAt=(0, bo.HAT_Y[n]), Rat=bo.at(n, *R_, 1.5), Lat=bo.at(n, *L_, -1.5), shw=62, backview=old_bo[n]["backview"], **k)
+bo_hero(1, (727, 648), (312, 668), hr=17, footw=24.6, atk=bo.thrust, R=bo.harpoon(), Rrot=14)
+bo_hero(2, (1224, 1085), (456, 1120), hr=17, footw=25.5, atk=bo.thrust, R=bo.harpoon(), Rrot=14, Rsc=1.08)
+bo_hero(3, (1272, 1220), (385, 1235), hr=18, footw=26.4, atk=bo.chop, under=bo.cape3, R=bo.anchor(), Rrot=10, trail=(70, 206, "#dfeaf5"))
+bo_hero(4, (1153, 1086), (412, 1119), hr=16.5, footw=27, atk=bo.thrust, behind=lambda p: "" if p.back else bo.tail4(p), R=bo.trident(), Rrot=12)
 
 # ================================================================== MORROW, necro
 def cowl(col, st, robe, trim, eyec="#c9ffdd", gl="#3ddc8a", clasp=True):

@@ -30,7 +30,10 @@ namespace SB
     /// Frames and measurements of one unit. World sprites have their pivot on the feet.
     public class UnitArt
     {
-        public Sprite[] idle, walk, attack, pose;      // pose: Shield Bash or Power Shot
+        public Sprite[] idle, walk, attack;
+        /// Skills with frames of their own, by the name they have in units.json (UnitItem.Own).
+        public readonly Dictionary<string, Sprite[]> own = new Dictionary<string, Sprite[]>();
+        public Sprite[] Own(string clip) => clip != null && own.TryGetValue(clip, out var s) ? s : null;
         public Sprite[] icon;          // idle frames, square, UI pixels per unit
         public float idleFps, walkFps;
         public float topWorld;         // head top above the feet, world units, before scale
@@ -74,7 +77,11 @@ namespace SB
         public int[] iconBox;
         public float[] iconFoot;
         public float ppu = 16f, scale = 1f, pivotX = 0.5f, pivotY = 0f, topPx, halfWidthPx;
-        public UnitAnim idle, walk, attack, skill, shieldBash, powerShot;
+        public UnitAnim idle, walk, attack, skill, shieldBash, powerShot, whirl, sunCall, skyShot, dance, cast, seaCall;
+        public IEnumerable<(string name, UnitAnim clip)> Own()
+        {
+            foreach (var c in new[] { ("shieldBash", shieldBash), ("powerShot", powerShot), ("whirl", whirl), ("sunCall", sunCall), ("skyShot", skyShot), ("dance", dance), ("cast", cast), ("seaCall", seaCall) }) if (c.Item2?.count > 0) yield return c;
+        }
     }
 
     [System.Serializable]
@@ -370,11 +377,11 @@ namespace SB
                 ua = new UnitArt
                 {
                     idle = Run(u.idle), walk = Run(u.walk), attack = Run(u.attack), icon = ic,
-                    pose = u.shieldBash?.count > 0 ? Run(u.shieldBash) : u.powerShot?.count > 0 ? Run(u.powerShot) : null,
                     idleFps = u.idle.fps > 0 ? u.idle.fps : 8f, walkFps = u.walk.fps > 0 ? u.walk.fps : 10f,
                     scale = u.scale > 0 ? u.scale : 1f, big = u.big, front = u.front, ownShadow = true, iconPx = u.icon,
                     topWorld = u.topPx / u.ppu, halfWidth = u.halfWidthPx / u.ppu,
                 };
+                foreach (var c in u.Own()) ua.own[c.name] = Run(c.clip);
                 var sk = u.skill;
                 if (sk != null && sk.count > 0 && sk.hit > 0 && sk.hit < sk.count && sk.ms != null && sk.ms.Length == sk.count)
                 {

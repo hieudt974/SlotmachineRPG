@@ -1,4 +1,23 @@
 asset	status	name	note	files	hash	at
+card/new_blood_oath	fix	Thẻ - Blood Oath - đề xuất: Hy sinh cùng loại hero được thêm +2 XP thay vì +1.	Hy sinh cùng loại hero được thêm +2 XP thay vì +1.			2026-12-27 23:56
+card/new_bounty	fix	Thẻ - Bounty - đề xuất: Lần bán hero đầu tiên mỗi wave tặng 1 lượt quay miễn phí.	Lần bán hero đầu tiên mỗi wave tặng 1 lượt quay miễn phí.			2026-12-27 23:57
+card/new_lone_champion	fix	Thẻ - Lone Champion - đề xuất: Giới hạn lính giảm 2, đổi lại mọi lần hy sinh được +50% XP.	Giới hạn lính giảm 2, đổi lại mọi lần hy sinh được +50% XP.			2026-12-27 23:57
+card/new_militia	fix	Thẻ - Militia - đề xuất: Hero mới ra ở level 2.	Hero mới ra + 1 level, được chọn thẻ này tối đa 2 lần.			2026-12-27 23:57
+card/new_rally_horn	fix	Thẻ - Rally Horn - đề xuất: +1 giới hạn lính trên sân, lấy được 2 lần.	+1 giới hạn lính trên sân, lấy được 2 lần.			2026-12-27 23:56
+card/new_royal_contract	fix	Thẻ - Royal Contract - đề xuất: Chọn 1 hero. Đường trúng đầu tiên của nó mỗi wave ra thêm 2 con.	Chọn 1 hero. Đường trúng đầu tiên của nó mỗi wave ra thêm 2 con.			2026-12-27 23:56
+card/slot_ban_stamp	fix	Thẻ - Ban Stamp - đề xuất: Lên Rare (giá 5).	Lên rare			2026-12-27 23:55
+card/slot_chalice	fix	Thẻ - Chalice of Greed - đề xuất: Trượt không mất vàng đã tích.	Trượt không mất vàng đã tích.			2026-12-27 23:48
+card/slot_clover	fix	Thẻ - Four-Leaf Clover - giữ nguyên	sửa: cùng 1 lượt mà có 2 đường qua ô cỏ 4 lá thì được apply 2 lần, không phải chỉ apply cho đường trúng đầu tiên. sau khi apply xong thì biến mất. tức chỉ activate 1 lần, và lần đó trúng nhiều đường thì apply cho tất cả các đường.			2026-12-27 23:42
+card/slot_copycap	fix	Thẻ - Copycap - đề xuất: Chỉ chạy 1 lần mỗi wave.	Chỉ chạy 1 lần mỗi wave.			2026-12-27 23:43
+card/slot_crooked_fang	fix	Thẻ - Crooked Fang - đề xuất: Trượt thì máy tự đổi ô.	Trượt thì máy tự đổi ô cho ô center nếu tạo ít nhất 1 đường trúng. kích hoạt 1 lần trong trận.			2026-12-27 23:54
+card/slot_double_ledger	fix	Thẻ - Double Ledger - giữ nguyên	chạy ở lượt spin đầu tiên win thôi ( nug/bomb trong lượt đó vẫn apply). từ spin thứ 2 là không apply logic này. \nThêm 1 thẻ như này nữa nhưng cấp cao hơn: apply cho toàn bộ các lượt. điều kiện random ra thẻ kia là đã chọn thẻ này.			2026-12-28 00:01
+card/slot_echo_lantern	fix	Thẻ - Echo Lantern - đề xuất: Chỉ chạy 1 lần mỗi wave.	Chỉ chạy 1 lần mỗi wave.			2026-12-27 23:44
+card/slot_echo_mirror	fix	Thẻ - Echo Mirror - đề xuất: +150 vàng mỗi wave.	+100 vàng mỗi wave.			2026-12-27 23:49
+card/slot_golden_crest	fix	Thẻ - Golden Crest - đề xuất: +2 lượt quay miễn phí mỗi wave.	+2 lượt quay miễn phí mỗi wave.			2026-12-27 23:43
+card/slot_resonant_anvil	fix	Thẻ - Resonant Anvil - đề xuất: Chỉ chạy 1 lần mỗi wave.	Chỉ chạy 1 lần mỗi wave.			2026-12-27 23:51
+card/slot_rewind_clock	fix	Thẻ - Rewind Clock - đề xuất: Giảm 50 vàng thay vì 25.	lượt nào trượt cũng được giảm 25 vàng nhé. nếu hiện tại đang đúng logic như thế rồi thì thôi không cần sửa.			2026-12-27 23:55
+card/slot_spare_battery	fix	Thẻ - Spare Battery - đề xuất: Lãi 20% số vàng chưa tiêu.	đổi thành 1 thẻ economy: Lãi 20% số vàng chưa tiêu.			2026-12-27 23:54
+card/slot_x2	fix	Thẻ - X2 - đề xuất: Giá 100 vàng thay vì 200.	giá 100 vàng.			2026-12-27 23:51
 concept/hero_blade_f1	fix	Nyx - Concept toon - Dạng 1: Cutpurse	phần chỏm mũ đang vẽ thành 1 khúc gắn vào đầu, sửa lại.	concept/ToonVector_v01/heroes/hero_blade_f1.png	ae48614fdb9d	2026-12-26 17:30
 concept/hero_blade_f2	fix	Nyx - Concept toon - Dạng 2: Duelist	vạch đỏ trên đầu trông hơi chườm ra ngoài, không giống giải khăn đỏ quấn quanh đầu.	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:31
 concept/hero_blade_f3	fix	Nyx - Concept toon - Dạng 3: Shadow Stalker	phần 2 cái tai đang rời khỏi đầu	concept/ToonVector_v02/heroes.png	6802ffff8b4f	2026-12-26 17:31

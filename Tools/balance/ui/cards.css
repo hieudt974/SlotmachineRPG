@@ -1,0 +1,20 @@
+/* The page "Thẻ". Colours come from style.css, the top bar and the verdict from assets.css. */
+#cards { flex: 1; min-height: 0; overflow-y: auto; }
+#cards button[aria-pressed=true] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); font-weight: 600; }
+#cards nav span { opacity: .7; }
+#cards .as-cat { margin-top: 18px; }
+.cd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.cd-card { display: flex; flex-direction: column; background: var(--navy); border: 1px solid transparent; border-radius: 8px; padding: 12px 12px 2px; min-width: 0; }
+.cd-card[data-status=ok] { border-color: var(--green); } .cd-card[data-status=fix] { border-color: var(--orange); }
+.cd-card p { margin: 9px 0 0; } .cd-card small { display: block; color: var(--grey); font-size: 11.5px; }
+.cd-head { display: flex; gap: 11px; } .cd-head img { flex: none; } .cd-head h4 { margin: 0; font-size: 15px; color: #fff; }
+.cd-rank { font-weight: 600; } .cd-rank.Common { color: var(--light); } .cd-rank.Uncommon { color: var(--green); } .cd-rank.Rare { color: var(--cyan); } .cd-rank.Legendary { color: var(--yellow); }
+.cd-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .cd-tags .many { color: var(--orange); }
+.cd-card .cd-en { margin-top: 3px; color: var(--grey); font-size: 12px; }
+.cd-more { margin-top: 9px; } .cd-bar { display: grid; grid-template-columns: 72px 1fr 40px; gap: 8px; align-items: center; }
+.cd-bar i { height: 6px; border-radius: 3px; background: var(--ink); overflow: hidden; } .cd-bar b { display: block; height: 100%; background: var(--orange); } .cd-bar em { font-style: normal; text-align: right; color: #fff; }
+.cd-to { padding: 8px 10px; border-radius: 6px; background: var(--raise); } .cd-to b { display: block; color: var(--cream); font-weight: 600; } .cd-to span { display: block; margin-top: 2px; }
+.cd-card .verdict { margin-top: auto; padding: 11px 0 10px; }
+#cards .verdict button[data-v=ok][aria-pressed=true] { background: var(--green); border-color: var(--green); } #cards .verdict button[data-v=fix][aria-pressed=true] { background: var(--orange); border-color: var(--orange); }
+.cd-result { border-collapse: collapse; margin-bottom: 14px; } .cd-result th, .cd-result td { padding: 5px 16px 5px 0; text-align: left; border-bottom: 1px solid var(--line); } .cd-result th { color: var(--grey); font-weight: 400; } .cd-result td:last-child { color: var(--green); font-weight: 600; }
+@media (max-width: 640px) { #cards .as-body, #cards .as-top { padding-left: 12px; padding-right: 12px; } .cd-grid { grid-template-columns: 1fr; } }

@@ -11,6 +11,9 @@ namespace SB
         const float EvolveDelay = 0.45f;      // lets the absorb effect play before the popup comes up
         float evolveAt = -1f;                 // unscaled time to ask for the open skill picks, < 0 = nothing to ask
 
+        /// A hero just evolved and its cut-in is about to start: the field takes no fingers until then.
+        bool EvolveDue => evolveAt >= 0f;
+
         /// The next hero that still has to choose a skill, first the given one. Null = none.
         HeroPiece NextPick(HeroPiece first = null)
         {
@@ -20,7 +23,7 @@ namespace SB
         }
 
         /// Asks for the open skill picks once the player's hands are free. It looks at the field, not at the absorb that
-        /// started it, so quick absorbs (same hero or another one) never lose an evolution.
+        /// started it, so no evolution gets lost.
         void TickEvolve()
         {
             if (evolveAt < 0f || Time.unscaledTime < evolveAt) return;

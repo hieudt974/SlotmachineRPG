@@ -25,6 +25,7 @@ class Pose:
     clip: str = "idle"
     back: bool = False                    # seen from behind
     big: float = 1                        # size of what the left hand holds
+    ex: dict = None                       # more keys of units that draw themselves (bosses.py)
 
 
 # ------------------------------------------------------------------ parts
@@ -74,6 +75,7 @@ def draw(u, p):
     feet: colour or None; hc: hand colour; hr: hand radius; size: (sx, sy) of the body; fly: height above the ground"""
     call = lambda v: v(p) if callable(v) else (v or "")
     if "full" in u: return u["full"](p)
+    if p.clip == "whirl": return whirling(u, p, call)
     sx, sy = u.get("size", (1, 1)); fly = u.get("fly", 0); fw = u.get("footw", 22)
     s = "" if u.get("noshadow") else f'<ellipse cx="3" cy="0" rx="{u.get("shw", 54 * sx) * (1 - min(.35, -p.y / 160) if p.y < 0 else 1):.1f}" ry="14" fill="#1d2a38" opacity=".26"/>'
     m = f"translate({p.x:.1f} {p.y - fly:.1f}) rotate({p.lean:.1f}) scale({p.sx:.3f} {p.sy:.3f})"
@@ -114,6 +116,28 @@ def draw(u, p):
     return s + (call(over) if over else "")
 
 
+def whirling(u, p, call):
+    """Whirlwind: he turns on the spot with the axe at arm's length. p.t is the turn (0 = axe to the right, .25 = towards the player), so the axe and its
+    trail pass in front of him and behind him, and every other moment he shows his back"""
+    a = p.t * 2 * math.pi; sx, sy = u.get("size", (1, 1)); fw = u.get("footw", 22); reach = 58 * sx; x0, y0 = p.x, -56 * sy; R1 = u["trail"][1] + 34
+    def spot(b, r, q=.3): return x0 + math.cos(b) * r, y0 + math.sin(b) * r * q
+    def trail(front):      # one ribbon that gets thinner behind the axe, cut in two: what is behind him and what is in front
+        n = 40; s = ""
+        for w, k, op in ((66, 3.7, .5), (44, 3.3, .85)):
+            b = [a - k * i / n for i in range(n + 1)]; s += F(P(*[spot(q, R1) for q in b], *[spot(b[i], R1 - w * (1 - i / n) ** .8) for i in range(n, -1, -1)]), u["trail"][2], op)
+        return clip(R(x0 - 400, y0 if front else y0 - 200, 800, 200, 0), s)
+    def axe_():
+        dx, dy = math.cos(a), math.sin(a) * .42; x, y = spot(a, reach); return g(call(u["R"]), x, y, u.get("Rsc", 1), math.degrees(math.atan2(dx, -dy)), sy=u.get("Rsc", 1) * max(.5, math.hypot(dx, dy))) + g(hand(u["hc"], u.get("hr", 15)), x, y)
+    def fist(): return g(hand(u["hc"], u.get("hr", 15)), *spot(a + math.pi, 50 * sx))
+    near = math.sin(a) > -.05; q = replace(p, clip="attack", back=math.cos(a) < -.1)
+    s = f'<ellipse cx="3" cy="0" rx="{54 * sx:.1f}" ry="14" fill="#1d2a38" opacity=".26"/>' + trail(False) + ("" if near else axe_()) + (fist() if near else "")
+    for k in (-1, 1): s += g(foot(u["feet"]), k * fw * sx * (.55 + .45 * abs(math.cos(a))) + p.x, 5 * k * math.sin(a) - 3, 1, 10 * k * math.cos(a))
+    b = "" if q.back else call_with(u.get("behind"), q)
+    b += call_with(u.get("backview") if q.back else u["body"], q) + around(call_with(u.get("hat"), q), *u.get("hatAt", (0, -104)), p.lag) + (call_with(u.get("cape"), q) if q.back else "")
+    return s + f'<g transform="translate({p.x:.1f} {p.y:.1f}) rotate({p.lean:.1f}) scale({p.sx * sx * (.86 + .14 * abs(math.cos(a))):.3f} {p.sy * sy:.3f})">{b}</g>' + ("" if near else fist()) + trail(True) + (axe_() if near else "")
+def call_with(v, p): return v(p) if callable(v) else (v or "")
+
+
 # ------------------------------------------------------------------ clips
 def idle(u, n=6):
     out = []; big = u.get("heavy", 0)
@@ -142,6 +166,7 @@ def walk(u, n=8):
 def attack(u):
     """6 frames, the blow lands on the third (Unit.StrikeAt)"""
     k = u.get("atk", "slash"); f = u.get("force", 1)
+    if callable(k): return k()            # a clip of its own (bosses.py)
     def mk(rows): return [Pose(clip="attack", t=i / 6, **r) for i, r in enumerate(rows)]
     if k in ("slash", "chop"):
         A = 78 if k == "slash" else 70
@@ -195,3 +220,41 @@ def power():
     """Power Shot: draw, charge, release"""
     return [Pose(x=-4, sx=1.06, sy=.94, lean=-6, R=(8, -6, 0), lag=6, eye="mad", clip="power"), Pose(x=-8, sx=1.12, sy=.88, lean=-11, R=(12, -8, 0), lag=10, eye="mad", mouth=.5, clip="power", t=.5, wing=1),
             Pose(x=-16, y=-6, sx=.9, sy=1.12, lean=-20, R=(2, -12, -10), lag=-20, eye="wow", mouth=1, smear=1, clip="power", t=.9)]
+def whirl(n=6):
+    """one turn of Whirlwind (Unit.Whirl plays it three times): leaning against the pull of the axe, shouting all the way round"""
+    return [Pose(clip="whirl", t=i / n, x=-7 * math.cos(i / n * 2 * math.pi), y=-7, lean=-9 * math.cos(i / n * 2 * math.pi), sx=1.04, sy=.97, lag=12 * math.cos(i / n * 2 * math.pi), eye="mad", mouth=1) for i in range(n)]
+def sun_call():
+    """Sunfall, 6 frames (Unit.SunCall): he gathers himself, thrusts the sword up into the sky, holds it there while the light comes, brings it down"""
+    k = [dict(sx=1.12, sy=.85, lean=-5, R=(-16, 14, -4), L=(4, 8, 0), lag=8, eye="blink"),
+         dict(y=-12, sx=.9, sy=1.15, lean=-3, R=(-12, -72, -14), L=(-8, -26, 0), lag=-14, eye="mad", mouth=.6, fL=(-6, 0, 0), fR=(6, 0, 0)),
+         dict(y=-8, sx=.93, sy=1.1, lean=-6, R=(-10, -84, -10), L=(-14, -30, 0), lag=10, eye="mad", mouth=1, fL=(-10, 0, 0), fR=(10, 0, 0), smear=.01),
+         dict(y=-10, sx=.92, sy=1.12, lean=-7, R=(-11, -88, -9), L=(-15, -34, 0), lag=14, eye="mad", mouth=1, fL=(-10, 0, 0), fR=(10, 0, 0), smear=.02),
+         dict(x=14, sx=1.14, sy=.88, lean=13, R=(20, 8, 78), L=(-10, -4, 0), lag=-18, eye="mad", mouth=1, smear=.9, fR=(12, 0, 0)),
+         dict(x=6, lean=3, R=(10, 6, 44), L=(-4, 0, 0), lag=5, fR=(5, 0, 0))]
+    return [Pose(clip="sun", t=i / 6, **q) for i, q in enumerate(k)]
+def sky_shot():
+    """Arrow Rain, 3 frames for each arrow (Unit.SkyShot plays them four times): the bow points at the sky; nock, draw, let go"""
+    a = dict(clip="attack", fL=(-6, 0, 0), fR=(6, 0, 0))
+    return [Pose(t=0, sx=1.05, sy=.95, lean=-8, R=(4, -74, -54), L=(106, -46, 0), lag=4, eye="mad", **a), Pose(t=1 / 6, sx=1.09, sy=.92, lean=-12, R=(4, -76, -54), L=(99, -34, 0), lag=9, eye="mad", mouth=.4, **a),
+            Pose(t=2 / 6, y=-5, sx=.93, sy=1.1, lean=-9, R=(8, -92, -60), L=(-12, -34, 0), lag=-10, eye="wow", mouth=1, smear=1, **a)]
+def shadow_dance(n=8):
+    """Phantom Legion, a loop: she floats on the spot and whirls the scythe above her head while her shadows fight"""
+    out = []
+    for i in range(n):
+        a = i / n * 2 * math.pi; out.append(Pose(clip="dance", t=i / n, y=-15 - 4 * math.sin(a), sx=1 - .025 * math.sin(a), sy=1 + .025 * math.sin(a), lean=3.5 * math.cos(a), R=(-46, -132, 0), L=(-12 - 3 * math.cos(a), -34 + 4 * math.sin(a), 0), lag=10 + 6 * math.sin(a), eye="mad", mouth=1, wing=math.sin(a), fL=(-3, 3, 14), fR=(3, 3, -14)))
+    return out
+def cast_loop(u, n=8):
+    """Pip keeps a spell going (Meteor Storm, Chain Spark, Astral Beam), a loop: staff held up and forward, book hand raised, robe and hat in the wind.
+    The end of the staff stays on one point: what comes out of it starts there (tip_of, hitboxes.csv)"""
+    out = []
+    for i in range(n):
+        a = i / n * 2 * math.pi; s, c = math.sin(a), math.cos(a)
+        out.append(Pose(clip="cast", t=i / n, y=-7 - 6 * s, sx=1.01 - .045 * s, sy=1 + .05 * s, lean=-4 + 4 * c, R=(16, -34, 17 + 3 * s), L=(-4 + 4 * c, -36 - 13 * s, 9 * c), lag=9 + 13 * c, eye="mad", mouth=.55 + .3 * s, smear=1, wing=c, fL=(-4, 0, 0), fR=(4, 0, 0)))
+    x, y = (sum(q) / n for q in zip(*[tip_of(u, p) for p in out]))
+    for p in out:
+        for _ in range(3): a, b = tip_of(u, p); p.R = (p.R[0] + x - a, p.R[1] + y - b, p.R[2])
+    return out
+def tip_of(u, p):
+    """where the end of the staff is (u["tip"]: its height in the drawing of the right hand), in units of the rig"""
+    sx, sy = u.get("size", (1, 1)); x, y = u.get("Rat", (62, -46)); (px_, py_), = turned([(0, u["tip"] * u.get("Rsc", 1))], 0, 0, u.get("Rrot", 14) + p.R[2])
+    (a, b), = turned([((x * sx + p.R[0] + px_) * p.sx, (y * sy + p.R[1] + py_) * p.sy)], 0, 0, p.lean); return a + p.x, b + p.y - u.get("fly", 0)

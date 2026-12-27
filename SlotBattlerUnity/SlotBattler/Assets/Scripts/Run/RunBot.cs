@@ -78,13 +78,14 @@ namespace SB
         }
 
         static bool botFastDone;
-        int botFast; float botFastT; bool botFastCut; HeroPiece botVictim, botTarget;
+        int botFast; float botFastT; HeroPiece botVictim, botTarget;
 
-        /// Quick absorbs: one hero evolves, and before its popup comes up the next drag starts and makes another one evolve.
-        /// No popup may cut into the drag, and both heroes must be asked for a skill without pressing BATTLE.
+        /// Quick absorbs: one hero evolves, and before its cut-in comes up the player grabs the next one. That grab must do nothing;
+        /// after the skill is picked the field works again, and both heroes are asked for a skill without pressing BATTLE.
         bool BotFastAbsorb(AutoPlay ap)
         {
             float now = Time.realtimeSinceStartup;
+            void Check(string what, bool ok) { ap.Log(what + ": " + (ok ? "ok" : "FAILED")); if (!ok) AutoPlay.Errors++; }
             switch (botFast)
             {
                 case 0:
@@ -96,27 +97,62 @@ namespace SB
                     BotDrag(BotScreen(b.pos), BotScreen(a.pos), null);
                     Vector2 at = BotScreen(botVictim.pos);
                     BoardDown(at); BoardDrag(at + new Vector2(60, 60)); BoardDrag(BotScreen(botTarget.pos));
-                    // dropped right after the first popup is due, on a timer: BotStep is not called while a popup is open
-                    Tw.Delay(EvolveDelay + 0.05f, () => { botFastCut = Popup.open.Count > 0; ap.ShotOnce("fast_absorb_held"); BoardUp(BotScreen(botTarget.pos)); });
+                    bool held = dragging || downPiece != null;
+                    BoardUp(BotScreen(botTarget.pos));
+                    Check("no drag while an evolution is due", a.NeedsPick && !held && run.units.Contains(botVictim) && !botTarget.NeedsPick && Popup.open.Count == 0);
                     botFast = 1; botFastT = now;
                     return true;
                 case 1:   // AutoPlay answers the popups; it only comes back here while none is open
                     if (now - botFastT < 2.5f) return true;
+                    BotDrag(BotScreen(botVictim.pos), BotScreen(botTarget.pos), "second_absorb_held");
+                    botFast = 2; botFastT = now;
+                    return true;
+                case 2:
+                    if (now - botFastT < 2.5f) return true;
                     int open = 0; foreach (var p in run.units) if (p.NeedsPick) open++;
-                    bool ok = open == 0 && !botFastCut && botTarget.picks.Count == 1 && !run.units.Contains(botVictim);
-                    ap.Log("quick absorbs: " + (ok ? "ok" : "FAILED, heroes without their skill: " + open + ", popup during the drag: " + botFastCut)); if (!ok) AutoPlay.Errors++;
+                    Check("two absorbs, two skills", open == 0 && botTarget.picks.Count == 1 && !run.units.Contains(botVictim));
                     // a high level hero dropped on a low one: the high one must stay, on the spot of the low one
                     var low = run.PlaceNew(0); var high = botTarget; int highXp = high.xp;
                     low.pos = new Vector2(0f, -1f); RefreshBoard();
                     BotDrag(BotScreen(high.pos), BotScreen(low.pos), "high_on_low_held");
                     ap.ShotOnce("high_on_low_done");
-                    bool kept = run.units.Contains(high) && !run.units.Contains(low) && high.xp > highXp && high.pos == new Vector2(0f, -1f) && high.view != null && low.view == null;
-                    ap.Log("high level dropped on low: " + (kept ? "ok" : "FAILED")); if (!kept) AutoPlay.Errors++;
-                    botFast = 2; botFastDone = true;
+                    Check("high level dropped on low", run.units.Contains(high) && !run.units.Contains(low) && high.xp > highXp && high.pos == new Vector2(0f, -1f) && high.view != null && low.view == null);
+                    botFast = 3; botFastDone = true;
                     return false;
             }
             return false;
         }
+
+        static bool botCardsDone;
+        /// YOUR CARDS with a full hand: the bubble in the middle, at both edges and on the last row, closed by a tap on the same card.
+        void BotOwnedCards(AutoPlay ap)
+        {
+            botCardsDone = true;
+            var had = run.cards;
+            run.cards = new System.Collections.Generic.List<CardInst>();
+            for (int i = 0; i < 14; i++) run.cards.Add(new CardInst { def = Db.Cards[i * (Db.Cards.Count - 1) / 13] });
+            ShowOwnedCards(run.cards[2].def);
+            run.cards = had;
+            var p = Popup.open[Popup.open.Count - 1];
+            Button Tile(int i) => p.panel.Find("body/plate").GetComponentsInChildren<Button>()[i];
+            int Tips() { int n = 0; foreach (Transform t in p.panel) if (t.name == "tip" && t.gameObject.activeSelf) n++; return n; }
+            System.Collections.IEnumerator Look()
+            {
+                BotHolds = true;
+                foreach (var (name, i) in new[] { ("middle", -1), ("left", 0), ("right", 9), ("last", 13) })
+                {
+                    if (i >= 0) Tile(i).onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    ap.Shot("owned_cards_" + name);
+                }
+                bool one = Tips() == 1; Tile(13).onClick.Invoke();
+                bool ok = one && Tips() == 0; ap.Log("owned cards, one bubble that closes again: " + (ok ? "ok" : "FAILED")); if (!ok) AutoPlay.Errors++;
+                p.Close(); BotHolds = false;
+            }
+            StartCoroutine(Look());
+        }
+        /// A check of its own is running: AutoPlay keeps its hands off.
+        public bool BotHolds { get; private set; }
 
         /// The reels are grey exactly from the start of a wave to its first spin.
         void BotCheckGrey(AutoPlay ap)
@@ -131,6 +167,23 @@ namespace SB
             }
             foreach (var im in sym)
                 if ((im.material == Art.GreyUI) != want) { ap.Log("wave " + run.wave + ", spins " + run.spinsThisWave + ": reels " + (want ? "not grey" : "still grey") + " FAILED"); AutoPlay.Errors++; return; }
+        }
+
+        RectTransform botWarn; float botWarnT; int botWarnShots;
+        /// Four moments of the boss warning, and a finger on SPIN that must not get through.
+        void BotWarning(AutoPlay ap)
+        {
+            float now = Time.realtimeSinceStartup;
+            if (botWarn != warning) { botWarn = warning; botWarnT = now; botWarnShots = 0; }
+            float[] when = { 0.1f, 0.5f, 1.2f, 2f };
+            if (botWarnShots >= when.Length || now - botWarnT < when[botWarnShots]) return;
+            ap.Shot("run" + run.camp.index + "_boss_warning" + botWarnShots++);
+            if (botWarnShots != 2) return;
+            var data = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { position = Game.I.cam.WorldToScreenPoint(spinBtn.RT().TransformPoint(spinBtn.RT().rect.center)) };
+            var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
+            bool ok = hits.Count > 0 && hits[0].gameObject.transform.IsChildOf(warning);
+            ap.Log("boss warning takes the taps: " + (ok ? "ok" : "FAILED")); if (!ok) AutoPlay.Errors++;
         }
 
         int botWaitWave; float botWaitT;
@@ -157,8 +210,10 @@ namespace SB
                 case RunPhase.Ready:
                 {
                     if (spinning) return;
+                    if (warning) { BotWarning(ap); return; }
                     string tag = "run" + run.camp.index;
                     if (!run.tutorial && !botFastDone && BotFastAbsorb(ap)) return;
+                    if (!run.tutorial && !botCardsDone) { BotOwnedCards(ap); return; }
                     if (run.wave == 1) ap.ShotOnce(tag + "_ready_start");
                     if (run.wave == 2 && run.spinsThisWave == 0 && !BotWait(1.6f)) return;      // the panel is in place and the banner is gone
                     if (run.wave == 2) ap.ShotOnce(tag + (run.spinsThisWave == 0 ? "_w2_reels_grey" : "_w2_reels_spun"));
@@ -173,6 +228,7 @@ namespace SB
                             for (int d = 0; d < 5; d++) if (!run.units.Exists(x => x.deckIdx == d)) run.PlaceNew(d);
                             foreach (var p in run.units) { p.xp = Mathf.Max(p.xp, Db.XpFor(to >= 15 || to == 8 ? 15 : to >= 10 ? 10 : 5)); while (p.NeedsPick) p.picks.Add(run.Rand(2)); }
                             RefreshHud(); RefreshBoard(); RefreshSlotUI();
+                            if (run.WaveKind == WaveType.Boss) BossWarning(null);
                             return;
                         }
                     }
@@ -231,8 +287,6 @@ namespace SB
                     }
                     if (free && slot.hasBoard)
                     {
-                        if (run.fangReady && slot.FangHint() >= 0) { cellBtn[slot.FangHint()].onClick.Invoke(); ap.ShotOnce(tag + "_fang"); return; }
-                        if (slot.hintValid && run.nudgeCharges > 0) { arrowBtn[slot.hintIndex].onClick.Invoke(); ap.ShotOnce(tag + "_nudge"); return; }
                         if (run.bombCharges > 0 && !run.CanAffordSpin) { bombTool.onClick.Invoke(); ap.ShotOnce(tag + "_bomb_mode"); return; }
                     }
                     if (run.CanAffordSpin && !run.OverLimit) { spinBtn.onClick.Invoke(); return; }

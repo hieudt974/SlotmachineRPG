@@ -11,6 +11,7 @@ namespace SB
         public int level => Db.LevelOf(xp);
         public readonly List<int> picks = new List<int>();   // chosen skill (0 / 1) of each evolution so far
         public Vector2 pos;
+        public bool halfXp;                 // Lone Champion: half an XP waits for its other half
         public int kills;                   // kills in the current wave
         public UnitView view;
         public Unit unit;
@@ -35,19 +36,23 @@ namespace SB
         public List<CardInst> cards = new List<CardInst>();
         public SlotMachine slot;
         public System.Random rng;
-        public int unitLimit = Db.UnitLimit;
+        /// Heroes the field may hold before the slot machine closes.
+        public int unitLimit => Db.UnitLimit + Count("slot_rally_horn") - 2 * Count("slot_lone_champion");
 
         public int goldEarned, wavesCleared;            // goldEarned = camp reward (meta gold), not the run gold
         public int freeSpins, paidSpinsThisWave, spinsThisWave, hitsThisWave;
-        public int nudgeCharges, nudgesUsed, crestRefunds, bombCharges, bombsUsed;
-        public int bannedHero = -1, favoredHero = -1;   // Ban Stamp (this wave) / Old Crown (whole camp)
+        public int nudgeCharges, bombCharges, bombsUsed;
+        public int bannedHero = -1, favoredHero = -1, contractHero = -1;   // Ban Stamp (this wave) / Old Crown, Royal Contract (whole camp)
         public int lastIncome, speedBonus;              // gold of the wave that just began / bonus earned by the last battle
         public int pickGold;                            // Jinx: gold picked up in the current battle
         public int blankWaves;                          // waves in a row with spins but no hit
         public bool rescuedThisWave;
         // card state
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
-        public bool x2Armed, lampUsed, fangReady, fangUsed;
+        public bool x2Armed;
+        public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, kegUsed, contractUsed, bountyUsed;      // cards that act once per wave
+        public int ledgerSpin;                          // Double Ledger: the spin of this wave that won first, 0 = none yet
+        public int interest;                            // Spare Battery: earned by the gold that was not spent, paid with the next income
         public int legendaryMiss;
         public int totalSpins, totalMerges, totalKills;
         public bool tutorial;
@@ -70,18 +75,20 @@ namespace SB
 
         // ---------------- cards ----------------
         public bool Has(string id) { foreach (var c in cards) if (c.def.id == id) return true; return false; }
+        public int Count(string id) { int n = 0; foreach (var c in cards) if (c.def.id == id) n++; return n; }
 
         /// The Bomb opens with camp 3 (or with the debug button that opens everything).
         public bool BombUnlocked => camp.index >= Db.BombUnlockCamp || Save.D != null && Save.HasFlag("debug_unlock");
 
         // ---------------- wave economy ----------------
         public WaveType WaveKind => Db.TypeOfWave(camp, wave);
-        public const int X2Cost = 200;
+        public const int X2Cost = 100, EchoMirrorGold = 100, BloodOathXp = 1;
+        public const float Interest = 0.2f;
 
         /// Last hope: with no hero on the field and not enough gold, the spin is free (and always hits).
         public bool LastHope => units.Count == 0 && freeSpins == 0 && gold < PaidSpinCost;
         int PaidSpinCost => Mathf.Max(0, Db.SpinCostAt(paidSpinsThisWave) - spinDiscount);
-        /// Price of the next spin: 100, 150, 200 ... inside a wave. Free spins cost nothing.
+        /// Price of the next spin inside a wave (Db.SpinCostAt). Free spins cost nothing.
         public int SpinCost => freeSpins > 0 || LastHope ? 0 : PaidSpinCost;
         /// The slot machine is closed only while the field holds more heroes than the limit: 6/6 still spins, 7/6 does not.
         public bool OverLimit => units.Count > unitLimit;
@@ -98,30 +105,31 @@ namespace SB
             return true;
         }
 
-        /// Called when a wave's Ready phase begins: income, fresh spin price, nudges. Unused free spins are gone.
+        /// Called when a wave's Ready phase begins: income, fresh spin price, free spins, tools. Unused ones of the last wave are gone.
         public void BeginWave()
         {
             if (spinsThisWave > 0) blankWaves = hitsThisWave > 0 ? 0 : blankWaves + 1;
             lastIncome = wave > 1 ? Db.WaveGoldBase + Db.WaveGoldWin + speedBonus : Db.StartGold;
+            if (Has("slot_echo_mirror")) lastIncome += EchoMirrorGold;
+            lastIncome += interest; interest = 0;
             gold += lastIncome;
             speedBonus = 0;
             paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
-            freeSpins = 0; spinDiscount = 0;
-            // every wave comes with one free Nudge; unused ones are lost unless Spare Battery keeps them
-            int fresh = Db.NudgePerWave + (Has("slot_rebound_axis") ? 1 : 0);
-            nudgeCharges = Has("slot_spare_battery") ? Mathf.Min(Db.NudgeMax, nudgeCharges + fresh) : fresh;
-            bombCharges = BombUnlocked ? Db.BombPerWave + (Has("slot_powder_keg") ? 1 : 0) : 0;
-            crestRefunds = 0;
+            freeSpins = (Has("slot_rebound_axis") ? 1 : 0) + (Has("slot_golden_crest") ? 2 : 0); spinDiscount = 0;
+            nudgeCharges = Db.NudgePerWave + (Has("slot_magic_lamp") ? 1 : 0);
+            bombCharges = BombUnlocked ? Db.BombPerWave : 0;
             bannedHero = -1; pickGold = 0;
-            rescuedThisWave = false; x2Armed = false; lampUsed = false; fangReady = fangUsed = false;
+            rescuedThisWave = false; x2Armed = false; ledgerSpin = 0;
+            copycapUsed = lanternUsed = anvilUsed = fangUsed = kegUsed = contractUsed = bountyUsed = false;
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
-        /// A won battle: speed bonus for the next wave, Essence, the Chalice and Jinx's gold pay out.
+        /// A won battle: speed bonus and interest for the next wave, Essence, the Chalice and Jinx's gold pay out.
         /// Returns the Essence gained.
         public int WinBattle(float battleTime)
         {
             speedBonus = Mathf.RoundToInt(Db.WaveGoldSpeedMax * Mathf.Clamp01((Db.SpeedBonusZeroTime - battleTime) / (Db.SpeedBonusZeroTime - Db.SpeedBonusFullTime)));
+            interest = Has("slot_spare_battery") ? Mathf.RoundToInt(gold * Interest) : 0;
             gold += chalice; chalice = 0;
             gold += pickGold; pickGold = 0;
             int e = Db.EssenceOf(camp, wave);
@@ -132,23 +140,11 @@ namespace SB
 
         public void GainEssence(int n) { essence += n; essenceEarned += n; }
 
-        /// A Nudge was used. Golden Crest gives the charge back when it made a line.
-        public void NudgeDone(bool madeLine)
-        {
-            nudgesUsed++;
-            if (madeLine)
-            {
-                hitsThisWave++;
-                if (Has("slot_golden_crest") && crestRefunds < Db.GoldenCrestRefunds) { crestRefunds++; nudgeCharges++; }
-            }
-        }
-
         /// A Bomb was used.
         public void BombDone(bool madeLine)
         {
             bombsUsed++;
             if (madeLine) hitsThisWave++;
-            if (Has("slot_long_fuse")) freeSpins++;
         }
 
         // ---------------- field ----------------
@@ -203,8 +199,17 @@ namespace SB
         public bool CanAbsorb(HeroPiece victim, HeroPiece target) =>
             victim != null && target != null && victim != target && target.level < Db.MaxLevel;
 
-        public int XpAfter(HeroPiece victim, HeroPiece target) =>
-            Mathf.Min(Db.XpFor(Db.MaxLevel), target.xp + victim.xp + (victim.deckIdx == target.deckIdx ? Db.SameHeroBonus : 0));
+        /// Bonus XP for absorbing a hero of the same kind.
+        public int TwinBonus => Db.SameHeroBonus + (Has("slot_blood_oath") ? BloodOathXp : 0);
+
+        /// XP of the target after the sacrifice, in halves: Lone Champion pays one and a half, and half an XP is kept for the next time.
+        int HalfXpAfter(HeroPiece victim, HeroPiece target)
+        {
+            int gain = victim.xp + (victim.deckIdx == target.deckIdx ? TwinBonus : 0);
+            return 2 * target.xp + (target.halfXp ? 1 : 0) + (Has("slot_lone_champion") ? 3 : 2) * gain;
+        }
+
+        public int XpAfter(HeroPiece victim, HeroPiece target) => Mathf.Min(Db.XpFor(Db.MaxLevel), HalfXpAfter(victim, target) / 2);
         public int LevelAfter(HeroPiece victim, HeroPiece target) => Db.LevelOf(XpAfter(victim, target));
 
         /// Who survives when one hero is dropped on another: the higher level one, whichever was dragged. On a tie the one dropped on.
@@ -222,7 +227,8 @@ namespace SB
         public bool Absorb(HeroPiece victim, HeroPiece target)
         {
             int form = target.Form;
-            target.xp = XpAfter(victim, target);
+            bool half = HalfXpAfter(victim, target) % 2 == 1;
+            target.xp = XpAfter(victim, target); target.halfXp = half;
             units.Remove(victim);
             totalMerges++;
             return target.Form > form;
@@ -246,6 +252,7 @@ namespace SB
             units.Remove(p);
             int g = Db.SellPrice(p.level);
             gold += g;
+            if (Has("slot_bounty") && !bountyUsed) { bountyUsed = true; freeSpins++; }
             return g;
         }
 
@@ -278,6 +285,14 @@ namespace SB
             return res;
         }
 
+        /// Not owned yet (or not as often as allowed), and not the weaker version of an owned one.
+        bool CanOffer(CardDef c)
+        {
+            if (Count(c.id) >= c.maxPick || !BombUnlocked && Db.NeedsBomb(c) || c.upgrades != null && !Has(c.upgrades)) return false;
+            foreach (var o in cards) if (o.def.upgrades == c.id) return false;
+            return true;
+        }
+
         /// A card of this rarity that is still open; the nearest rarity when its pool is empty.
         CardDef PickCard(Rarity r, List<CardDef> taken)
         {
@@ -289,7 +304,7 @@ namespace SB
                 if (rr == (int)Rarity.Legendary && camp.index <= 2) continue;
                 var pool = new List<CardDef>();
                 foreach (var c in Db.Cards)
-                    if ((int)c.rarity == rr && !taken.Contains(c) && !Has(c.id) && (BombUnlocked || !Db.NeedsBomb(c))) pool.Add(c);
+                    if ((int)c.rarity == rr && !taken.Contains(c) && CanOffer(c)) pool.Add(c);
                 if (pool.Count > 0) return pool[Rand(pool.Count)];
             }
             return null;
@@ -305,12 +320,22 @@ namespace SB
         }
 
         public bool CanBuy(CardDef def) => essence >= Db.CardPrice(def);
-        /// Buy a card of the offer. False when the Essence does not reach.
-        public bool BuyCard(CardDef def)
+        /// Every slot is taken: this card can only come in for one of the owned ones. An upgrade takes the slot of the card it improves.
+        public bool NeedsSwap(CardDef def) => cards.Count >= Db.CardSlots && (def.upgrades == null || !Has(def.upgrades));
+
+        /// Buy a card of the offer; swap = the owned card that makes room for it (see NeedsSwap). False when the Essence does not reach or no slot is free.
+        public bool BuyCard(CardDef def, CardInst swap = null)
         {
             if (!CanBuy(def)) return false;
+            if (def.upgrades != null) swap = cards.Find(c => c.def.id == def.upgrades) ?? swap;
+            int at = swap != null ? cards.IndexOf(swap) : -1;
+            if (at < 0 && cards.Count >= Db.CardSlots) return false;
             essence -= Db.CardPrice(def);
-            cards.Add(new CardInst { def = def });
+            var card = new CardInst { def = def };
+            if (at < 0) { cards.Add(card); return true; }
+            cards[at] = card;
+            if (swap.def.id == "slot_old_crown") favoredHero = -1;
+            if (swap.def.id == "slot_royal_contract") contractHero = -1;
             return true;
         }
     }

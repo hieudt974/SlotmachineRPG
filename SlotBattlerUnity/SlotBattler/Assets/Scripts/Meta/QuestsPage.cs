@@ -101,7 +101,7 @@ namespace SB
                 bool can = Meta.CanClaimDailyChest(i);
                 float at = span * Mathf.Clamp01(chestPts[i] / (float)Mathf.Max(1, max)), cx = x0 + at;
                 if (i < chestPts.Length - 1) UI.Solid(bar, new Color(0.09f, 0.08f, 0.15f, 0.6f), false, "mark").TL(inset + at - 2f, inset, 4, 44f - 2f * inset);
-                var b = UI.Btn(pt, "panel_inset", null, () => ChestTap(idx));
+                var b = UI.Btn(pt, "panel_inset", null, () => ChestTap(home, idx));
                 b.TL(cx - box * 0.5f, 82, box, box);
                 var ic = UI.Icon(b.transform, claimed ? "chest_open" : "chest_closed", 96);
                 ic.C(0, 2, 96, 96);
@@ -120,14 +120,14 @@ namespace SB
             }
         }
 
-        static void ChestTap(int i)
+        static void ChestTap(HomeScreen home, int i)
         {
             if (i < 0 || i >= Meta.DailyChestRewards.Length) return;
             var rw = Meta.DailyChestRewards[i];
             string title = Meta.DailyChestPoints[i] + "-POINT CHEST";
             if (Meta.CanClaimDailyChest(i))
             {
-                if (Meta.ClaimDailyChest(i)) RewardPopup.Show(title, rw);
+                ClaimAll(home, true, null, title);
                 return;
             }
             bool claimed = (Save.D.dailyChestMask & (1 << i)) != 0;
@@ -165,19 +165,24 @@ namespace SB
                 UI.Icon(t, "check", 80).TR(84, 48, 80, 80);
                 UI.Icon(t, "scroll", 48).TR(14, 12, 48, 48);
             }
-            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => Claim(home, q, daily, gift), 3).TR(24, 33, 200, 110);
+            else if (can) UI.Btn(t, "btn_green", "CLAIM", () => ClaimAll(home, daily, gift), 3).TR(24, 33, 200, 110);
             else UI.Label(t, "In progress", 3, Pal.Brown, TextAnchor.MiddleCenter, true).TR(24, 33, 200, 110);
         }
 
-        static void Claim(HomeScreen home, QuestDef q, bool daily, RectTransform gift)
+        /// One tap on anything that is ready claims everything that is ready on this tab. A single reward flies off at once,
+        /// several are added up in a popup first.
+        static void ClaimAll(HomeScreen home, bool daily, RectTransform gift, string title = null)
         {
-            var r = q.reward;
-            if (!Meta.CanClaim(q, daily)) return;
             var from = gift ? gift.TransformPoint(gift.rect.center) : Vector3.zero;    // the claim rebuilds the page
-            if (r != null) home.HoldReward(r);
-            Meta.ClaimQuest(q, daily);
-            Sfx.Play("reward");
-            if (r != null) RewardFly.Play(home, r, from);
+            var got = Meta.ClaimAllQuests(daily, out int boxes);
+            if (boxes == 0) return;
+            if (boxes == 1 && gift && got.Count == 1)
+            {
+                home.HoldReward(got[0]); home.UpdateTopBar();
+                Sfx.Play("reward");
+                RewardFly.Play(home, got[0], from);
+            }
+            else RewardPopup.Show(boxes == 1 && title != null ? title : "REWARDS", got);
         }
     }
 }
