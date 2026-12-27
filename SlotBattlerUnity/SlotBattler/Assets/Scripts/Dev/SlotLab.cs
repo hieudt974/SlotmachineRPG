@@ -265,6 +265,7 @@ namespace SB
                 switch (a.what)
                 {
                     case LabDo.Spin: yield return SpinCo(); break;
+                    case LabDo.Nudge: yield return NudgeCo(a.arg); break;
                     case LabDo.Bomb:
                         ToggleBomb();
                         yield return Tw.Wait(0.8f);

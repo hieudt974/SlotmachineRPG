@@ -203,7 +203,7 @@ namespace SB
                     {
                         if (!b.interactable || !b.image || !b.image.sprite) continue;
                         string sn = b.image.sprite.texture.name;
-                        if (sn == "btn_green" || sn == "btn_yellow" || ((sn.StartsWith("card_") || sn == "skill_row" || sn.StartsWith("offer_") && !sn.StartsWith("offer_tile")) && g.run)) { b.onClick.Invoke(); return; }
+                        if (sn == "btn_green" || sn == "btn_yellow" || ((sn.StartsWith("card_") || sn == "skill_row") && g.run)) { b.onClick.Invoke(); return; }
                     }
                 if (p.root) p.Close();
                 return;

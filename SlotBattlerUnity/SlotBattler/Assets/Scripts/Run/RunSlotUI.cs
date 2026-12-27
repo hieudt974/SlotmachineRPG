@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace SB
 {
-    /// Slot machine panel (spin, bomb) and the hero field (free drag and drop, absorb, sell).
+    /// Slot machine panel (spin, nudge, bomb) and the hero field (free drag and drop, absorb, sell).
     public partial class RunController
     {
         const float WX = 315f, WY = 102f, Pitch = 150f;      // top-left of the reel window inside the panel, cell pitch
@@ -17,6 +17,7 @@ namespace SB
         readonly GameObject[] cloverOv = new GameObject[9];
         readonly Image[] cellRims = new Image[9];
         readonly Button[] cellBtn = new Button[9];
+        readonly Button[] arrowBtn = new Button[3];          // push column 1-3 down
         Button spinBtn, battleBtn, bombTool, x2Tool;
         PixelLabel spinLabel, spinCost, nudgeCount, bombCount, x2Label, unitLabel;
         Image bombLock;
@@ -80,7 +81,15 @@ namespace SB
                 cellBtn[i].onClick.AddListener(() => OnCell(cell));
             }
 
-            // the Nudges the machine still has in this wave: it uses them by itself
+            // nudge: one arrow under each column, clear of the frame (it ends at WY + 510)
+            for (int i = 0; i < 3; i++)
+            {
+                int col = i;
+                var b = UI.Btn(slotPanel, "btn_blue", null, () => OnNudge(col));
+                At(b, CellCenter(i).x, WY + 546, 126, 64);
+                UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 60, 50);
+                arrowBtn[i] = b;
+            }
             var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 494, 216, 84);
             UI.Icon(np.transform, "nudge", 56).LC(16, 0, 56, 56);
             nudgeCount = UI.Label(np.transform, "", 2, Color.white, TextAnchor.MiddleLeft, true, true).Fill(80, 6, 4, 6);
@@ -172,8 +181,10 @@ namespace SB
                 if (rim.enabled) rim.sprite = FieldSkin.Panel("slot_target");
                 rim.color = Color.white;
             }
+            bool can = slot.hasBoard && !spinning;
             spinBtn.interactable = battleBtn.interactable = x2Tool.interactable = !spinning;
-            nudgeCount.text = "NUDGE\nauto x" + run.nudgeCharges;
+            foreach (var b in arrowBtn) b.interactable = can && run.nudgeCharges > 0;
+            nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
             nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
             bombTool.interactable = !spinning && (!bombOpen || BombReady);
@@ -285,7 +296,8 @@ namespace SB
             spinning = false;
             RefreshSlotUI(true); RefreshBoard();
             bool hit = steps.Exists(s => s.hits.Count > 0);     // not the last step: a Double Ledger chain always ends on a miss
-            TutorialAfterSpin(steps.Exists(s => s.kind == StepKind.Nudge && s.card == null));
+            if (!hit && slot.hintValid && !run.tutorial && run.nudgeCharges > 0) Tw.Punch(arrowBtn[slot.hintIndex].transform, 0.3f, 0.4f);
+            TutorialAfterSpin(hit ? 1 : 0);
         }
 
         /// Play what the slot machine did: the spin, then every card that reacted, each with its own hits.
@@ -294,12 +306,11 @@ namespace SB
             foreach (var st in steps)
             {
                 LineBeam[] previews = null;
-                string by = st.card != null ? Db.Card(st.card).name : st.kind == StepKind.Nudge ? "NUDGE" : null;
-                if (by != null)
+                if (st.card != null)
                 {
                     yield return Tw.Wait(0.25f);
                     if (st.card == TwinCherries) CardPlate(Db.Card(st.card), CopyScan + CopyLift + CopyFly + CopyTwin + CopyFade);
-                    else CellPop(1, by, Pal.Yellow);
+                    else CellPop(1, Db.Card(st.card).name, Pal.Yellow);
                     Sfx.Play("card_pick", 0.7f);
                 }
                 switch (st.kind)
@@ -765,6 +776,29 @@ namespace SB
             flash.Fill();
             Tw.To(flash, 0.28f, k => flash.color = new Color(1f, 1f, 0.85f, 0.85f * (1 - k)), Tw.OutCubic, () => Destroy(flash.gameObject));
             if (order == 1 && botAp) botAp.ShotOnce("slot_line_sweep");
+        }
+
+        // ------------------------------------------------------------------ nudge
+        void OnNudge(int col)
+        {
+            if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard) return;
+            if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: you get a new one each wave"); Sfx.Play("error"); return; }
+            StartCoroutine(NudgeCo(col));
+        }
+
+        IEnumerator NudgeCo(int col)
+        {
+            spinning = true; bombMode = false;
+            Tutorial.Clear();
+            CancelDrag();
+            run.nudgeCharges--;
+            var steps = run.slot.Nudge(col);
+            RefreshSlotUI();
+            for (int i = 0; i < 9; i++) cellBg[i].sprite = FieldSkin.Panel("slot_cell");
+            yield return PlaySteps(steps);
+            spinning = false;
+            RefreshSlotUI(true); RefreshBoard();
+            TutorialAfterNudge();
         }
 
         // ------------------------------------------------------------------ bomb

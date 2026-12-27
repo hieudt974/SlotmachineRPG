@@ -70,7 +70,7 @@ namespace SB
             UI.Solid(overlay, new Color(0.05f, 0.04f, 0.1f, 0.82f), true, "dim").Fill();
             var title = UI.Label(overlay, "BUY 1 CARD", 7, Pal.Gold, TextAnchor.MiddleCenter, true, true);
             title.C(0, 690, 1000, 110);
-            var sub = UI.Label(overlay, run.cards.Count < Db.CardSlots ? "Cards work until the end of this Camp   " + run.cards.Count + "/" + Db.CardSlots : "All " + Db.CardSlots + " card slots are full: a new card replaces one", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
+            var sub = UI.Label(overlay, "Cards work until the end of this Camp", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
             sub.C(0, 600, 1000, 50);
             for (int i = 0; i < offer.Count; i++)
             {
@@ -129,34 +129,7 @@ namespace SB
         void BuyCard(CardDef def)
         {
             if (phase != RunPhase.Cards) return;
-            if (!run.CanBuy(def)) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
-            if (run.NeedsSwap(def)) SwapCardPopup(def); else TakeCard(def, null);
-        }
-
-        /// The hand is full: which card makes room for the new one? Closed without a pick = back to the offer.
-        void SwapCardPopup(CardDef def)
-        {
-            const float rowH = 164f, step = 174f;
-            Sfx.Play("ui_click");
-            var p = new Popup("REPLACE A CARD", 1000, run.cards.Count * step + 270f, true);
-            UI.Label(p.body, "Which card goes for " + def.name + "?", 3, Pal.Cream, TextAnchor.MiddleCenter, false, true).TC(0, 6, 880, 50);
-            for (int i = 0; i < run.cards.Count; i++)
-            {
-                var card = run.cards[i];
-                var row = UI.Btn(p.body, OfferArt(card.def.rarity), null, () => { p.Close(); TakeCard(def, card); });
-                row.GetComponent<PressFx>().sfx = null;
-                row.TC(0, 66 + i * step, 900, rowH);
-                RarityColumn(row.transform, card.def.rarity, 150, rowH);
-                UI.Img(row.transform, Relic(card.def)).LC(26, 0, 112, 112);
-                var name = UI.Label(row.transform, card.def.name, 3, RarityInk(card.def.rarity), TextAnchor.UpperLeft, true);
-                name.wrap = false; name.TL(180, 24, 690, 44);
-                UI.Label(row.transform, card.def.desc, 2, Pal.Ink, TextAnchor.UpperLeft).TL(180, 72, 690, 76);
-            }
-        }
-
-        void TakeCard(CardDef def, CardInst swap)
-        {
-            if (phase != RunPhase.Cards || !run.BuyCard(def, swap)) return;
+            if (!run.BuyCard(def)) { UI.Toast("Not enough Essence"); Sfx.Play("error"); return; }
             Tutorial.Clear();
             RefreshPurse();
             Sfx.Play("card_pick");
@@ -182,7 +155,7 @@ namespace SB
             const int cols = 5; const float tile = 148f, stepX = 172f, stepY = 206f, pad = 24f;
             int n = run.cards.Count, rows = Mathf.Max(2, (n + cols - 1) / cols);
             float plateH = rows * stepY + 2f * pad;
-            var p = new Popup("YOUR CARDS " + n + "/" + Db.CardSlots, 1000, plateH + 196f);
+            var p = new Popup("YOUR CARDS", 1000, plateH + 196f);
             p.onClose = () => { if (!disposed) Time.timeScale = phase == RunPhase.Battle ? BattleScale : 1f; };
             RectTransform tip = null, shown = null;
             void Hide() { if (tip) { tip.gameObject.SetActive(false); Destroy(tip.gameObject); } tip = null; shown = null; }
@@ -355,7 +328,7 @@ namespace SB
 
         // ------------------------------------------------------------------ FTUE (camp 1)
         const int TutSpin1 = 0, TutSpin2 = 1, TutFreeSpins = 2, TutToBattle = 3;
-        const int TutW2Spin = 10, TutW2Free = 12;
+        const int TutW2Spin = 10, TutW2Nudge = 11, TutW2Free = 12;
         const int TutDone = 99;
         const int TutMerge = 50, TutBomb = 51;
         int tutStep = TutDone;
@@ -368,7 +341,6 @@ namespace SB
             if (run.wave == 1)
             {
                 tutStep = TutSpin1;
-                run.nudgeCharges = 0; RefreshSlotUI();      // the Nudge is shown in the second wave
                 Tutorial.Message("Commander! Monsters are coming.\nSpin the Slot to summon heroes!", () =>
                     Tutorial.Point(spinBtn.RT(), "Tap SPIN! 3 matching symbols\nin a line summon 1 hero.\n" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave."));
             }
@@ -384,11 +356,14 @@ namespace SB
         {
             if (!run.tutorial) return;
             if (tutStep == TutSpin1 || tutStep == TutSpin2) run.slot.forceNext = SlotForce.Hit;
-            else if (tutStep == TutW2Spin) run.slot.forceNext = SlotForce.NudgeBoard;      // the machine uses its Nudge on it
+            else if (tutStep == TutW2Spin)
+            {
+                run.slot.forceNext = SlotForce.NudgeBoard;
+                run.nudgeCharges = Mathf.Max(1, run.nudgeCharges);   // the next step makes the player use one
+            }
         }
 
-        /// nudged: the machine used its own Nudge in this spin.
-        void TutorialAfterSpin(bool nudged)
+        void TutorialAfterSpin(int hits)
         {
             if (TutorialCheckBomb()) return;
             if (phase != RunPhase.Ready) return;
@@ -405,9 +380,12 @@ namespace SB
                     TutorialFreeSpins();
                     break;
                 case TutW2Spin:
-                    tutStep = TutW2Free;
-                    TutorialCheckMerge();
-                    if (nudged && !tutMergePending) Tutorial.Hint("So close! The machine NUDGED a column down\nto make a line. It does so once each wave.", -1f, 6f);
+                    if (run.slot.hintValid)
+                    {
+                        tutStep = TutW2Nudge;
+                        Tutorial.Point(arrowBtn[run.slot.hintIndex].RT(), "So close! NUDGE pushes a column down by one.\nYou get 1 free NUDGE each wave.");
+                    }
+                    else { tutStep = TutW2Free; TutorialCheckMerge(); }
                     break;
                 default:
                     TutorialCheckMerge();
@@ -430,6 +408,12 @@ namespace SB
                 Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
             }
             else Tutorial.Hint("Keep spinning while you can afford it!");
+        }
+
+        void TutorialAfterNudge()
+        {
+            if (tutStep == TutW2Nudge) tutStep = TutW2Free;
+            TutorialCheckMerge();
         }
 
         /// Shown once, after the first spin of the camp that opens the Bomb.

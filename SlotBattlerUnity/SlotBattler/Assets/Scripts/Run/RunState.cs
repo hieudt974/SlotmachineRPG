@@ -50,7 +50,7 @@ namespace SB
         // card state
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
         public bool x2Armed;
-        public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, kegUsed, contractUsed, bountyUsed;      // cards that act once per wave
+        public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, lampUsed, kegUsed, contractUsed, bountyUsed;      // cards that act once per wave
         public int ledgerSpin;                          // Double Ledger: the spin of this wave that won first, 0 = none yet
         public int interest;                            // Spare Battery: earned by the gold that was not spent, paid with the next income
         public int legendaryMiss;
@@ -116,11 +116,11 @@ namespace SB
             speedBonus = 0;
             paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
             freeSpins = (Has("slot_rebound_axis") ? 1 : 0) + (Has("slot_golden_crest") ? 2 : 0); spinDiscount = 0;
-            nudgeCharges = Db.NudgePerWave + (Has("slot_magic_lamp") ? 1 : 0);
+            nudgeCharges = Db.NudgePerWave;
             bombCharges = BombUnlocked ? Db.BombPerWave : 0;
             bannedHero = -1; pickGold = 0;
             rescuedThisWave = false; x2Armed = false; ledgerSpin = 0;
-            copycapUsed = lanternUsed = anvilUsed = fangUsed = kegUsed = contractUsed = bountyUsed = false;
+            copycapUsed = lanternUsed = anvilUsed = fangUsed = lampUsed = kegUsed = contractUsed = bountyUsed = false;
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
@@ -139,6 +139,9 @@ namespace SB
         }
 
         public void GainEssence(int n) { essence += n; essenceEarned += n; }
+
+        /// A Nudge was used.
+        public void NudgeDone(bool madeLine) { if (madeLine) hitsThisWave++; }
 
         /// A Bomb was used.
         public void BombDone(bool madeLine)
@@ -320,22 +323,14 @@ namespace SB
         }
 
         public bool CanBuy(CardDef def) => essence >= Db.CardPrice(def);
-        /// Every slot is taken: this card can only come in for one of the owned ones. An upgrade takes the slot of the card it improves.
-        public bool NeedsSwap(CardDef def) => cards.Count >= Db.CardSlots && (def.upgrades == null || !Has(def.upgrades));
-
-        /// Buy a card of the offer; swap = the owned card that makes room for it (see NeedsSwap). False when the Essence does not reach or no slot is free.
-        public bool BuyCard(CardDef def, CardInst swap = null)
+        /// Buy a card of the offer. An upgrade takes the place of the card it improves. False when the Essence does not reach.
+        public bool BuyCard(CardDef def)
         {
             if (!CanBuy(def)) return false;
-            if (def.upgrades != null) swap = cards.Find(c => c.def.id == def.upgrades) ?? swap;
-            int at = swap != null ? cards.IndexOf(swap) : -1;
-            if (at < 0 && cards.Count >= Db.CardSlots) return false;
             essence -= Db.CardPrice(def);
             var card = new CardInst { def = def };
-            if (at < 0) { cards.Add(card); return true; }
-            cards[at] = card;
-            if (swap.def.id == "slot_old_crown") favoredHero = -1;
-            if (swap.def.id == "slot_royal_contract") contractHero = -1;
+            int at = def.upgrades != null ? cards.FindIndex(c => c.def.id == def.upgrades) : -1;
+            if (at >= 0) cards[at] = card; else cards.Add(card);
             return true;
         }
     }

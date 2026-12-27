@@ -85,14 +85,7 @@ namespace SB
                         offer = next; best = Best(run, offer, out pick);
                     }
                     if (run.Rand() >= Focus) { var any = offer[run.Rand(offer.Count)]; if (run.CanBuy(any)) pick = any; }
-                    // a full hand: only a card it likes better than its worst one comes in
-                    CardInst swap = null;
-                    if (pick != null && run.NeedsSwap(pick))
-                    {
-                        foreach (var c in run.cards) if (swap == null || Rank(c.def) > Rank(swap.def)) swap = c;
-                        if (Rank(pick) >= Rank(swap.def)) pick = null;
-                    }
-                    if (pick != null && run.BuyCard(pick, swap))
+                    if (pick != null && run.BuyCard(pick))
                     {
                         res.bought++;
                         if (pick.id == "slot_old_crown") run.favoredHero = StrongestHero(run);
@@ -136,7 +129,8 @@ namespace SB
             statHeroes += n; if (nudge) statNudge += n;
         }
 
-        /// An average player: spins while the gold lasts, bombs the most common symbol at the end (skill = how often the bomb is not forgotten), and feeds heroes to a few favourites whenever the field is full.
+        /// An average player: nudges into a line when one is a push away, spins while the gold lasts,
+        /// bombs the most common symbol at the end (skill = how often it sees such a chance), and feeds heroes to a few favourites whenever the field is full.
         static void Ready(RunState run, float skill)
         {
             int guard = 0;
@@ -147,6 +141,12 @@ namespace SB
             {
                 if (slot.hasBoard && run.Rand() < skill)
                 {
+                    if (slot.hintValid && run.nudgeCharges > 0)
+                    {
+                        run.nudgeCharges--;
+                        foreach (var st in slot.Nudge(slot.hintIndex)) Place(run, st.hits, true);
+                        continue;
+                    }
                     if (run.bombCharges > 0 && run.gold < Db.SpinCostAt(run.paidSpinsThisWave + 1))
                     {
                         run.bombCharges--;
@@ -158,7 +158,7 @@ namespace SB
                 }
                 if (run.OverLimit && run.CanAffordSpin) Feed(run, true);
                 if (!run.CanAffordSpin || run.OverLimit) break;
-                foreach (var st in slot.Spin()) Place(run, st.hits, st.kind == StepKind.Nudge);
+                foreach (var st in slot.Spin()) Place(run, st.hits);
             }
             Feed(run, false);
         }

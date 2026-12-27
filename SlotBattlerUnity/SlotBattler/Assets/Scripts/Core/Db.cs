@@ -152,8 +152,8 @@ namespace SB
     {
         public string id, name, desc, art;
         public Rarity rarity;
-        public int maxPick = 1;                   // how many copies one run can hold, each in a slot of its own
-        public string upgrades;                   // id of the card it is the better version of: offered only to its owner, and takes its slot
+        public int maxPick = 1;                   // how many copies one run can hold
+        public string upgrades;                   // id of the card it is the better version of: offered only to its owner, and takes its place
     }
 
     /// Static game data transcribed from the GDD workbook ([SM] Slot Machine Master.xlsx).
@@ -189,11 +189,8 @@ namespace SB
             SpinCostBase + SpinCostStep * paidSpinsThisWave + (SpinCostLateStep - SpinCostStep) * Mathf.Max(0, paidSpinsThisWave + 2 - SpinCostLateFrom);
         /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
         public const float JokerChance = 0.015f;
-        /// Every wave comes with one Nudge, which the machine uses by itself (after a miss that a column one step down turns into a hit),
-        /// and one Bomb (blows up a symbol), the only tool in the hands of the player.
+        /// Free tools: every wave comes with one Nudge (a column one step down) and one Bomb (blows up a symbol).
         public const int NudgePerWave = 1, BombPerWave = 1;
-        /// Cards a run can hold. A new one then takes the place of an old one.
-        public const int CardSlots = 6;
         /// The Bomb (and the card that needs it) is locked in the camps before this one.
         public const int BombUnlockCamp = 3;
         public static bool NeedsBomb(CardDef c) => c.id == "slot_powder_keg";
@@ -658,7 +655,7 @@ namespace SB
             C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
             C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Once per wave, hitting a hero that shows on 4 or more cells summons 1 more");
             C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss: if swapping a cell with the center makes a line, it happens by itself");
-            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "The machine Nudges once more each wave");
+            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
             C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover. When it is hit, every line through it summons 2 more, then it is gone");
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 free spin each wave");
             C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, after a miss, an extra Bomb blows up the most common symbol by itself");

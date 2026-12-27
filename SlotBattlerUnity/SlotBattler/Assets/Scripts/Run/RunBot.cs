@@ -287,6 +287,7 @@ namespace SB
                     }
                     if (free && slot.hasBoard)
                     {
+                        if (slot.hintValid && run.nudgeCharges > 0) { arrowBtn[slot.hintIndex].onClick.Invoke(); ap.ShotOnce(tag + "_nudge"); return; }
                         if (run.bombCharges > 0 && !run.CanAffordSpin) { bombTool.onClick.Invoke(); ap.ShotOnce(tag + "_bomb_mode"); return; }
                     }
                     if (run.CanAffordSpin && !run.OverLimit) { spinBtn.onClick.Invoke(); return; }

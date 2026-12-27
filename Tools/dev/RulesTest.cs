@@ -651,15 +651,16 @@ public static class RulesTest
         string Lines(SlotStep st) { var l = new List<string>(); foreach (var h in st.hits) l.Add(h.line.ToString()); return string.Join(",", l.ToArray()); }
 
         var slot = Board(0, 0, 2,  1, 0, 0,  0, 0, 2);
-        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Push(0)) == "1,4");
-        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Push(0)) == "4");
+        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Nudge(0)[0]) == "1,4");
+        Check("repay: the hint sees that row 2 can pay again", slot.hintValid && slot.hintIndex == 0);
+        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Nudge(0)[0]) == "4");
         Check("repay: paid cells are dimmed", slot.marked[3] && slot.marked[4] && slot.marked[5] && !slot.marked[6]);
-        slot.Push(0);
-        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Push(0)) == "");
+        slot.Nudge(0);
+        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Nudge(0)[0]) == "");
 
         slot = Board(0, 1, 2,  0, 2, 1,  0, 1, 2);
-        slot.Push(1);
-        Check("repay: a full column pushed around does not pay again", Lines(slot.Push(0)) == "");
+        slot.Nudge(1);
+        Check("repay: a full column pushed around does not pay again", Lines(slot.Nudge(0)[0]) == "");
     }
 
     static RunState CardRun(string cards, int camp = 3)
@@ -683,6 +684,23 @@ public static class RulesTest
         Check("fang: only once per wave", Spin(run, one).Count == 1);
         run.wave = 3; run.BeginWave(); run.nudgeCharges = 0; run.gold = 100000;
         Check("fang: back in the next wave", Spin(run, one).Count == 2);
+    }
+
+    static void ManualNudge()
+    {
+        int[] push = { 0, 0, 1, 3, 4, 2, 2, 1, 0 };      // the right column one down makes the top row
+        var run = CardRun(""); run.nudgeCharges = 1;
+        Check("nudge: the machine never pushes by itself", Spin(run, push).Count == 1 && run.nudgeCharges == 1 && run.slot.hintValid);
+        Check("nudge: the push of the player pays and counts as a hit", Total(run.slot.Nudge(2)) == 1 && run.hitsThisWave == 1);
+        run = CardRun("slot_magic_lamp"); run.nudgeCharges = 1; var st = Spin(run, push);
+        Check("cards: Magic Lamp nudges once per wave for free", st.Count == 2 && st[1].card == "slot_magic_lamp" && run.nudgeCharges == 1 && Spin(run, push).Count == 1);
+        run = CardRun("slot_powder_keg"); run.nudgeCharges = 1;
+        Check("cards: Powder Keg waits while the player can nudge into a line", Spin(run, push).Count == 1 && !run.kegUsed);
+        run.nudgeCharges = 0; Check("cards: Powder Keg goes off when no Nudge is left", Spin(run, push)[1].kind == StepKind.Bomb && run.kegUsed);
+        run = CardRun("slot_double_ledger"); Spin(run, push);
+        Check("ledger: works for the Nudge of the first winning spin", run.slot.Nudge(2).Exists(s => s.kind == StepKind.Cascade));
+        run = CardRun("slot_double_ledger"); Spin(run, Row0); Spin(run, push);
+        Check("ledger: not for the Nudge of a later spin", run.slot.Nudge(2).Count == 1);
     }
 
     static void NewCards()
@@ -740,19 +758,15 @@ public static class RulesTest
         Check("cards: Lone Champion pays exactly half more", Fed("slot_lone_champion", 1, 4) == 6 && Fed("slot_lone_champion", 1, 5) == 7 && Fed("slot_lone_champion", 0, 4) == 6 * (1 + Db.SameHeroBonus));
     }
 
-    /// 6 card slots, swaps, copies and upgrades.
+    /// No limit of cards; copies and upgrades.
     static void Slots()
     {
-        var run = CardRun("slot_old_crown slot_x2 slot_chalice slot_gold_tooth slot_torn_note"); run.GainEssence(100); run.favoredHero = 2;
-        var bell = Db.Card("slot_twisted_bell"); var tail = Db.Card("slot_greedy_tail");
-        Check("slots: the 6th card needs no swap", !run.NeedsSwap(bell) && run.BuyCard(bell) && run.cards.Count == 6);
-        int left = run.essence;
-        Check("slots: the 7th needs one and costs nothing without it", run.NeedsSwap(tail) && !run.BuyCard(tail) && run.essence == left && run.cards.Count == 6);
-        Check("slots: a swap takes the place of the old card", run.BuyCard(tail, run.cards[0]) && run.cards.Count == 6 && run.cards[0].def == tail && !run.Has("slot_old_crown") && run.favoredHero == -1);
-
-        run = CardRun("slot_double_ledger slot_x2 slot_chalice slot_gold_tooth slot_torn_note slot_twisted_bell"); run.GainEssence(100);
+        var run = CardRun(""); run.GainEssence(500); int n = 0;
+        foreach (var c in Db.Cards) if (c.upgrades == null) { Check("cards: no limit of cards", run.BuyCard(c)); n++; }
+        Check("cards: no limit of cards", run.cards.Count == n);
+        run = CardRun("slot_double_ledger slot_x2"); run.GainEssence(100);
         var grand = Db.Card("slot_grand_ledger");
-        Check("slots: Grand Ledger takes the slot of Double Ledger", !run.NeedsSwap(grand) && run.BuyCard(grand) && run.cards.Count == 6 && run.cards[0].def == grand && !run.Has("slot_double_ledger"));
+        Check("cards: Grand Ledger takes the place of Double Ledger", run.BuyCard(grand) && run.cards.Count == 2 && run.cards[0].def == grand && !run.Has("slot_double_ledger"));
 
         bool without = false, with = false, back = false, third = false, second = false, twice = false;
         var none = CardRun(""); var owner = CardRun("slot_double_ledger slot_rally_horn slot_militia"); var has = CardRun("slot_grand_ledger slot_rally_horn slot_rally_horn slot_militia slot_militia slot_x2");
@@ -815,9 +829,9 @@ public static class RulesTest
             for (int k = 0; k < 2; k++)
             {
                 var steps = slot.Spin(); run.PlaceHits(steps[0].hits);
-                foreach (var s in steps) if (s.kind == StepKind.Nudge) { pushed++; Check("nudge: the machine only nudges a miss, and always into a line", steps[0].hits.Count == 0 && s.hits.Count > 0); }
+                foreach (var s in steps) if (s.kind == StepKind.Nudge) pushed++;
             }
-            Check("nudge: used by itself, at most once per wave", pushed <= 1 && run.nudgeCharges == 1 - pushed);
+            Check("nudge: a spin does not use it", pushed == 0 && run.nudgeCharges == 1);
 
             var a = (int[])slot.board.Clone();
             int col = seed % 3;
@@ -906,7 +920,7 @@ public static class RulesTest
             Check("camps: boss is a boss", Db.Enemy(c.boss).type == EnemyType.Boss);
         }
         Repay();
-        Fang(); Clover(); NewCards(); Slots();
+        Fang(); Clover(); ManualNudge(); NewCards(); Slots();
         Traits();
         ShieldBash();
         PowerShot(); ShotAreas(); HitCircles(); Shadowstep(); AxePoses(); Bouncing(); Casting(); Breath();
