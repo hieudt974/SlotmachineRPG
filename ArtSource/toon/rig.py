@@ -136,6 +136,8 @@ def walk(u, n=8):
         elif kind == "slide": out.append(Pose(x=3 * c, sx=1 + .09 * s, sy=1 - .08 * s, lean=3 * c, lag=9 * c, R=(4 * s, -2 * c, 6 * c), L=(-3 * s, -2 * c, 5 * c), t=t, clip="walk", wing=c))
         elif kind == "run":       # four legs: the body rocks, the unit draws its legs from t
             out.append(Pose(y=-8 * hop, lean=5 * c, sx=1 + .05 * c, sy=1 - .04 * c, lag=9 * s, t=t, clip="walk", wing=c))
+        elif kind == "scurry":    # short legs in a trot: the body bobs with every step and rocks only a little
+            out.append(Pose(y=-5 * hop, lean=2.2 * c, sx=1 + .035 * (1 - 2 * hop), sy=1 - .04 * (1 - 2 * hop), lag=8 * s, t=t, clip="walk", wing=c))
     return out
 def attack(u):
     """6 frames, the blow lands on the third (Unit.StrikeAt)"""

@@ -78,15 +78,19 @@ namespace SB
         internal readonly RawImage[] partyImages = new RawImage[5];
         int walkFrame = -1;
 
+        internal static int WalkFrame => (int)(Time.unscaledTime * 9.44f) % 8;
+        /// The part of the walk sheet for the hero at `place`; everybody is out of step.
+        internal static Rect WalkUv(int frame, int place) => new Rect(((frame + 3 * place) % 8) / 8f, 0, 1f / 8, 1);
+
         void Update()
         {
             if (!pageRoot) return;
-            int frame = (int)(Time.unscaledTime * 9.44f) % 8;
+            int frame = WalkFrame;
             if (tab == TabCampaign && frame != walkFrame)
             {
                 walkFrame = frame;
                 for (int i = 0; i < partyImages.Length; i++)
-                    if (partyImages[i]) partyImages[i].uvRect = new Rect(((frame + 3 * i) % 8) / 8f, 0, 1f / 8, 1);
+                    if (partyImages[i]) partyImages[i].uvRect = WalkUv(frame, i);
             }
             secTimer += Time.unscaledDeltaTime;
             if (secTimer >= 1f)
@@ -608,7 +612,7 @@ namespace SB
                 var hero = UI.Rect(root, "walk").TC(0, -42 * zoom, 72 * zoom, 48 * zoom).gameObject.AddComponent<RawImage>();
                 hero.texture = Art.Tex("Home/Walk/" + ids[i]);
                 hero.raycastTarget = false;
-                hero.uvRect = new Rect(0, 0, 1f / 8, 1);
+                hero.uvRect = HomeScreen.WalkUv(HomeScreen.WalkFrame, i);      // in step from the first frame of a rebuilt page
                 home.partyImages[i] = hero;
             }
         }

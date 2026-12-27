@@ -7,7 +7,7 @@ import re, sys
 from kit import *
 from build_portraits import Egg, eye, O
 from rig import Pose
-import weapons as W, heroes as HE, crest, nyx
+import weapons as W, heroes as HE, crest, fern, nyx, pip_art
 P0 = Pose(); HR, HS = "#8a4b2a", "#4a2415"
 LIP, MOUTH, TONGUE, TEETH = "#5a2413", "#7c2f36", "#ff7d86", "#fffdf2"
 
@@ -135,55 +135,11 @@ def blade(n): return nyx.bust(n)
 
 
 # ------------------------------------------------------------------ FERN
-def bow(n):
-    sk = "#c9f5dc" if n == 4 else SKIN; sock = "#3f9a80" if n == 4 else "#8a4428"; hc, hs = {1: ("#f0692b", "#6e2408"), 2: ("#f0692b", "#6e2408"), 3: ("#ffcf45", "#7c4a0c"), 4: ("#7fe8c0", "#145048")}[n]
-    e = egg(0, 40, 82, 208, 15, 1, -3); o = {}
-    if n == 2: o["cape"] = back_cape("#25703c", "#0f3322", "#1c5a30")
-    if n == 3: o["cape"] = S(C((-40, -50), (-100, -20), (-124, 50), (-118, 130), (-70, 170), (70, 170), (112, 120), (112, 30), (70, -40)), "#e29f2c", hs, 9, inner=L("M-100,30 Q-108,80 -98,130 M100,40 Q104,90 94,130", "#c4801c", 8))      # the hair behind the head is in its shade
-    if n == 4:
-        lf = S("M0,10 C30,-60 110,-96 190,-78 C178,-20 100,34 0,24Z", "#8fe07a", "#1e5c3a", 9, (-5, -11), inner=L("M10,10 Q86,-26 168,-68", "#5cb85a", 8)); lo = S("M0,0 C40,-20 100,-14 136,26 C92,58 32,50 0,20Z", "#5cc8a0", "#124a44", 9, (-5, -8)); w = lf + g(lo, 0, 26); o["wingL"], o["wingR"] = g(w, -50, 20, 1, 0, True), g(w, 54, 20)
-    o["body"] = bod(e, sk, cl(e, -52, {1: GREEN, 2: "#2f8a4a", 3: "#9ad64a", 4: "#3fae8a"}[n], {3: GOLD, 4: "#ff9cc0"}.get(n), GOLD if n > 1 else "#8a4b2a"))
-    fr = "".join(F(E(*e.q(x, y), 3.6), "#c9764a") for x, y in ((-34, -64), (-25, -60), (-38, -57), (40, -66), (34, -61))) if n < 3 else ""
-    f = lambda k, b="mad": eyes(e, k, sock=sock, gl="#c9ffd2" if n == 4 else None) + fr + brow(e, hs, b, 8)      # no mouth in any form, picked by the user
-    o["face"] = f("mad" if n == 2 else "calm"); o["wow"] = f("wow", "up"); o["aim"] = f("half")
-    o["hair"] = mane(e, hc, hs, {1: "l", 2: "", 3: "lr", 4: ""}[n])      # nothing sticks out of the hood of form 2
-    if n >= 3:
-        er = lambda fl: S(P((0, -16), (72, -34), (0, 20)), sk, INK, 8, (-3, -4)); o["earL"], o["earR"] = g(er(0), -74, 24, 1, 6, True), g(er(1), 76, 16, 1, -4)
-    if n == 1: o["hat"] = fit(e, HE.robin(P0), 4, 8, 0, .98)
-    if n == 2:
-        o["hat"] = fit(e, HE.dhood(P0), 4, 0); o["mask"] = S(e.w("M-54,-70 C-30,-60 30,-60 56,-71 L55,-42 C30,-28 -26,-28 -52,-42Z", 1.05), "#5cc46a", "#0f3322", 8, inner=L(e.ln("M-40,-52 Q0,-42 44,-53", 1.05), "#3f9a50", 6))
-    if n == 3: o["hat"] = fit(e, HE.leafcrown(P0), 4, 6, 0, 1.04)
-    if n == 4:
-        q = HE.antlers("#a3633a", WOOD_D, y=0, x=0, sc=1, tip="#ff9cc0"); a = q[:len(q) // 2]; one = L("M0,0 C10,-22 34,-26 40,-62 M22,-24 C40,-22 56,-32 62,-50 M10,-14 C12,-34 8,-44 2,-58", WOOD_D, 16) + L("M0,0 C10,-22 34,-26 40,-62 M22,-24 C40,-22 56,-32 62,-50 M10,-14 C12,-34 8,-44 2,-58", "#a3633a", 8) + "".join(S(cloud(11, 11, 5, cx, cy), "#ff9cc0", "#7a2a50", 4, (-2, -3)) for cx, cy in ((40, -66), (64, -52), (1, -62), (28, -34)))
-        o["hornL"], o["hornR"] = fit(e, g(one, -20, -128, 1.02, 0, True), k=1), fit(e, g(one, 28, -128, 1.02), k=1)
-    kw = {1: {}, 2: dict(wood="#a3633a"), 3: dict(wood="#ffc93e", st=GOLD_D, grip="#5cb544"), 4: dict(wood="#ff9cc0", st="#7a2a50", grip="#3fae8a", orn="".join(S(cloud(9, 9, 5, 22, y), "#ffd1e2", "#7a2a50", 5, (-2, -2)) for y in (-52, 52)))}[n]
-    o["wR"] = g(W.bow(P0, arrow=False, h=104, **kw), 104, 64, 1.3, 6); return o
+def bow(n): return fern.bust(n)      # all drawings in fern.py, after the user's concept Concept/Fern_v02
 
 
 # ------------------------------------------------------------------ PIP
-def mage(n):
-    e = egg(-10, 44, 82, 204, 14, 3, -5); o = {}; sk = "#8fd8ff" if n == 4 else SKIN; sock = "#2f7ab0" if n == 4 else "#8a4428"
-    bl, bd, br_, d2, rb = {1: ("#3b66d9", "#14204f", "#4c7bf0", "#2c4cad", "#3b66d9"), 2: ("#3b66d9", "#14204f", "#4c7bf0", "#2c4cad", "#3b66d9"), 3: ("#7a3fc4", "#2a0f50", "#9a5fe4", "#5c2a9c", "#7a3fc4"), 4: ("#26357c", "#0b1236", "#3a50b8", "#1b2660", "#26357c")}[n]; bc, bs = ("#7fe4ff", "#134a78") if n == 4 else ("#eef2fb", "#5a6690")
-    if n > 1: o["cape"] = S(C((-40, 0), (-104, 20), (-160, 90), (-196, 150), (-120, 170), (90, 170), (120, 120), (60, 10)), d2, bd, 9, inner=L("M-80,60 Q-110,110 -140,150", dark(d2, .8), 8) + ("".join(F(star(4, 8, 3, cx=x, cy=y), "#fff") for x, y in ((-110, 60), (-140, 110), (-90, 110), (84, 70))) if n == 4 else ""))
-    o["body"] = bod(e, sk, cl(e, -46, rb, GOLD)) + (S(e.cap(lambda u: -108 - 5 * math.cos(u * 9), 1.03), bc, bs, 8, (-7, -9)) if n > 1 else "")      # white hair under the hat
-    if n == 1:
-        o["cast"] = L(e.ln("M-44,-80 Q-26,-70 -6,-79 M-42,-90 L-8,-86"), "#8a4428", 8) + L(e.ln("M12,-80 Q28,-72 44,-82 M12,-87 L42,-93"), "#8a4428", 8) + mouth(e, "flat"); o["hair"] = mane(e, HR, HS)
-    else:
-        gl = "#e4fbff" if n == 4 else None; o["wow"] = eyes(e, "wow", sock=sock, gl=gl); o["face"] = eyes(e, "calm", sock=sock, gl=gl); o["shut"] = eyes(e, "shut", sock=sock)
-        lo = {2: 0, 3: 8, 4: 8}[n]; o["beard"] = S(C(e.q(-56, -112, 1.07), e.q(-43, -112, 1.03), e.q(-46, -82, 1.02), e.q(-37, -64, 1.02), e.q(-16, -53, 1.02), e.q(4, -51, 1.02), e.q(26, -55, 1.02), e.q(43, -66, 1.02), e.q(48, -82, 1.02), e.q(46, -112, 1.03), e.q(58, -112, 1.07), (90, 34), (92, 84), (108, 118), (74, 128 + lo), (60, 164), (18, 150), (-22, 174), (-44, 146), (-88, 150), (-90, 112), (-116, 94), (-106, 40), t=.7), bc, bs, 10, (-10, -11), inner=L("M-70,58 Q-68,84 -54,100 M-32,66 Q-32,92 -22,112 M10,70 Q12,96 14,116 M50,60 Q50,84 42,102", dark(bc, .86), 8))
-        o["mouthO"] = S(e.w(O(4, -38, 13, 11), 1.08), MOUTH, bs, 7, (0, 0), inner=F(e.w(O(4, -31, 9, 5), 1.08), TONGUE))
-        o["mouthL"] = S(e.w("M-24,-47 C-8,-43 18,-43 32,-49 C32,-32 16,-23 4,-23 C-10,-23 -24,-33 -24,-47Z", 1.06), MOUTH, bs, 7, (0, 0), inner=F(e.w("M-30,-60 H38 V-41 H-30Z", 1.06), TEETH) + F(e.w(O(5, -25, 13, 7), 1.06), TONGUE))
-        o["stache"] = S(e.w("M4,-62 C18,-74 38,-70 58,-46 C38,-41 16,-43 4,-52 C-10,-43 -34,-41 -52,-46 C-34,-70 -12,-74 4,-62Z", 1.1), lite(bc, .6), bs, 8, (-4, -7), dark(bc, .9)) + S(E(*e.q(3, -65, 1.14), 15, 12), "#f0a071" if n < 4 else "#5ab4e8", "#8a4428" if n < 4 else bs, 7, (-3, -4))
-        o["brows"] = S(e.w("M-50,-108 C-38,-119 -18,-113 -5,-98 C-20,-101 -36,-101 -50,-108Z", 1.05), lite(bc, .6), bs, 6, (0, -4), dark(bc, .9)) + S(e.w("M12,-99 C22,-114 40,-121 52,-111 C40,-103 26,-101 12,-99Z", 1.05), lite(bc, .6), bs, 6, (0, -4), dark(bc, .9))
-    cone = S(C((-66, -42), (-64, -82), (-86, -112), (-134, -108), (-122, -146), (-58, -172), (4, -156), (42, -104), (58, -48)), bl, bd, 10, (-11, -11), inner=L("M-70,-146 Q-42,-134 -38,-104", d2, 9) + ("".join(F(star(4, 8, 3, cx=x, cy=y), "#fff") for x, y in ((-90, -130), (-40, -150), (22, -98), (-48, -90))) if n == 4 else "")) + S(E(-134, -102, 18), GOLD_L if n == 4 else GOLD, GOLD_D, 8)
-    hb = S(C((-72, -30), (-68, -64), (0, -76), (58, -66), (64, -36), (0, -36)), GOLD, GOLD_D, 8, (-5, -6)); br = S(C((-134, -6), (-80, -44), (0, -56), (74, -52), (122, -28), (72, -22), (0, -24), (-72, -8)), br_, bd, 9, (0, -8))
-    orn = g(S(star(5, 27, 13), GOLD_L, GOLD_D, 7, (-3, -4)), -8, -98, 1, -8) if n != 3 else g(S("M10,-26 C-24,-22 -26,20 10,26 C-6,12 -6,-12 10,-26Z", GOLD_L, GOLD_D, 7, (-3, -3)), -8, -100, 1.1, -10)
-    o["hat"] = g(cone + hb + orn + br, -3, 4, 1.02, -4)      # down on the forehead, tilted like the head
-    head = {1: W.claw() + W.orb("#55d6ff", "#10527c", 27), 2: W.claw("#d9893f") + W.orb("#8fe9ff", "#10527c", 31), 3: L(E(0, 0, 36), GOLD_D, 16) + L(E(0, 0, 36), GOLD, 8) + W.orb("#d08aff", "#4a1a7c", 23), 4: L(E(0, 0, 40), GOLD_D, 16) + L(E(0, 0, 40), GOLD, 8) + S(star(4, 33, 12), "#d8f8ff", "#10527c", 6, (-3, -4))}[n]
-    head = re.sub(r'<path d="[^"]*" fill="#\w+" opacity="0\.(24|31)"/>', "", head)
-    o["wR"] = g(W.staff(glow(0, 0, 46, "#e8f8ff", .22) + head, n=80, **({} if n < 3 else dict(wood=GOLD, st=GOLD_D, straight=True))), 134, 112, 1.2, 9)
-    if n == 3: o["wL"] = g(S(P((-46, -30), (0, -18), (46, -30), (46, 30), (0, 42), (-46, 30)), CREAM, CREAM_D, 9, (0, -5), inner=L("M0,-18 V40 M-34,-10 L-12,-4 M-34,8 L-12,14 M34,-10 L12,-4 M34,8 L12,14", "#c98a5a", 5)), -128, 70, 1, -10)
-    return o
+def mage(n): return pip_art.bust(n)      # all drawings in pip_art.py, after the user's concept Concept/Pip_v02
 
 
 # ------------------------------------------------------------------ BO

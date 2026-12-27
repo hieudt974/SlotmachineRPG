@@ -1,7 +1,7 @@
 """10 heroes x 4 forms. Every entry is a unit dict for rig.draw. `backview` is the body seen from behind (home march)."""
 from rig import *
 from weapons import *
-import crest, nyx
+import crest, fern, nyx, pip_art
 
 H = {}
 def hero(name, **k):
@@ -105,56 +105,33 @@ hero("blade_f2", **{**NYX, "size": (1.02, 1.02), "body": nyx.form2, "backview": 
 hero("blade_f3", **{**NYX, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
 hero("blade_f4", **{**NYX, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": lambda p: nyx.scythe(), "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), "atk": "slash"})
 
-# ================================================================== FERN, bow
+# ================================================================== FERN, bow: all drawings in fern.py, after the user's concept Concept/Fern_v02
 def quiver(col="#8a4b2a", band=GOLD, f1c="#fff0cf", f2c="#ee4a4a", st=WOOD_D):
+    """what follows is only for forms 2 to 4 from behind: the march shows form 1 (HomeScreen.MarchFirstForm)"""
     ar = "".join(L(f"M{x},-40 V-64", WOOD_D, 7) + S(P((x - 8, -60), (x, -82), (x + 8, -60)), c, None, 5, (-3, 0)) for x, c in ((-9, f1c), (6, f2c)))
     return g(ar + S(R(-15, -44, 30, 74, 8), col, st, 7, (-6, 0), inner=F(R(-20, -34, 40, 8, 0), band)), -50, -72, 1.05, -28)
-def robin(p):
-    return S(C((-26, -146), (-56, -180), (-60, -214), (-36, -208), (-14, -184), (-4, -158)), "#ee4a4a", None, 7, inner=L("M-18,-152 L-50,-204", "#ff8f80", 6)) + S("M-74,-100 C-48,-116 -44,-158 4,-176 C30,-164 46,-130 86,-106 C48,-92 -34,-90 -74,-100Z", "#4aa63c", GREEN_D, 8, inner=L("M-52,-112 Q4,-126 62,-114", "#2f7a30", 8))
-freck = "".join(F(E(x, -60, 2.8), "#c9764a") for x in (-22, -30, 32, 40))
-BOWK = dict(Rat=(72, -54), Rrot=-8, Rsc=.88, atk="shoot", Rnohand=False)
-hero("bow_f1", size=(.96, 1), feet="#6b4028", body=lambda p: egg(SKIN, cloth(-56, GREEN, "#8a4b2a") + L("M-46,-54 L40,-22", "#6b3a22", 9)) + fringe("#f0692b", "#6e2408") + face(p, -78, mouth=(4, -58, 20)) + (freck if not p.back else ""), backview=bk(SKIN, cloth(-56, GREEN, "#8a4b2a"), "#f0692b"), hat=robin, behind=quiver(), cape=quiver(), R=lambda p: bow(p), **BOWK)
-def dhood(p):
-    s = S("M-58,-62 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-62 C52,-92 40,-112 2,-114 C-36,-112 -50,-92 -58,-62Z", "#2f8a4a", "#0f3322", 8)
-    return s if not p.back else S("M-58,-52 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-52Z", "#2f8a4a", "#0f3322", 8)
-hero("bow_f2", size=(1, 1.02), feet="#4a3020", body=lambda p: egg(SKIN, cloth(-56, "#2f8a4a", GOLD) + L("M-46,-54 L40,-22", "#6b3a22", 9)) + fringe("#f0692b", "#6e2408") + face(p, -78, mouth=(4, -58, 20)) + (S(C((-44, -66), (2, -60), (48, -66), (46, -44), (2, -36), (-42, -44)), "#5cc46a", "#0f3322", 6) if not p.back else ""), hat=dhood, behind=cape("#25703c", "#0f3322") + quiver(), cape=cape("#25703c", "#0f3322") + quiver(), R=lambda p: bow(p, "#a3633a", h=86, tip="#c9ffd2"), **BOWK)
+def dhood(p): return S("M-58,-52 C-70,-120 -46,-164 -4,-172 C-20,-190 -46,-192 -66,-184 C-44,-212 6,-206 26,-172 C56,-156 72,-116 60,-52Z", "#2b8b47", "#0d3625", 8)
 def leafcrown(p):
     lf = "M0,10 C-14,-2 -12,-24 0,-34 C12,-24 14,-2 0,10Z"; return "".join(g(S(lf, c, GREEN_D, 6, (-4, -3)), x, y, 1, r) for x, y, r, c in ((-46, -128, -40, "#5cb544"), (-24, -142, -20, "#8fdc5a"), (0, -148, 0, "#5cb544"), (24, -142, 20, "#8fdc5a"), (46, -128, 40, "#5cb544")))
-def elfears(col=SKIN): return S(P((-46, -92), (-92, -106), (-50, -72)), col, dark(col, .36), 7, (-3, -4)) + S(P((46, -92), (92, -106), (50, -72)), col, dark(col, .36), 7, (-3, -4))
-hero("bow_f3", size=(1, 1.05), feet="#6b4028", body=lambda p: elfears() + egg(SKIN, cloth(-56, "#9ad64a", GOLD, GOLD)) + fringe("#ffcf45", "#7c4a0c") + face(p, -78, mouth=(4, -58, 20)), backview=bk(SKIN, cloth(-56, "#9ad64a", GOLD, GOLD), "#ffcf45"), hat=leafcrown, hatAt=(0, -124), behind=S(C((-30, -110), (-74, -70), (-70, -10), (-40, -24), (-20, -10), (20, -10), (40, -24), (70, -10), (74, -70), (30, -110)), "#ffcf45", "#7c4a0c", 8) + quiver(GOLD, "#5cb544", "#d8ff9a", "#5cb544", GOLD_D), cape=quiver(GOLD, "#5cb544", "#d8ff9a", "#5cb544", GOLD_D),
-     R=lambda p: bow(p, "#ffc93e", GOLD_D, "#d8ff9a", h=90, grip="#5cb544"), **BOWK)
-def leafwings(p):
-    lf = S("M0,0 C20,-40 70,-58 110,-46 C104,-10 60,22 0,12Z", "#8fe07a", "#1e5c3a", 7, (-4, -8), inner=L("M6,2 Q50,-18 98,-40", "#5cb85a", 6)); lo = S("M0,0 C24,-14 60,-10 82,14 C56,34 20,30 0,12Z", "#5cc8a0", "#124a44", 7, (-4, -6)); o = ""
-    for f in (0, 1): o += g(g(lf, 0, 0, 1, -12 * p.wing) + g(lo, 0, 12, 1, 8 * p.wing), -32 if f else 32, -88, 1, 0, bool(f))
-    return o
-hero("bow_f4", size=(1, 1.06), feet="#4a3020", body=lambda p: elfears("#c9f5dc") + egg("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0")) + fringe("#7fe8c0", "#145048") + face(p, -78, sock="#3f9a80", glow="#c9ffd2", mouth=(4, -58, 20)), backview=bk("#c9f5dc", cloth(-56, "#3fae8a", GOLD, "#ff9cc0"), "#7fe8c0"), hat=lambda p: antlers("#a3633a", WOOD_D, y=-128, sc=.95, tip="#ff9cc0"), hatAt=(0, -128), behind=leafwings, cape=leafwings, hc="#c9f5dc",
-     R=lambda p: bow(p, "#ff9cc0", "#7a2a50", "#d8ff9a", h=94, grip="#3fae8a", orn="".join(S(cloud(9, 9, 5, 22, y), "#ffd1e2", "#7a2a50", 5, (-2, -2)) for y in (-52, 52))), **BOWK)
+def fern_hero(n, R_, L_, **k):
+    """hands in the pixels of the concept"""
+    hero(f"bow_f{n}", body=getattr(fern, f"form{n}"), R=lambda p: fern.bow(p, n), Rat=fern.at(n, *R_, 1.5), Lat=fern.at(n, *L_, -1.5), Rrot=-8, Rsc=.88, atk="shoot", footw=21 if n == 1 else 22, **k)
+fern_hero(1, (1127, 1031), (528, 1065), feet="#6f3f26", hat=fern.hat1, behind=lambda p: "" if p.back else fern.lay(1, fern.quiver1()), backview=fern.back1, backhat=fern.back_hat, cape=fern.back_quiver)
+fern_hero(2, (1194, 921), (582, 953), feet="#4a2c1d", behind=lambda p: "" if p.back else fern.lay(2, fern.quiver1(49, -112)) + fern.cape2(p), backview=bk(SKIN, cloth(-56, "#2c8c47", GOLD), "#f0692b"), backhat=dhood, cape=cape("#25703c", "#0f3322") + quiver())
+fern_hero(3, (1196, 1042), (498, 1082), feet="#6f3f26", hat=fern.hat3, hatAt=(0, -124), behind=lambda p: "" if p.back else fern.back3(p), backview=bk(SKIN, cloth(-56, "#96da3d", GOLD, GOLD), "#ffcd3a"), backhat=leafcrown, cape=quiver(GOLD, "#5cb544", "#d8ff9a", "#5cb544", GOLD_D))
+fern_hero(4, (1241, 1025), (549, 1064), feet="#4a2c1d", hc=fern.MS, hat=fern.hat4, hatAt=(0, -118), behind=lambda p: "" if p.back else fern.back4(p), bustback=fern.ears4, backview=bk(fern.MS, cloth(-56, "#5a9761", "#a0532a", "#ff90bf"), "#77ebbf"), cape=fern.wings4)
 
-# ================================================================== PIP, mage
-def whathat(col, st, brim, band, orn, tipc=GOLD, tst=GOLD_D, big=1):
-    def f(p):
-        s = S("M-54,-110 C-42,-152 -52,-196 -104,-196 C-92,-226 -34,-232 0,-196 C26,-170 44,-140 56,-110Z", col, st, 8, inner=L("M-30,-206 Q-14,-196 -10,-180", dark(col, .8), 7)) + S(E(-104, -190, 12), tipc, tst, 6)
-        s += S("M-57,-112 C-52,-122 -49,-132 -47,-142 C-16,-130 22,-130 47,-140 C52,-130 56,-120 59,-110Z", band, line(band), 7, (-6, -5)) + S(C((-90, -100), (-46, -118), (0, -121), (46, -118), (90, -100), (46, -90), (0, -88), (-46, -90)), brim, st, 8, (0, -7))
-        return g(s + ("" if p.back else orn), 0, (big - 1) * 108, big)
-    return f
-starorn = S(star(5, 19, 9, cx=8, cy=-168), GOLD_L, GOLD_D, 6, (-3, -3)); moonorn = S("M14,-186 C-8,-182 -10,-154 14,-150 C2,-160 2,-176 14,-186Z", GOLD_L, GOLD_D, 6, (-2, -3))
-hero("mage_f1", size=(1, .95), feet="#5b3524", atk="cast", body=lambda p: egg(SKIN, cloth(-56, "#3b66d9", GOLD) + S(R(-10, -39, 22, 17, 4), GOLD_L, GOLD_D, 5, (-2, -2))) + fringe("#8a4b2a") + face(p, -78, slant=11, h=14, mouth=(4, -57, 20)), backview=bk(SKIN, cloth(-56, "#3b66d9", GOLD), "#8a4b2a"), hat=whathat("#3b66d9", "#14204f", "#4c7bf0", GOLD, starorn),
-     R=lambda p: staff(claw() + orb("#55d6ff", "#10527c") + (g(burst_c("#b8f4ff"), 0, 0, 1.2) if p.smear else "") + spark(34, -32, 13) + spark(-36, -26, 9)), Rrot=8, Rat=(76, -42))
+# ================================================================== PIP, mage: all drawings in pip_art.py, after the user's concept Concept/Pip_v02
 def burst_c(col): return F(star(8, 52, 22), col, .6)
-def sage(cl, bc, bs, sk=SKIN, lo=-6, **k): return lambda p: egg(sk, cl) + face(p, -86, slant=11, **k) + beard(bc, bs, -74, 50, lo) + (S(E(3, -50, 12, 5 + 8 * p.mouth), "#7c2f36", bs, 5, (0, 0)) if p.mouth and not p.back else "") + stache(lite(bc, .4), bs, -68, 40) + nose(3, -74)
-hero("mage_f2", size=(1.02, 1), feet="#5b3524", atk="cast", body=sage(cloth(-54, "#3b66d9", GOLD), "#eef2fb", "#5a6690"), backview=bk(SKIN, cloth(-56, "#3b66d9", GOLD), "#eef2fb"), hat=whathat("#3b66d9", "#14204f", "#4c7bf0", GOLD, starorn, big=1.06), R=lambda p: staff(claw("#a3633a") + orb("#8fe9ff", "#10527c", 25) + (burst_c("#d8f8ff") if p.smear else "")), Rrot=8, Rat=(76, -44), behind=cape("#2c4cad", "#14204f"), cape=cape("#2c4cad", "#14204f"))
-hero("mage_f3", size=(1.04, 1.04), feet="#3a2458", atk="cast", body=sage(cloth(-54, "#7a3fc4", GOLD, GOLD), "#eef2fb", "#5a5290"), backview=bk(SKIN, cloth(-56, "#7a3fc4", GOLD), "#eef2fb"), hat=whathat("#7a3fc4", "#2a0f50", "#9a5fe4", GOLD, moonorn, big=1.1), hc=SKIN, R=lambda p: staff(L(E(0, 0, 34), GOLD_D, 15) + L(E(0, 0, 34), GOLD, 7) + orb("#d08aff", "#4a1a7c", 21) + (burst_c("#ecc8ff") if p.smear else ""), wood=GOLD, st=GOLD_D, straight=True), Rrot=8, Rat=(78, -44),
-     L=g(S(P((-30, -20), (0, -12), (30, -20), (30, 18), (0, 26), (-30, 18)), CREAM, CREAM_D, 7, (0, -4), inner=L("M0,-12 V24 M-22,-6 L-8,-2 M-22,6 L-8,10 M22,-6 L8,-2 M22,6 L8,10", "#c98a5a", 4)), 0, -14), Lat=(-66, -44), behind=cape("#5c2a9c", "#2a0f50"), cape=cape("#5c2a9c", "#2a0f50"))
-def orbit(near):
-    """the ring goes around him: its far half is behind the body, the near half in front, and so are the planets on it"""
-    def f(p):
-        a = p.t * 2 * math.pi + .5; d = f"M-92,-40 A92,22 0 0 {0 if near else 1} 92,-40"; s = L(d, "#6b3a10", 11) + L(d, GOLD, 5)
-        for q, r, c, st in ((a, 14, "#d08aff", "#4a1a7c"), (a + math.pi, 10, "#8fe9ff", "#10527c")):
-            if (math.sin(q) >= 0) == near: s += S(E(-math.cos(q) * 92, -40 + math.sin(q) * 22, r), c, st, 6, (-3, -4))
-        return s
-    return f
-hero("mage_f4", size=(1.02, 1.06), feet="#1d2a5c", atk="cast", hc="#8fd8ff", body=sage(cloth(-54, "#26357c", GOLD, GOLD) + "".join(F(E(x, y, 2.6), "#fff") for x, y in ((-34, -40), (-12, -24), (24, -44), (38, -22), (6, -18))), "#7fe4ff", "#134a78", "#8fd8ff", glow="#e4fbff", sock="#2f7ab0"), backview=bk("#8fd8ff", cloth(-56, "#26357c", GOLD), "#7fe4ff"), hat=whathat("#26357c", "#0b1236", "#3a50b8", GOLD, starorn, GOLD_L, big=1.12), behind=orbit(False), front=orbit(True), cape=orbit(True),
-     R=lambda p: staff(L(E(0, 0, 38), GOLD_D, 15) + L(E(0, 0, 38), GOLD, 7) + glow(0, 0, 50, "#8fe9ff") + S(star(4, 30, 11), "#d8f8ff", "#10527c", 6, (-3, -4)) + (burst_c("#ffffff") if p.smear else ""), wood=GOLD, st=GOLD_D, straight=True), Rrot=8, Rat=(80, -46))
+def pip_hero(n, R_, L_, **k):
+    """hands in the pixels of the concept; what he holds is drawn with the hand on it"""
+    at = lambda q: pip_art.at(n, *q); K_, *o = pip_art.HEAD[n]; un = pip_art.under(n, K_, *o)
+    hero(f"mage_f{n}", feet=pip_art.feet_col(), atk="cast", hc=None, Rat=at(R_), Lat=at(L_), Rnohand=1, Lnohand=1, hatAt=pip_art.HATAT, hat=pip_art.hat(n, K_, *o), behind=un, bustback=un, body=getattr(pip_art, f"form{n}"), **k)
+pip_palm = lambda n: g(pip_art.palm(), 0, 0, 1 / pip_art.K[n])
+pip_hero(1, (843, 788), (338, 779), Rrot=13.6, footw=22, L=pip_palm(1), R=lambda p: pip_art.moonstaff(p, 3.6) + pip_palm(1) + ("" if p.smear else spark(36, -182, 12) + spark(-32, -184, 8)), backview=pip_art.backbody, backhat=pip_art.backhat, Ratback=(76, -40), Latback=(-61, -42))
+pip_hero(2, (845, 788), (333, 785), Rrot=14.2, footw=26, L=pip_palm(2), R=lambda p: pip_art.moonstaff(p, 3.6, 6, 32) + pip_palm(2), under=pip_art.cape2, backview=pip_art.plain_back(2))
+pip_hero(3, (845, 756), (330, 768), Rrot=13.2, footw=29, L=pip_art.book(3.45, 3), R=lambda p: pip_art.ringstaff(p, 3.45, 3) + g(pip_art.palm(52, "#2a1220", 22), 0, 0, 1 / 3.45), under=pip_art.cape3, backview=pip_art.plain_back(3))
+pip_hero(4, (952, 798), (405, 814), Rrot=7.1, footw=29, L=pip_art.book(3.8, 4), R=lambda p: pip_art.ringstaff(p, 3.8, 4) + g(pip_art.palm(52, "#2a1510", 22), 0, 0, 1 / 3.8), under=pip_art.cape4, backview=pip_art.plain_back(4))
 
 # ================================================================== BO, hook
 stripes = F(R(-70, -56, 140, 90, 0), "#fff6e6") + "".join(F(R(-70, y, 140, 9, 0), "#3b66d9") for y in (-50, -33, -16)) + F("M26,-56 H70 V0 H4 Q30,-20 26,-56Z", "#1b1b50", .18)

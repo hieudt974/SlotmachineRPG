@@ -5,6 +5,7 @@
 """
 from rig import *
 from weapons import *
+import thorn, mire_sand
 from heroes import cape, horns, antlers, crown, beard, stache, wings, scarf, flame, bk, bicorne, tophat, cog, PURPLE_D
 
 H = {}
@@ -45,33 +46,15 @@ foe("thorn_archer", hc=GC, hr=13, atk="shoot", body=lambda p: egg("#e2443f", F(R
 def spear(tip="#e7eef8", ts="#a3b2c8", band=RED, wood=WOOD, st=WOOD_D, w=15): return S(R(-5, -100, 10, 140, 4), wood, st, 6, (-3, 0)) + S(P((0, -148), (w, -112), (0, -98), (-w, -112)), tip, STEEL_D, 6, (-5, 0), ts) + S(R(-10, -100, 20, 10, 4), band, None, 5)
 def bowshield(): return S(E(0, 0, 40), "#d99a55", WOOD_D, 7, (-5, -6), inner=L("M-40,-12 H40 M-40,12 H40", "#b87338", 5)) + S(P((-22, -13), (0, -4), (22, -13), (22, 13), (0, 4), (-22, 13)), "#e2443f", None, 5, (-3, -3))
 foe("thorn_sentry", size=(1.1, 1), hc=GC, hr=14, atk="thrust", body=lambda p: egg("#c98a4c", F(R(-70, -38, 140, 50, 0), "#6e9440")) + mask(p, mouth=(0, -58, 18)), hat=acorncap, R=spear(), Rrot=14, Rat=(62, -44), L=bowshield(), Lat=(-46, -42), Lnohand=True)
-def briar(p):
-    n = 22; sp = [(math.cos(-math.pi + i * 2 * math.pi / n) * (72 if i % 2 == 0 else 57), -62 + math.sin(-math.pi + i * 2 * math.pi / n) * (72 if i % 2 == 0 else 57) * .86) for i in range(n)]
-    s = "".join(g(S(P((-17, 14), (0, -36), (17, 14)), "#ff5548", RED_D, 6, (-6, 0)), x, y, 1, r) for x, y, r in ((-46, -106, -36), (0, -124, 0), (46, -106, 36)))
-    s += S(P(*sp), "#96592f", "#331a10", 8, inner=F(C((-50, -34), (0, -44), (50, -34), (40, 0), (-40, 0)), "#e0a55c")) + mask(p, [(-44, -78), (0, -84), (44, -78), (40, -48), (0, -42), (-40, -48)], -64)
-    return s + (fangs((-20, 20), -42, 22, 9) if p.mouth < .3 else maw(p, 0, -34, 34, teeth=6))
-foe("thorn_briar", gait="hop", atk="bite", footw=26, body=briar, shw=62)
-def shroomcap(col="#e8423f", st=RED_D, dot="#fff3d6"):
-    dots = "".join(F(E(*e), dot) for e in ((-40, -136, 17, 14), (8, -166, 21, 16), (52, -128, 14, 13), (2, -116, 11, 8)))
-    return S("M-92,-92 C-40,-112 40,-112 92,-92 C60,-74 -60,-74 -92,-92Z", "#f1d3a4", "#6e3f28", 6, (0, -4), inner="".join(L(f"M{x * .6:.0f},-104 L{x},-74", "#cf9f70", 4) for x in range(-80, 90, 20))) + S("M-98,-92 C-100,-138 -50,-204 4,-204 C58,-204 100,-138 98,-92 C50,-112 -50,-112 -98,-92Z", col, st, 8, (-12, -12), inner=dots)
-foe("thorn_shroom", scale=1.35, big=True, hc=GC, hr=14, atk="cast", body=lambda p: egg("#f7e2bd", F(R(-70, -52, 140, 70, 0), "#2f9b8c") + F(R(18, -52, 60, 70, 0), "#237a72")) + mask(p, [(-44, -92), (0, -96), (44, -92), (42, -64), (0, -56), (-42, -64)], -77, mouth=(0, -56, 18)) + (S(C((-14, -52), (0, -60), (14, -52), (8, -36), (-8, -36)), GOLD, GOLD_D, 5) if not p.mouth else ""), hat=shroomcap(), hatAt=(0, -90), R=lambda p: staff(S(C((0, 26), (-20, 4), (-10, -12), (0, -2), (10, -16), (22, 4)), GOLD, GOLD_D, 6) + (F(star(8, 46, 20, cy=4), "#ffe173", .6) if p.smear else ""), n=104, wood="#8a5a33", st="#3a1e10"), Rrot=6, Rat=(84, -46), Lat=(-58, -44), shw=66)
+foe("thorn_briar", feet=None, gait="scurry", atk="bite", body=thorn.briar, shw=78)
+foe("thorn_shroom", scale=1.35, big=True, feet="#3b2f45", hc="#93c83e", hr=14, atk="cast", body=thorn.shroom, R=thorn.staff, Rrot=0, Rat=(82, -48), Lnohand=True, shw=66)
 
 # ================================================================== camp 2: Mire
 MI, MID, MIL = "#5cc8b0", "#0f4a48", "#c9f7dc"
 def lily(p): return S(C((-52, -112), (-30, -140), (0, -146), (34, -140), (54, -114), (0, -104)), "#6fbf4a", GREEN_D, 7) + g("".join(g(S(C((0, 0), (-9, -14), (0, -30), (9, -14)), "#ff9cc0", "#7a2a50", 5, (-2, -3)), 0, 0, 1, a) for a in (-55, -20, 20, 55)) + S(E(0, -4, 7), GOLD, GOLD_D, 4), 4, -138)
 foe("mire_tadling", gait="hop", atk="bite", feet="#2f8a80", footw=26, body=lambda p: egg(MI, F(E(0, -22, 40, 26), MIL), MID) + mask(p, None, -82) + (L("M-22,-46 Q0,-36 22,-46", MID, 6) if not p.mouth else maw(p, 0, -40, 30, teeth=4)), hat=lily)
-def snail(p):
-    s = S(C((-70, -6), (-40, -18), (60, -20), (82, -10), (70, 2), (-60, 4)), "#8a55d6", PURPLE_D, 7) + S(C((40, -14), (34, -60), (44, -96), (74, -98), (86, -68), (80, -16)), "#8a55d6", PURPLE_D, 7)
-    for x in (54, 76): s += L(f"M{x},-92 L{x + 4 + 2 * p.wing:.0f},-122", PURPLE_D, 13) + L(f"M{x},-92 L{x + 4 + 2 * p.wing:.0f},-122", "#9ad64a", 6)
-    s += S(E(-14, -58, 56, 54), "#55b8f0", "#14406c", 8, (-9, -10), inner=L("M-14,-58 m0,0 c10,-10 24,2 16,14 c-10,14 -36,8 -36,-14 c0,-26 34,-36 52,-14 c18,26 0,52 -28,52", "#2f7fc4", 9)) + "".join(g(S(P((-10, 8), (0, -16), (10, 8)), BONE, BONE_D, 6, (-3, 0)), x, y, 1, r) for x, y, r in ((-60, -92, -45), (-16, -114, 0), (30, -98, 40), (-74, -50, -85)))
-    return s + g(S(C((-24, -14), (0, -18), (24, -14), (22, 10), (0, 14), (-22, 10)), INKF, INK, 5, (0, 0)) + face(p, -3, 0, sock=None, col=YEL, sc=.62), 62, -66)
-foe("mire_shellback", feet=None, gait="slide", atk="punch", hc="#a3633a", hr=17, body=snail, Rat=(94, -40), Lnohand=True, L="", Rback=False, shw=76)
-def dartfly(p):
-    w = lambda k: S(C((0, 0), (20, -44), (70, -62), (86, -34), (44, -6)), "#d8f8ff", "#3a7a94", 6, (-4, -6), "#a8e0f0"); s = ""
-    for f, x in ((1, -14), (0, 14)): s += g(g(w(0), 0, 0, 1, -26 * p.wing), x, -108, 1, 0, bool(f))
-    s += S(C((-20, -60), (-52, -40), (-70, -8), (-50, -12), (-30, -30), (-6, -40)), "#4aa65a", GREEN_D, 7, inner=L("M-40,-52 L-30,-34 M-56,-36 L-44,-20", "#2f7a44", 6))
-    return s + S(E(4, -76, 46, 42), PURPLE, PURPLE_D, 8, (-7, -8)) + mask(p, [(-34, -86), (4, -92), (42, -86), (40, -64), (4, -58), (-32, -64)], -74, dx=4, sc=.82) + g(S(P((0, -9), (60, 0), (0, 9)), "#e7eef8", STEEL_D, 6, (0, -3)), 48, -70, 1) + "".join(L(f"M{x},-114 Q{x - 6},-134 {x + 8 * (1 if x > 4 else -1)},-142", PURPLE_D, 6) for x in (-10, 18))
-foe("mire_dartfly", feet=None, gait="fly", fly=36, atk="shoot", body=dartfly, shw=36)
+foe("mire_shellback", feet=None, gait="slide", atk="slash", hr=0, body=mire_sand.snail, R=mire_sand.club, Rrot=mire_sand.CLUB_A, Rat=mire_sand.CLUB_AT, shw=80)
+foe("mire_dartfly", feet=None, gait="fly", fly=36, atk="shoot", body=mire_sand.dartfly, shw=36)
 def eel(p):
     w = 6 * p.wing; s = S(C((-10, -20), (-44, -18), (-70, -40), (-104, -46), (-92, -26), (-104, -4), (-66, -8), (-30, 8), (24, 6), (34, -14)), "#4fb8a8", MID, 8)
     s += S(C((-30, -4), (-44 + w, -60), (-46, -110), (0, -144), (46, -112), (42, -60), (34, -2)), MI, MID, 8, inner=F(C((-16, 6), (-20, -50), (10, -56), (30, -40), (28, 6)), MIL))
@@ -99,8 +82,7 @@ def wraps(p):
     return S(C((-40, -110), (-78, -128), (-104, -118), (-86, -106), (-100, -90), (-70, -94), (-40, -96)), "#f3e4c0", "#4a3a26", 7) + s + S(R(-54, -112, 108, 14, 6), GOLD, GOLD_D, 6, (0, -4)) + S(E(0, -105, 8), "#55b8f0", "#14406c", 5, (-2, -2)) + mask(p, [(-44, -90), (0, -94), (46, -88), (44, -66), (0, -60), (-44, -68)], -77, mouth=(0, -56, 18))
 def pot(sn=True): return S(C((-18, -40), (-28, -18), (-22, 8), (0, 16), (22, 8), (28, -18), (18, -40)), "#e07a35", "#6e2408", 7, (-6, -7), inner=F(R(-40, -20, 80, 10, 0), "#55d6ff")) + S(R(-20, -48, 40, 12, 5), "#ffb057", "#6e2408", 6, (0, -4)) + (S(C((-4, -46), (-10, -62), (4, -74), (16, -66), (6, -60), (8, -46)), "#8fdc5a", GREEN_D, 6) if sn else "")
 foe("sand_mummy", hc="#f3e4c0", hr=14, atk="throw", body=wraps, R=g(pot(), 0, -10), Rrot=8, Rat=(68, -46), Lat=(-58, -44))
-def jug(s_=1): return g(S(C((-30, -52), (-46, -18), (-34, 26), (0, 38), (34, 26), (46, -18), (30, -52)), "#f0b45a", "#6e3f12", 9, (-8, -9), inner=F(R(-60, -14, 120, 14, 0), "#55c4f0") + L("M-50,-7 L-36,-14 L-22,0 L-8,-14 L6,0 L20,-14 L34,0 L48,-14", "#2f7fc4", 5)) + S(R(-36, -66, 72, 18, 7), "#d8433f", RED_D, 8, (0, -5)), 0, 0, s_)
-foe("sand_golem", scale=1.4, big=True, heavy=1, size=(1.05, 1), feet="#c98a3c", footw=26, hr=0, atk="slam", body=lambda p: S(C((-50, -10), (-58, -70), (-30, -104), (30, -104), (58, -70), (50, -10)), "#f0b45a", "#6e3f12", 9, inner=L("M-34,-30 l16,12 l-6,16 M40,-64 l-14,8 l4,14", "#b8803a", 6)) + S(star(4, 20, 9, cx=0, cy=-50), "#6fe0ff", "#14406c", 6, (-3, -4)) + S(R(-36, -150, 72, 54, 14), "#f0b45a", "#6e3f12", 8) + mask(p, [(-28, -134), (0, -138), (30, -134), (28, -110), (0, -106), (-28, -110)], -121, sc=.72, mouth=(0, -106, 14)), hat=S(R(-48, -166, 96, 20, 8), "#d8433f", RED_D, 8, (0, -6)) + S(P((-24, -166), (24, -166), (0, -196)), "#55c4f0", "#14406c", 7), hatAt=(0, -150), R=jug(.86), Rat=(86, -46), Rrot=0, L=jug(.86), Lat=(-86, -46), shw=96)
+foe("sand_golem", scale=1.4, big=True, heavy=1, feet="#c98a3c", footw=29, hr=0, atk="slam", body=mire_sand.golem, R=mire_sand.golem_hand(True), Rat=(91, -56), Rrot=mire_sand.REST_R, L=mire_sand.golem_hand(False), Lat=(-92.5, -58), shw=104)
 def scorp(p):
     s = legs4(p, (-66, -36, -6, 24), "#c7303c", RED_D, 24, 14, 8); c = "#e8433f"; sw = 5 * p.wing + (26 if p.mouth > .8 else 0)
     t = [(-70, -34), (-112, -52), (-126, -96), (-100 + sw * .5, -134), (-60 + sw, -146)]
@@ -286,15 +268,7 @@ def bmaw(p, y, w, teeth=6, h0=10, h1=62): return maw(p, 0, y, w, h0, h1, teeth)
 
 # Redthorn Boar
 BR = "#9a5638"
-def malletR(p):
-    s = S(R(-13, -150, 26, 250, 9), "#8a4b2a", "#3a1a10", 9, (-7, 0)) + S("M-92,-236 Q0,-262 92,-236 Q104,-186 92,-136 Q0,-112 -92,-136 Q-104,-186 -92,-236Z", "#d08a48", "#3a1a10", 11, (-6, -16), inner=L("M-100,-206 H100 M-100,-170 H100", "#a9662f", 6))
-    return s + "".join(S(R(x - 14, -250, 28, 128, 6), "#8d9bb8", "#2c3550", 8, (-6, 0)) for x in (-60, 60))
-def boarhead(p):
-    s = ear2(BR, BI) + skullhead(BR, BI, F(C((-70, -440), (-40, -380), (0, -350), (40, -380), (70, -440)), "#7a3f30")) + bigface(p, -318)
-    if p.mouth: s += bmaw(p, -196, 52)
-    s += S(C((0, -296), (52, -284), (66, -248), (44, -216), (0, -208), (-44, -216), (-66, -248), (-52, -284)), "#ef9a86", BI, 9, (-8, -10), inner=F(E(-20, -254, 11, 16), "#7c2f36") + F(E(20, -254, 11, 16), "#7c2f36"))
-    t = S("M50,-226 C80,-200 128,-222 130,-318 C166,-262 158,-164 92,-160 C60,-160 38,-190 50,-226Z", "#fff2cc", "#5a3a22", 9, (-8, -8), "#e6c98c"); return s + t + g(t, flip=True) + bcrown()
-boss("thorn_boar", BR, BI, lambda p: belt(), malletR, None, boarhead, ("slam", 11, 4, [170, 170, 170, 170, 70, 70, 70, 70, 80, 110, 180]), behind=lambda p: bcape("#c72f3e", "#4b0f1c") + mane("#f0483f", "#4b0f1c"))
+boss("thorn_boar", BR, BI, None, None, None, None, ("slam", 11, 4, [170, 170, 170, 170, 70, 70, 70, 70, 80, 110, 180])); H["thorn_boar"]["full"] = thorn.boar      # drawn after a concept of its own
 
 # Gnash the Maw: crocodile captain
 GN, GND = "#4aa65a", "#0f3322"

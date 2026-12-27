@@ -11,7 +11,7 @@ H = [f"hero_{h}_f{f}" for f in (1, 2, 3, 4) for h in "knight axe blade bow mage 
 a = Image.new("RGB", (2100, 980), (134, 186, 88)); [put(a, h, "idle", 0, 105 + i % 10 * 208, 220 + i // 10 * 240) for i, h in enumerate(H)]; a.save(OUT / "heroes.png")
 a = Image.new("RGB", (2100, 1500), (134, 186, 88)); [put(a, m, "idle", 0, 110 + i % 11 * 188, 200 + i // 11 * 235, .92) for i, m in enumerate(M)]; [put(a, m, "idle", 0, 160 + i * 295, 1440, .82) for i, m in enumerate(B)]; a.save(OUT / "monsters.png")
 # one picture per unit for the page, so that a new drawing of one unit does not mark all the others as changed
-HF = [(f.size, dx, dy) for f, dx, dy in (frame(q, "idle", 0) for q in H)]; HB = [round(max(v)) + 8 for v in zip(*((-dx, -dy, w + dx, h + dy) for (w, h), dx, dy in HF))]      # all heroes in one frame, so the forms keep their sizes
+HF = [(f.size, dx, dy) for f, dx, dy in (frame(q, "idle", 0) for q in H)]; HB = [max(q, round(max(v)) + 4) for q, v in zip((119, 184, 189, 38), zip(*((-dx, -dy, w + dx, h + dy) for (w, h), dx, dy in HF)))]      # all heroes in one frame, so the forms keep their sizes; it only grows when one no longer fits, or all pictures would count as changed
 def single(uid):
     f, dx, dy = frame(uid, "idle", 0); l, t, r, b = HB if uid.startswith("hero_") else (16 - dx, 16 - dy, f.width + dx + 16, f.height + dy + 16); im = Image.new("RGBA", (round(l + r), round(t + b))); x, y = l, t; im.paste(f, (round(x + dx), round(y + dy)), f); (OUT / "units").mkdir(exist_ok=True); im.save(OUT / f"units/{uid}.png")
 [single(q) for q in H + M + B]

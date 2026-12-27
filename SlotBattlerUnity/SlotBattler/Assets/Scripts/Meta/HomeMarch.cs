@@ -32,6 +32,7 @@ namespace SB
 
         public override Texture mainTexture => atlas;
         Rect area;
+        internal double Way => way;
         double way;                 // walked so far, in units of the road
         float travel;               // the same within the loop of the verge
         // On a tall page the rows are further apart: the picture of the road runs `dense` times as fast, so its pebbles stay round.
@@ -43,6 +44,8 @@ namespace SB
             raycastTarget = false;
             atlas = Art.Tex("Home/March/" + theme);
             SetAllDirty();
+            // The page is rebuilt while it shows (energy spent, a reward): the first Update comes a frame late, the road would flash its start.
+            Sample(Time.unscaledTimeAsDouble);
         }
 
         void Update() => Sample(Time.unscaledTimeAsDouble);

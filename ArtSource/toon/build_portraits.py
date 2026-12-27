@@ -9,7 +9,7 @@ on a solid egg that is turned (yaw), nodding (pitch) and tilted (roll). What tur
 import math, re, sys, pathlib
 from PIL import Image, ImageDraw
 from kit import *
-import weapons as W, crest, nyx
+import weapons as W, crest, nyx, pip_art
 W_, H_ = 219, 196          # the window of a card on a 9:16 phone, in screen pixels; drawings have their origin in the middle of it
 TALL, TX = 228, 4 / 3       # height of the files (cards are higher on tall phones: more is seen above) and texels per screen pixel
 
@@ -260,18 +260,8 @@ def bow():
 # ------------------------------------------------------------------ PIP: what does this one do?
 @art
 def mage():
-    e = Egg(-18, 44, 80, 200, 16, 4, -6); hr, hs = "#8a4b2a", "#4a2415"; bl, bd = "#3b66d9", "#14204f"
-    b = S(e.body(), SKIN, INK, 8, inner=F(e.band(-42, 40), bl) + F(e.band(-42, -34), GOLD))
-    b += S(C((-88, -8), (-56, -14), (-56, 24), (-64, 52), (-84, 58), (-98, 30)), hr, hs, 7, (-5, -6), inner=L("M-74,4 Q-73,28 -82,44", dark(hr, .8), 6))
-    b += eye(e, -1, -82, sl=8, h=20, w=41) + eye(e, 1, -83, sl=13, h=18, w=39)
-    b += S(e.w("M-14,-60 C2,-54 22,-55 38,-66 C38,-48 24,-38 12,-38 C-2,-39 -13,-48 -14,-60Z"), "#7c2f36", "#5a2413", 6, (0, 0), inner=F(e.w("M-20,-70 H46 V-56 H-20Z"), "#fffdf2") + F(e.w(O(14, -38, 12, 6)), "#ff7d86"))
-    fr = S(e.w("M-54,-90 C-44,-86 -34,-90 -28,-99 C-18,-88 -2,-90 6,-100 C18,-90 34,-94 42,-103 L56,-96 V-126 H-54Z", 1.03), hr, hs, 7, (-5, -7))
-    cone = S(C((-60, -40), (-58, -72), (-76, -88), (-108, -78), (-100, -108), (-52, -128), (0, -118), (34, -84), (50, -44)), bl, bd, 8, (-9, -9), inner=L("M-60,-108 Q-38,-100 -34,-76", "#2c4cad", 7)) + S(E(-108, -74, 15), GOLD, GOLD_D, 6)
-    band = S(C((-66, -28), (-62, -58), (0, -68), (50, -60), (56, -34), (0, -34)), GOLD, GOLD_D, 7, (-5, -5)); star_ = g(W.S(star(5, 23, 11), GOLD_L, GOLD_D, 6, (-3, -3)), -10, -84, 1, -8)
-    brim = S(C((-116, -8), (-70, -40), (0, -50), (64, -46), (106, -26), (62, -20), (0, -22), (-62, -8)), "#4c7bf0", bd, 8, (0, -7))
-    orb = W.staff(W.claw() + W.orb("#55d6ff", "#10527c", 27), n=70)
-    stf = g(orb.replace(glow(0, 0, 27 * 2.1, "#55d6ff"), glow(0, 0, 38, "#c8f4ff", .25)), 88, 92, .84, 4)
-    return b + fr + cone + band + star_ + brim + hold(stf, SKIN, .85, 4, 88, 76)
+    o = pip_art.bust(1)      # the bust of the cut-ins (pip_art.py) with a wide grin
+    return g("".join(o[k] for k in ("under", "body", "joy", "hair", "hat")), 0, 32, .86) + hold(g(pip_art.px(pip_art.claw_staff(), 800, 640, 2.9), 82, 76), SKIN, .95, 4, 82, 76)
 
 
 def _bow():

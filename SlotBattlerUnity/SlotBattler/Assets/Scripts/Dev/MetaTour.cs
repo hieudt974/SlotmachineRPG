@@ -336,6 +336,13 @@ namespace SB
             var hits = new List<RaycastResult>();
             foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);
             Check("a tap on a marching hero hits no button", !hits.Exists(h => h.gameObject.GetComponentInParent<Button>()));
+            // spending energy rebuilds the page: the new road and team go on where the old ones were, in the very same frame
+            yield return Wait(0.3f);
+            var before = home.GetComponentInChildren<HomeMarch>(); double way = before.Way; int fresh = 0; bool same = true;
+            Meta.NotifyChanged();
+            foreach (var m in home.GetComponentsInChildren<HomeMarch>()) if (m != before) { fresh++; same &= Math.Abs(m.Way - way) < 32.5 * 0.2; }
+            Check("a rebuilt page does not move the road", fresh == 1 && same && way > 32.5 * 0.2, "walked " + way);
+            Check("a rebuilt page does not reset the steps", home.partyImages[1].uvRect == HomeScreen.WalkUv(HomeScreen.WalkFrame, 1));
             Button Fps() { foreach (var b in Top.root.GetComponentsInChildren<Button>()) if (b.transform.parent.name == "fpsToggle") return b; return null; }
             Tap("settings", Named("settings")); yield return Wait(0.4f);
             Check("no FPS at first", !UnityEngine.Object.FindFirstObjectByType<FpsCounter>());
