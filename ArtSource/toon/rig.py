@@ -74,7 +74,7 @@ def draw(u, p):
     R, L: what the hands hold, drawn at the hand; Rat, Lat: hand places; Ratback, Latback: the same seen from behind; Rrot, Lrot: rest turn; Rback/Lback: behind the body
     feet: colour or None; hc: hand colour; hr: hand radius; size: (sx, sy) of the body; fly: height above the ground"""
     call = lambda v: v(p) if callable(v) else (v or "")
-    if "full" in u: return u["full"](p)
+    if "full" in u: return u["full"](p, u) if "cfg" in u else u["full"](p)      # cfg: enemies/roster.py
     if p.clip == "whirl": return whirling(u, p, call)
     sx, sy = u.get("size", (1, 1)); fly = u.get("fly", 0); fw = u.get("footw", 22)
     s = "" if u.get("noshadow") else f'<ellipse cx="3" cy="0" rx="{u.get("shw", 54 * sx) * (1 - min(.35, -p.y / 160) if p.y < 0 else 1):.1f}" ry="14" fill="#1d2a38" opacity=".26"/>'

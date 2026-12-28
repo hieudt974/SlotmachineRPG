@@ -243,6 +243,9 @@ foe("sum_tentacle", scale=1.3, feet=None, noshadow=1, gait="slide", atk=tentacle
 # ================================================================== bosses, seen from the front: bosses.py
 H.update(bosses.BOSSES)                # the Sun Tyrant; the drawings of the other six are the old ones (2026-12-27) ...
 H.update(boss7.BOSSES)                 # ... replaced on 2026-12-28 by the rounder concept without fingers. Take this line away to get them back
+# ================================================================== monsters and elites, seen from the front since 2026-12-29: enemies/roster.py
+from enemies import roster
+roster.install(H)                      # takes scale, gait, attack and shadow from the entries above and replaces the drawing. Without this line the old ones come back
 # their colours, for the fortresses of the home march (vista.py)
 BI, BR = "#2a1216", "#9a5638"
 GN, GND = "#4aa65a", "#0f3322"

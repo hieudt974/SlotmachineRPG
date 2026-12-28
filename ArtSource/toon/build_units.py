@@ -33,10 +33,11 @@ def clips(u, name):
     return c
 
 HIT = ART.parent / "Config/hitboxes.csv"
-def hit_of(im, at_y, ppu):
-    """the circle that is hit in battle, in tiles: on the middle of the drawn body (no weapon, no shadow), as wide as body and height on average. Wings do not count beyond the height"""
+def hit_of(im, at_y, ppu, fixed=None):
+    """the circle that is hit in battle, in tiles: on the middle of the drawn body (no weapon, no shadow), as wide as body and height on average. Wings do not count beyond the height.
+    fixed: a radius that stays as the game was balanced with it (enemies/roster.py)"""
     b = im.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox(); w, h = (b[2] - b[0]) / ppu, (b[3] - b[1]) / ppu
-    return round((at_y - (b[1] + b[3]) / 2) / ppu, 2), round((h + min(w, h)) / 4, 2)
+    return round((at_y - (b[1] + b[3]) / 2) / ppu, 2), fixed or round((h + min(w, h)) / 4, 2)
 def save_hits(new):
     old = dict((r[0], r[1:3]) for r in (l.split(",") for l in HIT.read_text(encoding="utf8").splitlines()[1:]) if len(r) > 2) if HIT.exists() else {}
     old.update({k: (f"{y:g}", f"{r:g}") for k, (y, r) in new.items()})
@@ -50,7 +51,7 @@ def hits():
     """python build_units.py hitbox: only measures the bodies (all units, 10 s)"""
     ppu = lambda u: 64 if u.get("boss") else 80
     G = [dict(name=n, svgs=[draw({**bare(u), "noshadow": 1}, Pose())], k=ppu(u) / TILE * u.get("scale", 1), reach=(700, 800, 1000, 300) if u.get("boss") else (420, 480, 520, 230)) for n, u in U.items()]; render_tight(G)
-    save_hits({g["name"]: hit_of(g["ims"][0], g["at"][1], ppu(U[g["name"]])) for g in G}); print(len(G), "hit circles")
+    save_hits({g["name"]: hit_of(g["ims"][0], g["at"][1], ppu(U[g["name"]]), U[g["name"]].get("hit")) for g in G}); print(len(G), "hit circles")
 
 def symbol(im, x0, sx, N=164, m=9):
     """slot symbol: the whole head in the middle of the cell. The FACE is centred, not the outline: feathers, hat tips and knots
@@ -92,12 +93,12 @@ def main():
         side = -(-(max(a1 - a0, b1 - b0) + 2 * KI) // (KI * 4)) * KI * 4; px, py = a0 - (side - (a1 - a0)) // 2, b1 + KI - side; st = Image.new("RGBA", (side * len(ib), side))
         for q, im in enumerate(ic["ims"]): st.paste(im.crop((px, py, px + side, py + side)), (q * side, 0))
         save(st, ART / f"Units/{n}_icon.png")
-        it = dict(id=n, big=bool(u.get("big")), fw=fw, fh=fh, cols=1, ppu=j["ppu"], scale=1.0, pivotX=ox / fw, pivotY=1 - oy / fh, topPx=round(bd["at"][1] - b[1]), halfWidthPx=round((b[2] - b[0]) * .42), icon=side // KI, iconK=KI,
+        it = dict(id=n, big=bool(u.get("big")), fw=fw, fh=fh, cols=1, ppu=j["ppu"], scale=1.0, pivotX=ox / fw, pivotY=1 - oy / fh, topPx=u.get("top") or round(bd["at"][1] - b[1]), halfWidthPx=round((b[2] - b[0]) * .42), icon=side // KI, iconK=KI,
                   iconBox=[(a0 - px) // KI, (b0 - py) // KI, -(-(a1 - px) // KI), -(-(b1 - py) // KI)], iconFoot=[(ic["at"][0] - px) / KI, (ic["at"][1] - py) / KI], rects=rects)
         if u.get("boss"): it["front"] = True
         at = 0
         for c, v in j["clips"].items(): it[c] = dict(start=at, count=v, fps={"idle": 7, "walk": 9 if u.get("boss") else 13}.get(c, 0)); at += v
-        it["hit"] = hit_of(bd["ims"][0], bd["at"][1], j["ppu"])
+        it["hit"] = hit_of(bd["ims"][0], bd["at"][1], j["ppu"], u.get("hit"))
         if u.get("boss"): it["skill"].update(hit=u["skill"][2], ms=u["skill"][3])
         items[n] = it
         if "face" in j:
