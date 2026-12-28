@@ -11,6 +11,7 @@ namespace SB
     {
         const float MinH = 523f;           // page height of a 9:16 phone, grid pixels
         public const float Top = 44f;      // the scene's row under the top bar
+        const float BtnW = 140f, BtnH = 58f, BtnGap = 40f / 3f;
 
         /// The scene's row at the upper edge of the screen, behind the currencies.
         public static float Head(HomeScreen home, float scale = 1f) => Top - (home ? home.PageTop : 150f) / 3f / scale;
@@ -24,7 +25,7 @@ namespace SB
             float gh = box.sizeDelta.y / 3f;
             var pool = Pool();
             var star = Db.Hero("H_BLADE"); if (!pool.Contains(star)) star = pool[0];
-            float my = MachineY(gh), end = gh + Top, head = Head(home, box.localScale.y), payY = end - 155f;
+            float my = MachineY(gh), end = gh + Top, head = Head(home, box.localScale.y);
             PxCanvas.Make(box, 0, 0, 360, gh, p =>
             {
                 float t = PxCanvas.Now;
@@ -32,12 +33,13 @@ namespace SB
                 MetaScene.Tent(p, t, head, end, my - 82f);
                 MetaScene.Awnings(p, t, head);
                 MetaScene.Machine(p, MetaScene.MachineX, my, t, -1f, SummonTier.Blue, star, pool, Save.D.summonSinceRare);
-                PayTable(p, payY);
             });
-            var b1 = SummonBtn(box, home, 1, "btn_blue"); b1.Px(5, gh - 65f, 173, 62);
-            var b10 = SummonBtn(box, home, 10, "btn_yellow"); b10.Px(182, gh - 65f, 173, 62);
-            var tag = UI.Panel(b10.transform, "btn_red", false, "tag").Px(107, -9, 66, 20);
-            UI.Label(tag.transform, "JACKPOT", 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true).Fill(4, 6, 4, 0);
+            // the two buttons stand on the carpet, a little above the middle of the floor
+            float floor = my + 336f - Top, by = Mathf.Round(floor + 0.47f * (gh - floor) - BtnH / 2f), bx = 180f - BtnGap / 2f - BtnW;
+            var b1 = SummonBtn(box, home, 1, "btn_blue"); b1.Px(bx, by, BtnW, BtnH);
+            var b10 = SummonBtn(box, home, 10, "btn_yellow"); b10.Px(bx + BtnW + BtnGap, by, BtnW, BtnH);
+            var tag = UI.Panel(b10.transform, "btn_red", false, "tag").Px(90, -11, 54, 17);
+            var tl = UI.Label(tag.transform, "JACKPOT", 2, Pal.Yellow, TextAnchor.MiddleCenter, true, true); tl.size = 26f; tl.Fill(2, 4, 2, 0);
             home.tutSummonBtn = b1.RT();
         }
 
@@ -49,32 +51,10 @@ namespace SB
             return r;
         }
 
-        static readonly string[] Rates = { "85%", "15%", "every 10th" };
-        static void PayTable(PxCanvas p, float y)
-        {
-            int left = Mathf.Clamp(10 - Save.D.summonSinceRare, 1, 10);
-            p.Nine("panel_dark", 2, y, 356, 88);
-            p.Text(left == 1 ? "Jackpot on the next summon!" : "Jackpot in " + left + " summons", 13, y + 18, 13.5f, Pal.Yellow);
-            if (left > 1) p.Text("Shards raise your heroes' stars", 347, y + 18, 11.5f, Pal.Cream, 2);
-            for (int i = 0; i < 3; i++)
-            {
-                var k = SummonTier.All[i]; float x = 10 + i * 114;
-                p.Nine(k.card, x, y + 25, 112, 56);
-                for (int j = 0; j < 3; j++)
-                {
-                    bool on = j < k.reels;
-                    p.Rect(x + 9 + j * 15, y + 34, 13, 15, Pal.Ink); p.Rect(x + 10 + j * 15, y + 35, 11, 13, on ? k.c[4] : Pal.Slate);
-                    if (on) p.Mid(PxCanvas.Of("s/helmet"), x + 15.5f + j * 15, y + 41.5f, 0.7f, 1f, k.c[0]);
-                }
-                p.Text(k.souls + (k.souls > 1 ? " Shards" : " Shard"), x + 58, y + 46, 13, Color.white);
-                p.Text(Rates[i], x + 56, y + 69, 13, k.c[4], 1);
-            }
-        }
-
         static Button SummonBtn(Transform parent, HomeScreen home, int n, string sprite)
         {
             var b = UI.Btn(parent, sprite, null, () => DoSummon(home, n));
-            UI.Label(b.transform, "SUMMON x" + n, 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 7, 165, 25);
+            var l = UI.Label(b.transform, "SUMMON x" + n, 4, Color.white, TextAnchor.MiddleCenter, true, true); l.size = 48f; l.Px(2, 6.5f, BtnW - 4f, 25);
             Price(b.transform, n, 54f);
             return b;
         }
@@ -306,7 +286,7 @@ namespace SB
             }).Px(star ? 14 : 99, y, 162, 60);
             UI.Label(again.transform, "AGAIN", 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 6, 154, 24);
             SummonPage.Price(again.transform, 1, 54f);
-            if (star) UI.Btn(end, "btn_green", "STAR UP", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, hero.id); }, 4).Px(184, y, 162, 60);
+            if (star) UI.Btn(end, "btn_green", "STAR UP", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, hero.id, HeroDetailPopup.TabStar); }, 4).Px(184, y, 162, 60);
             Rise(end);
         }
 
@@ -405,7 +385,7 @@ namespace SB
                     if (ns > 0) cost.Add(MetaArt.ShardChip(row.transform, d, s.souls + "/" + ns, Color.white));
                     if (nm > 0) cost.Add(MetaArt.Chip(row.transform, MetaUi.MedalIcon(d.role), Meta.Medals(d.role) + "/" + nm, Color.white));
                     MetaUi.Row(cost, 12f, 0f, 0.5f, 201f * 3f, 0f);
-                    var go = UI.Btn(row.transform, "btn_yellow", "GO", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, d.id); }, 3).Px(262, 4, 62, 28);
+                    var go = UI.Btn(row.transform, "btn_yellow", "GO", () => { var h = home; p.Close(); HeroDetailPopup.Show(h, d.id, HeroDetailPopup.TabStar); }, 3).Px(262, 4, 62, 28);
                     go.LabelOf().Fill(4, 12, 4, 4);
                 }
             }

@@ -1,6 +1,6 @@
 """Nyx in battle since 2026-12-28 (concept Concept/Nyx_v03_round): her four forms on the egg body of the other heroes, in units of the rig (feet at 0, 0).
-Colours, eyes, dagger, scythe and crown come from nyx.py. The home march, all icons (icon, face, slot symbol, shard, card) and the cut-ins still show the drawings
-of nyx.py, as the user asked: heroes.py hands those over as `ui`. After a change: build_units.py hero_blade"""
+Colours, eyes, dagger, scythe and crown come from nyx.py. Icon, face, slot symbol and shard show these drawings too. Only the home march (`march` in heroes.py) and
+the cut-ins still use nyx.py. After a change: build_units.py hero_blade, build_ui.py icons shard_blade"""
 import nyx
 from kit import *
 from nyx import INK_, WINE, HOOD, LIT, SHADE, PINK, ROSE, CRIM, CAT, CAT_S, CAT_I

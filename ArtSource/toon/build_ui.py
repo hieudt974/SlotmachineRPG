@@ -35,6 +35,17 @@ def corners(c, o, ticks=False):
 
 if "ui" in part:
     for n, c in dict(btn_blue="#3f9bf5", btn_green="#5bc93f", btn_grey="#7c86ab", btn_red="#f0504a", btn_yellow="#ffb52e").items(): both(n, 48, 48, button(c))
+    # the slot panel (take E2 of battlehud_lab.py): the Bomb's button, the nudge arrows' plates, a round count, soft light behind the machine; shade of the top bar and the dark plate of the hearts on the gate
+    add("UI/Field/btn_tool.png", 48, 48, button(NAVY2)); add("UI/Field/btn_flat.png", 48, 48, rr(0, 0, 48, 48, 8, "#ffffff"))
+    for n, c in (("badge_num", "#f0504a"), ("badge_off", "#7c86ab")): add(f"UI/Field/{n}.png", 18, 18, F(E(9, 9, 8.9), INK) + F(E(9, 9, 7.3), c))
+    add("UI/Field/slot_glow.png", 64, 64, '<radialGradient id="slotglow"><stop offset="0" stop-color="#7d5fd6"/><stop offset="1" stop-color="#7d5fd6" stop-opacity="0"/></radialGradient><circle cx="32" cy="32" r="32" fill="url(#slotglow)"/>')
+    add("UI/Field/top_shade.png", 4, 48, '<linearGradient id="topshade" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><rect width="4" height="48" fill="url(#topshade)"/>')
+    # boss alert: a white horned head on a dark diamond with a red rim, and the plain diamond that spreads behind it (tinted in the game)
+    def dia(r): return P((0, -r), (r, 0), (0, r), (-r, 0))
+    horn = "M-41,0 C-60,-14 -64,-40 -49,-60 C-49,-42 -38,-32 -16,-31Z"; head = "M0,-35 C28,-35 45,-17 45,4 C45,21 34,28 25,31 C20,39 10,40 0,40 C-10,40 -20,39 -25,31 C-34,28 -45,21 -45,4 C-45,-17 -28,-35 0,-35Z"; eye = P((-31, -9), (-7, 5), (-12, 15), (-25, 14))
+    devil = "".join(g(L(horn, INK, 11), 0, 0, 1, 0, f) for f in (False, True)) + L(head, INK, 11) + "".join(g(F(horn, "#ffffff"), 0, 0, 1, 0, f) for f in (False, True)) + F(head, "#ffffff") + "".join(g(F(eye, INK) + L(eye, INK, 3), 0, 0, 1, 0, f) for f in (False, True))
+    add("UI/Field/boss_alert.png", 152, 152, g(L(dia(65), INK, 14) + L(dia(65), RED, 8) + F(dia(62), "#3a1226") + L(dia(53), "#5e1a30", 2) + g(devil, 0, 5, .92), 76, 76)); add("UI/Field/boss_ring.png", 152, 152, g(L(dia(65), "#ffffff", 5), 76, 76))
+    add("UI/Field/gate_plate.png", 32, 32, F(E(16, 16, 15.8), "#ffffff"))
     both("panel_dark", 48, 48, panel(NAVY, NAVY2)); both("panel_inset", 48, 48, panel(WELL, "#1f2347", r=9, lip="#363d7c")); both("panel_wood", 48, 48, panel("#7a4fd0", "#9a72ea", lip="#6640b4")); both("panel_parchment", 48, 48, panel("#fff4dc", "#ffffff", lip="#ecd6ab"))
     both("tooltip", 48, 48, panel("#fff4dc" if False else "#343b78", "#6a77cc", r=9)); both("tab_off", 48, 48, panel("#39418a", "#4a55a4", r=9)); both("tab_on", 48, 48, panel("#6f7ee8", "#a5b2ff", r=9, lip="#5a68c8")); both("skill_row", 48, 48, panel(NAVY, "#8f9bf0", lip="#3f4990"))
     both("bar_bg", 24, 24, rr(0, 0, 24, 24, 7, INK) + rr(1.8, 1.8, 20.4, 20.4, 5.4, "#3a3f6c")); both("bar_fill_white", 16, 16, rr(0, 0, 16, 16, 4.6, "#d6d6dc") + rr(0, 0, 16, 11, 4.6, "#ffffff"), ("UI/",))
@@ -69,11 +80,12 @@ if "ui" in part:
     both("slot_joker", 48, 48, g(Q.JOKERFACE(), 24, 30, .235)); both("slot_arrow", 24, 20, S(P((8, 1.6), (16, 1.6), (16, 7), (22, 7), (12, 18.4), (2, 7), (8, 7)), "#fff", INK, 2.6, (0, -1.6), "#c9d6f2"), ("UI/", "UI/Field/")); add("UI/slot_bomb.png", 24, 24, g(Q.I["bomb"], 12, 12, .23))
     for n, c, o, t in (("swap", "#5affc8", "#0f5a4a", False), ("target", "#ff5f5a", RED_D, True), ("win", "#ffd23f", GOLD_D, False)): add(f"UI/Field/slot_{n}.png", 48, 48, corners(c, o, t))
     both("slot_lever_up", 44, 110, lever(False)); both("slot_lever_down", 44, 110, lever(True))
-    fr = "M8,0 H182 Q190,0 190,8 V182 Q190,190 182,190 H8 Q0,190 0,182 V8 Q0,0 8,0Z M20,20 V170 H170 V20Z"
-    def ring(d0, r0, d1, r1, c): return f'<path fill-rule="evenodd" fill="{c}" d="{R(d0, d0, 190 - 2 * d0, 190 - 2 * d0, r0)} {R(d1, d1, 190 - 2 * d1, 190 - 2 * d1, r1)}"/>'
-    bulbs = "".join(F(E(x, y, 3.9), GOLD_D) + F(E(x, y, 2.7), c) + F(E(x - .8, y - .9, .9), "#fff") for i, (x, y) in enumerate([(27 + 17 * k, q) for k in range(9) for q in (10.6, 179.4)] + [(q, 27 + 17 * k) for k in range(9) for q in (10.6, 179.4)]) for c in (("#fff3b0", "#ffcf3f")[(i // 2) % 2],))
-    frame = ring(1, 15, 20, 8, INK) + ring(3.6, 13, 17.6, 9, "#c7303c") + ring(3.6, 13, 6.4, 11, "#ff7a6a") + ring(15.4, 9, 18, 8, GOLD) + bulbs + S(star(5, 17, 8, cx=95, cy=13), GOLD, GOLD_D, 3, (-2, -2.6))
-    both("slot_frame", 190, 190, frame)
+    # a slim frame in canvas units: 576 x 612, the window of 480 x 480 at (48, 84). It has no bulbs: RunController.Lamps draws them while the Joker shows off
+    def box(k, c, dy=0): return F(R(48 - k, 84 - k + dy, 480 + 2 * k, 480 + 2 * k, 26 + k * .55), c)
+    rim = R(19, 55, 538, 538, 42); hole = R(48, 84, 480, 480, 26)
+    frame = box(36, INK) + box(29, "#ff7a6a") + clip(rim, box(29, "#d23a44", 6) + rr(19, 585, 538, 20, 0, "#a8283a")) + box(12, GOLD_D) + box(10, GOLD) + box(5, INK)
+    frame = f'<clipPath id="slotwin"><path clip-rule="evenodd" d="M0,0 H576 V612 H0Z {hole}"/></clipPath><g clip-path="url(#slotwin)">{frame}</g>' + g(S(star(5, 34, 16), GOLD, GOLD_D, 7, (-4, -6)), 288, 44)
+    both("slot_frame", 192, 204, g(frame, 0, 0, 1 / 3))
 if "icons" in part:
     for n, s in Q.I.items():
         size = dict(chest_closed=40, chest_open=40, hand=40, key_summon=40, shard=40, bag=40, patrol=32).get(n, 28); v = g(s, 50, 50, .93)
@@ -90,15 +102,22 @@ if "icons" in part:
         for d in ("Cards/", "Cards/Field/"): add(f"{d}{n}.png", 40, 40, g(s, 20, 20, .37))
         if n != "card_generic": add(f"Cards/Field/small_{n}.png", 20, 20, g(s, 10, 10, .185), 6)
 if "home" in part:
-    # one atlas of 1280 x 1280; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
-    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot".split(); s = ""
-    sub = dict(key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"))
-    for i, n in enumerate(names): x, y = i % 6 * 200, i // 6 * 200; s += clip(R(x + 1, y + 1, 198, 198, 0), g(sub.get(n) or Q.I[n], x + 100, y + 100, dict(chest_closed=1.76, patrol=1.76, helmet=1.76, gold=1.8).get(n, 1.86)))      # nothing may run over into the next cell
+    # one atlas of 1280 x 1480; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
+    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot bolt chevron".split(); s = ""
+    BOLT = P((10, -46), (-30, 6), (-4, 6), (-12, 46), (30, -10), (4, -10))
+    sub = dict(chevron=L("M-18,-46 L20,0 L-18,46", INK, 50) + L("M-18,-46 L20,0 L-18,46", "#ffffff", 26), bolt=L(BOLT, INK, 21) + F(BOLT, "#fff27a"), key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"))
+    for i, n in enumerate(names): x, y = i % 6 * 200, i // 6 * 200; s += clip(R(x + 1, y + 1, 198, 198, 0), g(sub.get(n) or Q.I[n], x + 100, y + 100, dict(chest_closed=1.76, patrol=1.76, helmet=1.76, gold=1.8, swords=2.4, bolt=1.6, chevron=1.3).get(n, 1.86)))      # nothing may run over into the next cell
     def plate(c, edge, lip, x, w=200, h=200, r=50): return g(rr(0, 0, w, h, r, INK) + rr(9, 9, w - 18, h - 18, r - 8, lip) + rr(9, 9, w - 18, h - 32, r - 8, edge) + rr(16, 16, w - 32, h - 46, r - 14, c), x, 620)
     s += plate("#6f7ee8", "#a5b2ff", "#4a55a4", 10) + plate(NAVY, NAVY2, "#363d7c", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
     # the floating currencies at (10, 840), 1.5 texels per canvas unit: pill (nine-slice, border 40), round plate of the gear, line beside "CAMP 4"
     s += rr(10, 840, 120, 93, 30, INK) + rr(19, 849, 102, 75, 22, "#262c56") + F(E(210, 900, 60), INK) + F(E(210, 900, 51), "#262c56") + rr(290, 840, 108, 22, 11, INK) + rr(296, 846, 96, 10, 5, "#fff6e0")
-    OUT.append((s, 1280, 1280, "UI/home_atlas.png"))
+    # thick plates of 240 x 240 at (10, 980), take B1 of homenav2_lab.py: BATTLE, the open tab, "Camp 7"; then a white round one, tinted for the shadows
+    def fat(c, edge, lip, x, r, low, gloss, y=980):
+        r, low = r * 1.5, low * 1.5; return g(rr(0, 0, 240, 240, r, INK) + rr(12, 12, 216, 216, r - 10, lip) + rr(12, 12, 216, 216 - low, r - 10, edge) + rr(21, 21, 198, 198 - low, r - 18, c) + (g(F(E(0, 0, 22, 12), "#fff", .8), 60, 50, 1, -28) + F(E(95, 38, 7.5), "#fff", .8) if gloss else ""), x, y)
+    s += fat("#ffb52e", "#ffe08a", "#d9801a", 10, 50, 22, False) + fat("#8a55ea", "#b991ff", "#5a2fae", 270, 40, 18, True) + fat("#ffb52e", "#ffe08a", "#d9801a", 530, 44, 20, True) + rr(790, 980, 160, 160, 79, "#ffffff")
+    # RANK UP in the hero detail and any thick button that cannot be used now, at (10, 1230)
+    s += fat("#5ccb3f", "#a5f08a", "#33862a", 10, 50, 22, False, 1230) + fat("#8089ab", "#b4bbd6", "#565e80", 270, 50, 22, False, 1230)
+    OUT.append((s, 1280, 1480, "UI/home_atlas.png"))
 if "meta" in part:
     sheets = []; x = y = 0; cells = ""
     for i, n in enumerate(Q.small_names):

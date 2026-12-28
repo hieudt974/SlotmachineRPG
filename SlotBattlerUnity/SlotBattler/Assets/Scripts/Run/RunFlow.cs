@@ -488,7 +488,7 @@ namespace SB
         void TutorialOnBattle()
         {
             if (!run.tutorial || run.wave != 1) return;
-            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nA lost wave costs 1 heart!", 210f + Game.I.SafeBottom, 6f);
+            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nA lost wave costs 1 heart!", 275f + Game.I.SafeBottom, 6f);      // above the hearts on the gate
         }
     }
 }

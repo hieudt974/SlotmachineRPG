@@ -1,0 +1,5 @@
+Act as a game Art Director. Compare the generated concept against Image A (art style), Image B (camera) and Image C (identity). Use the Slot Battler Art Style Guide.
+Evaluate at intended mobile battle size and in a crowded lineup, not only at full image resolution.
+Score style 30, camera/orientation 25, silhouette/readability 20, pose/anatomy 15, identity/production 10. Identify any hard-gate failures.
+Return: PASS or REVISE, the 3 most important visible mismatches, exact targeted correction instructions, and what must remain unchanged.
+Do not invent or assert exact angles, alpha transparency or pixel-level properties unless verified.

@@ -1,0 +1,7 @@
+Character: Crocodile pirate boss, compact heavy melee enemy.
+Theme: playful fantasy pirate.
+Signature features: navy pirate hat with a simple skull emblem and compact red three-lobed plume; green crocodile snout with two large readable teeth.
+Weapon: oversized silver hook held in one hand; keep its shape iconic.
+Personality: grumpy and playfully intimidating.
+Pose: grounded combat-ready idle, hook raised at the side.
+Tier: boss.

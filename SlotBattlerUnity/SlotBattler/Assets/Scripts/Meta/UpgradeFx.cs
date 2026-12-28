@@ -125,14 +125,15 @@ namespace SB
         }
         static readonly Color[] papers = { Pal.Red, Pal.Yellow, Pal.Green, Pal.Blue, Pal.Pink, Pal.Purple, Color.white };
 
-        /// A line of numbers that just went up: a glint runs over it and an arrow jumps out on the right. The green behind the numbers is made by Lit.
-        public static void Row(PxCanvas c, float t, Rect r)
+        /// A line of numbers that just went up: a glint runs over it and an arrow jumps up at its lower right corner, where nothing is written. The green behind the numbers is made by Lit.
+        public static void Row(PxCanvas c, float t, Rect r, bool arrow)
         {
             if (t <= 0f || t > 0.95f) return;
             float sweep = Seg(t, 0f, 0.2f);
             if (sweep < 1f) c.Rect(r.x + 4f + (r.width - 22f) * sweep, r.y + 4f, 14f, r.height - 8f, Color.white, 0.6f);
-            float k = 0.7f * Tw.OutBack(Seg(t, 0f, 0.16f)) * (1f - Tw.InCubic(Seg(t, 0.65f, 0.95f)));
-            c.Turn(Up("arrow"), r.xMax + 10f, r.center.y + 5f - 12f * Tw.OutCubic(Seg(t, 0f, 0.5f)), k, k);
+            if (!arrow) return;
+            float k = 0.62f * Tw.OutBack(Seg(t, 0f, 0.16f)) * (1f - Tw.InCubic(Seg(t, 0.65f, 0.95f)));
+            c.Turn(Up("arrow"), r.xMax - 12f, r.yMax - 6f - 9f * Tw.OutCubic(Seg(t, 0f, 0.5f)), k, k);
         }
 
         /// Lights a panel up in green; call it before its texts are made, they stay readable on top.
@@ -155,6 +156,7 @@ namespace SB
         public int star, form0, form1;          // the new number of stars, the look before and after
         public List<Gain> gains;
         public Vector2 heroFrom, shardFrom;     // where the hero stands and the button is: grid pixels of the whole screen
+        public float heroHigh = 98f, heroWide = 75f;     // how large the hero is there: room above the feet and on each side
         public System.Action done;
 
         const float Drop = 0.62f, Hit = 0.95f, Slot = Hit + 0.5f, Rows = Slot + 0.3f, Leave = 0.26f, AutoClose = 6f;
@@ -274,7 +276,7 @@ namespace SB
         {
             float go = Tw.InOut(Seg(t, 0f, 0.32f)) * (1f - Tw.InOut(leave)), sx = 1f, sy = 1f, lift = 0f;
             Vector2 from = In(heroFrom), p = Vector2.Lerp(from, new Vector2(X, FeetY), go);
-            float height = Mathf.Lerp(98f / k, 150f, go), reach = Mathf.Lerp(75f / k, 150f, go);
+            float height = Mathf.Lerp(heroHigh / k, 150f, go), reach = Mathf.Lerp(heroWide / k, 150f, go);
             if (u < 0f)
             {
                 float shake = 3f * Seg(t, 0.3f, Hit); p.x += Mathf.Sin(t * 88f) * shake;

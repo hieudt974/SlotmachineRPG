@@ -16,7 +16,7 @@ shard = tuple(map(int, A1[6:].split("/"))) if A1.startswith("shard=") else None
 flt = A1.split(",") if A1 and not shard and A1 not in ("merge", "hitbox") else sys.argv[2].split(",") if shard and len(sys.argv) > 2 else None
 mf = ART / "units.json"
 U = {**{"hero_" + k: v for k, v in heroes.H.items()}, **{("" if k.startswith("sum_") else "mon_") + k: v for k, v in foes.H.items()}}
-ui_ = lambda u: u.get("ui", u)      # a hero whose icons and home march still show another drawing (Bo: heroes.old_bo)
+walker = lambda u: u.get("march", u)      # a hero whose home march still shows another drawing (heroes.old_bo, heroes.old_nyx); icons, faces and slot symbols are the hero of the battle
 bare = lambda u: {k: v for k, v in u.items() if k not in ("R", "L", "hc", "over", "tail")}
 
 def clips(u, name):
@@ -67,10 +67,10 @@ def bust(im, x0, sx, N=144, m=3):
     s = min((N / 2 - m) / max(ax, f.width - ax), (N - m) / f.height, 1)
     q = f.resize((round(f.width * s), round(f.height * s)), Image.LANCZOS); o = Image.new("RGBA", (N, N)); o.paste(q, (round(N / 2 - ax * s), N - q.height)); return o
 
-def save_face(n, u, g): save(pad4(bust(g["ims"][0], g["at"][0], ui_(u).get("size", (1, 1))[0])), ART / f"Units/{n}_face.png")
+def save_face(n, u, g): save(pad4(bust(g["ims"][0], g["at"][0], u.get("size", (1, 1))[0])), ART / f"Units/{n}_face.png")
 
 def faces():
-    G = [dict(name=n, svgs=[bust_svg(ui_(u))], k=1.5, reach=(420, 480, 520, 230)) for n, u in U.items() if n.startswith("hero_")]; render_tight(G, workers=3)
+    G = [dict(name=n, svgs=[bust_svg(u)], k=1.5, reach=(420, 480, 520, 230)) for n, u in U.items() if n.startswith("hero_")]; render_tight(G, workers=3)
     for g in G: save_face(g["name"], U[g["name"]], g)
     print(len(G), "faces")
 
@@ -79,9 +79,9 @@ def main():
     for n in names:
         u = U[n]; boss = u.get("boss"); ppu = 64 if boss else 80; k = ppu / TILE * u.get("scale", 1); reach = (700, 800, 1000, 300) if boss else (420, 480, 520, 230); cs = clips(u, n); KI = 3 if n.startswith("hero_") else 2
         def grp(svgs, k, r=reach): G.append(dict(name=n, svgs=svgs, k=k, reach=r)); return G[-1]
-        ik = (.13 if boss else .32 * min(1.25, ui_(u).get("scale", 1))) * KI; v_ = ui_(u); noshadow = u if boss else {**v_, "noshadow": 1}
-        j = dict(n=n, u=u, ppu=ppu, KI=KI, clips={c: len(v) for c, v in cs.items()}, main=grp([draw(u, p) for v in cs.values() for p in v], k), body=grp([draw({**bare(u), "noshadow": 1}, Pose())], k), icon=grp([draw(noshadow, p) for p in rig.idle(v_)], ik))
-        if n.startswith("hero_"): j["face"] = grp([bust_svg(v_)], 1.5); j["symbol"] = grp([draw({**bare(v_), "feet": None, "noshadow": 1, "behind": v_.get("bustback"), "under": None}, Pose())], 1.5) if n.endswith("_f1") else None; j["walk"] = [(g(draw({**v_, "noshadow": 1}, replace(p, back=True)), 216, 252, .967), 432, 288) for p in rig.walk(v_)]
+        ik = (.13 if boss else .32 * min(1.25, u.get("scale", 1))) * KI; noshadow = u if boss else {**u, "noshadow": 1}; v_ = walker(u)
+        j = dict(n=n, u=u, ppu=ppu, KI=KI, clips={c: len(v) for c, v in cs.items()}, main=grp([draw(u, p) for v in cs.values() for p in v], k), body=grp([draw({**bare(u), "noshadow": 1}, Pose())], k), icon=grp([draw(noshadow, p) for p in rig.idle(u)], ik))
+        if n.startswith("hero_"): j["face"] = grp([bust_svg(u)], 1.5); j["symbol"] = grp([draw({**bare(u), "feet": None, "noshadow": 1, "behind": u.get("bustback"), "under": None}, Pose())], 1.5) if n.endswith("_f1") else None; j["walk"] = [(g(draw({**v_, "noshadow": 1}, replace(p, back=True)), 216, 252, .967), 432, 288) for p in rig.walk(v_)]
         jobs.append(j)
     render_tight(G, workers=3 if shard else 5); W = [c for j in jobs for c in j.get("walk", ())]; wi = iter(render(W, workers=3)) if W else None
     print(len(names), "units drawn in %.0fs" % (time.time() - t0)); items = {}
@@ -102,7 +102,7 @@ def main():
         items[n] = it
         if "face" in j:
             save_face(n, u, j["face"])
-            if j["symbol"]: save(pad4(symbol(j["symbol"]["ims"][0], j["symbol"]["at"][0], ui_(u).get("size", (1, 1))[0])), ART / f"Slot/{n[:-3]}.png")
+            if j["symbol"]: save(pad4(symbol(j["symbol"]["ims"][0], j["symbol"]["at"][0], u.get("size", (1, 1))[0])), ART / f"Slot/{n[:-3]}.png")
             w = Image.new("RGBA", (432 * 8, 288))
             for q in range(8): w.paste(next(wi), (q * 432, 0))
             save(w, ART / f"Home/Walk/{n}.png")

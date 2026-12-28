@@ -162,11 +162,8 @@ def pattern(c, c2, icons, W=1080, H=2400, op=.16, step=190):
     return s
 def silhouette(k):
     return dict(star=F(star(5, 46, 22), "#fff"), sword=F(P((-6, 40), (-6, 14), (-22, 14), (-22, 4), (-7, 4), (-7, -34), (0, -46), (7, -34), (7, 4), (22, 4), (22, 14), (6, 14), (6, 40)), "#fff"), skull=F(C((0, -42), (38, -28), (42, 6), (26, 22), (24, 40), (-24, 40), (-26, 22), (-42, 6), (-38, -28)), "#fff"), coin=F(E(0, 0, 36), "#fff"), spark=F(star(4, 44, 13), "#fff"), heart=F("M0,40 C-52,8 -46,-38 -18,-36 C-6,-35 0,-24 0,-20 C0,-24 6,-35 18,-36 C46,-38 52,8 0,40Z", "#fff"))[k]
-def slotbg():
-    s = pattern("#5b3fb0", "#6a4cc4", [silhouette("star"), silhouette("coin"), silhouette("spark")], 1080, 900, .1, 170)
-    s += F(R(0, 0, 1080, 40, 0), INK) + F(R(0, 6, 1080, 26, 0), "#ffb52e") + F(R(0, 6, 1080, 8, 0), "#ffe08a") + "".join(F(E(30 + i * 60, 19, 7), "#fff6cf") + F(E(30 + i * 60, 19, 7), "#c97b18", .0) for i in range(18))
-    s += F(R(0, 40, 1080, 16, 0), "#1b1420", .3) + F(R(0, 698, 1080, 208, 0), "#3a2880") + F(R(0, 692, 1080, 8, 0), INK) + F(R(0, 700, 1080, 6, 0), "#7f63dc")
-    return s
+def slotbg():          # one calm colour under a thin gold edge; the light behind the machine is UI/Field/slot_glow
+    return F(R(0, 0, 1080, 900, 0), "#5b3fb0") + F(R(0, 0, 1080, 22, 0), INK) + F(R(0, 6, 1080, 10, 0), "#ffb52e") + F(R(0, 6, 1080, 4, 0), "#ffe08a")
 
 
 if __name__ == "__main__":

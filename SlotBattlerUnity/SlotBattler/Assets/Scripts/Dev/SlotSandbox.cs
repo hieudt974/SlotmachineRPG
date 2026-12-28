@@ -230,7 +230,7 @@ namespace SB
 
         public void TestSetup(System.Action spin, System.Action toggleAuto)
         {
-            topBar.gameObject.SetActive(false);
+            topBar.gameObject.SetActive(false); heartRoot.gameObject.SetActive(false);
             foreach (var b in new[] { spinBtn, leverImg.GetComponent<Button>(), battleBtn }) b.onClick.RemoveAllListeners();
             // the SPIN button also stops the bomb mode, as in a run
             UnityEngine.Events.UnityAction tap = () => { if (bombMode) { bombMode = false; RefreshSlotUI(true); } spin(); };

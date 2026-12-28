@@ -1,0 +1,4 @@
+Correct perspective only. Keep the approved concept, palette, simplicity, silhouette, proportions, facial expression and pose.
+Match Image B's elevated frontal camera. Camera looks down approximately 20–25 degrees from horizontal; character yaw is exactly zero. Both sides have balanced perspective, top surfaces visible, face and chest readable.
+Do not rotate the character sideways. No isometric, eye-level or overhead view. Do not redesign the character or add detail.
+Full-body, transparent background.

@@ -13,21 +13,57 @@ namespace SB
         static HomeUI()
         {
             var tex = Art.Tex("UI/home_atlas");
-            void Add(string id, int x, int y, int w, int h, int border = 0)
+            void Add(string id, int x, int y, int w, int h, int border = 0, int bottom = 0, int left = 0)
             {
                 var rect = new Rect(x, tex.height - y - h, w, h);
                 sprites[id] = Sprite.Create(tex, rect, Vector2.one * .5f, 150, 0,
-                    SpriteMeshType.FullRect, Vector4.one * border);
+                    SpriteMeshType.FullRect, new Vector4(Mathf.Max(border, left), Mathf.Max(border, bottom), border, border));
             }
-            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot" };
+            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot", "bolt", "chevron" };
             for (int i = 0; i < icons.Length; i++) Add(icons[i], i % 6 * 200, i / 6 * 200, 200, 200);
             string[] plates = { "frame", "inset", "camp", "wave", "blue", "yellow" };      // blue: the big BATTLE button (it is yellow now)
             for (int i = 0; i < plates.Length; i++) Add(plates[i], 10 + i * 210, 620, 200, 200, 62);
             // the floating currencies: pill, round plate of the gear, line beside "CAMP 4"
             Add("pill", 10, 840, 120, 93, 40); Add("round", 150, 840, 120, 120); Add("dash", 290, 840, 108, 22);
+            // thick plates with a high lower lip: BATTLE, the open tab, "Camp 7" (the last two with a gloss on the left); white, for shadows
+            Add("fight", 10, 980, 240, 240, 80, 105); Add("tab", 270, 980, 240, 240, 80, 105, 105); Add("camp7", 530, 980, 240, 240, 80, 105, 105);
+            Add("blob", 790, 980, 160, 160, 78);
+            // the same thick plates: RANK UP, and one for a button that cannot be used now
+            Add("fightGreen", 10, 1230, 240, 240, 80, 105); Add("fightGrey", 270, 1230, 240, 240, 80, 105);
         }
 
-        public static Sprite Plate(bool active) => sprites[active ? "frame" : "inset"];
+        public static Sprite Get(string id) => sprites[id];
+
+        /// An icon as large as it is drawn: `size` canvas units for the 100 units of its drawing. (x, y): its middle, from the top of the parent.
+        public static Image Icon(Transform parent, string id, float x, float y, float size)
+        {
+            float cell = size * 200f / (id == "chest_closed" || id == "patrol" || id == "helmet" ? 176f : id == "swords" ? 240f / 1.32f : id == "bolt" ? 160f : 186f);
+            return Image(parent, id).TC(x, y - cell / 2f, cell, cell);
+        }
+
+        /// A black transparent shadow with round ends.
+        public static Image Shadow(Transform parent, float alpha)
+        {
+            var image = Image(parent, "blob"); image.name = "shadow"; image.color = new Color(0f, 0f, 0f, alpha);
+            return image;
+        }
+
+        /// A plain block whose corners have this radius (canvas units).
+        public static Image Round(Transform parent, Color color, float radius, string name = "round")
+        {
+            var image = Image(parent, "blob"); image.name = name; image.color = color;
+            image.pixelsPerUnitMultiplier = 52f / radius;
+            return image;
+        }
+
+        /// The dark bar at the bottom of the screen, no frame: behind the tabs and behind the buttons of a sub menu.
+        public static RectTransform Bar(Transform parent, string name, float height)
+        {
+            var root = UI.Rect(parent, name).BottomBar(0, height);
+            UI.Solid(root, new Color32(27, 20, 32, 255), true).Fill();
+            UI.Solid(root, SubBar.Backing).Fill(0, 0, 0, 7);
+            return root;
+        }
 
         public static Image Image(Transform parent, string id, bool block = false)
         {
@@ -47,6 +83,9 @@ namespace SB
 
         public static GameObject Dot(Transform parent) =>
             Image(parent, "dot").TR(7, -6, 48, 48).gameObject;
+        /// (x, y): its middle, from the top of the parent.
+        public static GameObject Dot(Transform parent, float x, float y) =>
+            Image(parent, "dot").TC(x, y - 33, 66, 66).gameObject;
 
         public static PixelLabel Label(Transform parent, string value, int size, Color? color = null,
             TextAnchor alignment = TextAnchor.MiddleCenter)
@@ -62,20 +101,17 @@ namespace SB
     internal static class SubBar
     {
         public const float H = HomeScreen.TabBarH;
-        public static readonly Color Backing = new Color32(54, 61, 124, 255);
+        public static readonly Color Backing = new Color32(38, 43, 88, 255);
 
         /// safeBottom: canvas units the gesture bar takes, the bar reaches down behind it.
         public static RectTransform Make(Transform parent, float safeBottom)
         {
-            var root = UI.Rect(parent, "subBar").BottomBar(0, H + safeBottom);
-            UI.Solid(root, Backing, true).Fill();
-            HomeUI.Image(root, "inset").Fill();
-            return root;
+            return HomeUI.Bar(parent, "subBar", H + safeBottom);
         }
 
         public static Button Back(Transform bar, Action click)
         {
-            var b = HomeUI.Btn(bar, "yellow", click).TL(32, 44, 124, 108);
+            var b = HomeUI.Btn(bar, "yellow", click).TL(32, 36, 124, 108);
             b.name = "back";
             HomeUI.Image(b.transform, "arrow").C(0, 4, 70, 70).transform.localScale = new Vector3(-1, 1, 1);
             return b;

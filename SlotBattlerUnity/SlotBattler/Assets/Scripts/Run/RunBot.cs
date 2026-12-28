@@ -38,7 +38,7 @@ namespace SB
         void BotHeldShot(string shot)
         {
             if (shot == null || dragPiece == null) return;
-            dragPiece.view.TickIdle(0.3f);
+            dragPiece.view.TickIdle(0.3f); ShowZone(1f);
             botAp.ShotOnce(shot);
         }
 
@@ -179,7 +179,7 @@ namespace SB
         {
             float now = Time.realtimeSinceStartup;
             if (botWarn != warning) { botWarn = warning; botWarnT = now; botWarnShots = 0; }
-            float[] when = { 0.1f, 0.5f, 1.2f, 2f };
+            float[] when = { 0.1f, 0.5f, 1.1f, 1.6f };
             if (botWarnShots >= when.Length || now - botWarnT < when[botWarnShots]) return;
             ap.Shot("run" + run.camp.index + "_boss_warning" + botWarnShots++);
             if (botWarnShots != 2) return;

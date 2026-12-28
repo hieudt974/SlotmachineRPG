@@ -78,7 +78,7 @@ basic(); flags()
 HC = dict(H_KNIGHT="#3f7fe0", H_AXE="#d8533f", H_BLADE="#7a4bc2", H_BOW="#4a9a45", H_MAGE="#2f86d0", H_HOOK="#23929a", H_NECRO="#2f8a68", H_TINK="#d9813a", H_HEAL="#dba032", H_LUCK="#b8508f")
 def head(n, x, y, sc, rot=0):
     """the head of a hero (first form), the middle of the face at x, y"""
-    u = heroes.H[n + "_f1"]; u = {k: v for k, v in u.get("ui", u).items() if k not in ("R", "L", "hc", "over", "tail", "behind", "under", "feet")}
+    u = heroes.H[n + "_f1"]; u = {k: v for k, v in u.items() if k not in ("R", "L", "hc", "over", "tail", "behind", "under", "feet")}
     sx, sy = u.get("size", (1, 1)); return g(g(rig.draw({**u, "noshadow": 1}, rig.Pose()), -3 * sx, 84 * sy), x, y, sc / sx ** .6, rot)
 def emblem(x, y, sc): return g(S(star(5, 30, 14.5), GOLD, GOLD_D, 6, (-4, -5)), x, y, sc)
 def rays(c, x=0, y=0): return "".join(F(P((x, y), (x + math.cos(a) * 110, y + math.sin(a) * 110), (x + math.cos(a + .26) * 110, y + math.sin(a + .26) * 110)), "#fff", .16) for a in [k * math.pi / 6 for k in range(12)])

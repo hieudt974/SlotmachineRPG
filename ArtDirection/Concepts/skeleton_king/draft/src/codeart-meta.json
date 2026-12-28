@@ -1,0 +1,129 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "svg_render.py",
+  "spec_sha256": "c5638641c075675655112455df09396d73a80c2d583430185db645eb46643a22",
+  "renderer": {
+    "backend": "chrome",
+    "name": "chrome",
+    "version": "159.0.8154.113",
+    "zoom": 1,
+    "size": [
+      1240,
+      1000
+    ]
+  },
+  "palette": {
+    "colors": {
+      "0": "#613859",
+      "1": "#35170f",
+      "2": "#dfc393",
+      "3": "#f7e8c6",
+      "4": "#43232a",
+      "5": "#683820",
+      "6": "#8b5131",
+      "7": "#cfd0d9",
+      "8": "#7f7f90",
+      "9": "#a3a4b2",
+      "10": "#80507a",
+      "11": "#ffab1a",
+      "12": "#ffe48f",
+      "13": "#9c5716",
+      "14": "#d4871f",
+      "15": "#f4b52f"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "base/skeleton_king_v01.svg",
+      "sha256": "be467af716124ba8b4c59835a9d1bd4c6a472ff0615371ee92a5b876c0ade0c8",
+      "bytes": 19240
+    },
+    {
+      "path": "base/skeleton_king_v01.png",
+      "sha256": "a1d04c8fb19373b8bfb557197a6a02c113af385c5be1a03f99fbe953f3f484b5",
+      "bytes": 142737
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "svg_render.py render: every variant's compiled SVG passed codeart_core.lint_portable_svg (portable profile) before rasterizing",
+    "notProven": [
+      "Appearance, readability and appeal; look at the PNGs at game size.",
+      "Agreement with other renderers on this machine; run svg_render.py doctor (renders are bit-exact only for the recorded renderer version).",
+      "That the art matches the brief and the intent of the SVG.",
+      "Pixel gates: vector renders are anti-aliased by design, so partial alpha and colours outside the palette are expected and not checked (render with --crisp for pixel art)."
+    ],
+    "checks": [
+      {
+        "id": "lint",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0,
+        "profile": "portable"
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../skeleton_king_v01.svg",
+        "sha256": "c5638641c075675655112455df09396d73a80c2d583430185db645eb46643a22",
+        "bytes": 19143
+      }
+    ],
+    "outputs": [
+      {
+        "path": "base/skeleton_king_v01.svg",
+        "sha256": "be467af716124ba8b4c59835a9d1bd4c6a472ff0615371ee92a5b876c0ade0c8",
+        "bytes": 19240
+      },
+      {
+        "path": "base/skeleton_king_v01.png",
+        "sha256": "a1d04c8fb19373b8bfb557197a6a02c113af385c5be1a03f99fbe953f3f484b5",
+        "bytes": 142737
+      }
+    ],
+    "tool": {
+      "name": "svg_render.py render",
+      "version": "0.7.0"
+    }
+  },
+  "svg": {
+    "mode": "vector",
+    "profile": "portable",
+    "zoom": 1,
+    "canvas": [
+      1240,
+      1000
+    ],
+    "anchor_px": [
+      530.0,
+      908.0
+    ],
+    "palette_source": "svg-colours",
+    "variants": {
+      "base": "base"
+    },
+    "images": [
+      {
+        "variant": "base",
+        "file": "base/skeleton_king_v01.png",
+        "scale": 1,
+        "size": [
+          1240,
+          1000
+        ],
+        "anchor_px": [
+          530.0,
+          908.0
+        ],
+        "visible": 579730,
+        "partial_alpha": 4855,
+        "off_palette": 27669,
+        "colors": 4135
+      }
+    ]
+  }
+}

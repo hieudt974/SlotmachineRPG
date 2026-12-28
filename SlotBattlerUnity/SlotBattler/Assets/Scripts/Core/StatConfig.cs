@@ -196,7 +196,7 @@ namespace SB
             }
         }
         public const int MaxMasks = 20;
-        public const int MaxHearts = 5;      // as many as the top bar has room for
+        public const int MaxHearts = 5;      // as many as the gate has room for
         public const float MaxRuleTime = 600f;
         public const int MaxXp = 100000;
         public const float MaxMult = 1000f;

@@ -2,8 +2,8 @@
 The pictures were painted over real frames of the game (idle 0): `lay` undoes the lean of that frame, `lay_hat` also the turn of the hat, so he keeps his size on the rig.
 Paths are in pixels of enlarged cut-outs of those pictures (CUT: left, top, zoom); G is the ground between his feet there and how many of its pixels are one unit.
 The cut-ins have no concept of their own: `bust` takes the same paths and turns them to the right (`WARP`), with thinner outlines (`OUT`).
-The home march and all icons (icon, face, slot symbol, shard, card) still show the old Bo, as the user asked: `old_bo` in heroes.py, handed over as `ui`.
-Used by heroes.py and cutin_art.py. After a change: build_units.py hero_hook, build_cutins.py hook,fx, showcase.py"""
+Icon, face, slot symbol, shard and card show him too. Only the home march still shows the old Bo: `old_bo` in heroes.py, handed over as `march`.
+Used by heroes.py and cutin_art.py. After a change: build_units.py hero_hook, build_cutins.py hook,fx, build_portraits.py hook, build_ui.py icons shard_hook, showcase.py"""
 from kit import *
 from rig import EGG, Pose
 from nyx import px

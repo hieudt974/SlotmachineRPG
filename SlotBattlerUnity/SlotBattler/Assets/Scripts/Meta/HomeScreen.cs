@@ -11,7 +11,7 @@ namespace SB
     public class HomeScreen : MonoBehaviour
     {
         public const int TabSummon = 0, TabHeroes = 1, TabCampaign = 2, TabQuests = 3;
-        const float TopH = 150f, BottomH = 200f;
+        const float TopH = 150f, BottomH = 176f;
 
         class Tab
         {
@@ -35,12 +35,14 @@ namespace SB
         [NonSerialized] public bool pageFresh;            // the page is being opened, not just rebuilt
 
         public const float TabBarH = BottomH;
+        /// The open tab and its icon reach this far into the page: a list leaves as much room behind its last row.
+        public const float TabOver = 44f;
         /// Canvas units from the top of the screen to the page, and the parts a notch or gesture bar takes.
         public float PageTop => TopH + topInset;
         public float SafeTop => topInset;
         public float SafeBottom => bottomInset;
 
-        RectTransform self, pageRoot, subBar, topBar;
+        RectTransform self, pageRoot, tabBar, subBar, topBar;
         readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
         PixelLabel energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
@@ -130,7 +132,6 @@ namespace SB
 
             // ---- top bar: nothing behind the pills, every page draws its scene up to the edge of the screen (PageTop above the page).
             //      The pills sit at the bottom of the bar so a notch never covers them. Take A of ArtSource/toon/topbar_lab.py ----
-            UI.Solid(self, SubBar.Backing).BottomBar(0, BottomH + bottomInset);
             topBar = UI.Rect(self, "topBar").TopBar(0, TopH + topInset);
             topBar.gameObject.AddComponent<Canvas>(); topBar.gameObject.AddComponent<GraphicRaycaster>();      // a layer of its own for LiftTopBar
             energyLabel = Currency("energy", 62, 238, 104);
@@ -142,7 +143,10 @@ namespace SB
             gear.GetComponent<Image>().raycastPadding = Vector4.one * -20f;      // easy to hit
             HomeUI.Image(gear.transform, "gear").C(0, 0, 62, 62);
 
-            var bot = HomeUI.Image(self, "inset", true).BottomBar(0, BottomH + bottomInset);
+            // ---- tab bar: icons and names straight on a plain bar, only the open tab is a plate and stands out above it (UpdateTabs).
+            //      Bar B of ArtSource/toon/homenav_lab.py ----
+            tabBar = HomeUI.Bar(self, "tabBar", BottomH + bottomInset);
+            for (int i = 0; i < dividers.Length; i++) dividers[i] = UI.Solid(tabBar, new Color32(69, 77, 140, 255), false, "divider");
             string[] feats = { "summon", "heroes", null, "quests" };
             string[] icons = { "key", "helmet", "swords", "scroll" };
             string[] titles = { "Summon", "Heroes", "Campaign", "Quests" };
@@ -150,14 +154,14 @@ namespace SB
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                var b = HomeUI.Btn(bot.transform, "inset", () => OnTab(idx));
-                b.TL(11f + i * 266f, 9, 260, 182);
+                var b = HomeUI.Btn(tabBar, "tab", () => OnTab(idx));
+                b.name = "tab " + titles[i];
                 tabs[i] = new Tab { feature = feats[i], icon = icons[i], title = titles[i], rt = b.RT(), bg = b.GetComponent<Image>() };
             }
             // Change Team is a sub menu: its bar with Back covers the tabs
             subBar = SubBar.Make(self, bottomInset);
             SubBar.Back(subBar, () => TeamPage.Close(this));
-            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(190, 38, 700, 120);
+            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(190, 30, 700, 120);
             subBar.gameObject.SetActive(false);
             flyLayer = UI.Rect(self, "fly").Fill();
             // over the popups: the camp chests come back while the pieces are still in the air
@@ -235,31 +239,42 @@ namespace SB
             }
         }
 
-        /// The tab buttons themselves are never destroyed (the tutorial points at them); only their contents.
+        const float TabW = 250f, OpenW = 330f, OpenUp = 26f;      // a closed tab, the open one, how far that stands out above the bar
+        static readonly Color32 TabName = new Color32(185, 193, 234, 255);
+        readonly Image[] dividers = new Image[3];
+
+        /// The tab buttons themselves are never destroyed (the tutorial points at them); only their contents. The icon stays the first child (FlyTarget).
         void UpdateTabs()
         {
             bool field = FieldSkin.CampTab(tab);
             fieldFrame.Show(field);
+            for (int i = 0; i < dividers.Length; i++)
+            {   // between two closed tabs
+                if (!dividers[i]) continue;
+                dividers[i].gameObject.SetActive(i != tab && i + 1 != tab);
+                dividers[i].TL((i + 1) * TabW + (i >= tab ? OpenW - TabW : 0f) - 2f, 48, 4, BottomH - 90f);
+            }
             for (int i = 0; i < tabs.Length; i++)
             {
                 var t = tabs[i];
                 if (!t.rt) continue;
                 bool on = i == tab;
-                if (t.bg) t.bg.sprite = HomeUI.Plate(on);
+                float x = i * TabW + (i > tab ? OpenW - TabW : 0f);
+                if (on) t.rt.TL(x + 6f, -OpenUp, OpenW - 12f, BottomH + 18f); else t.rt.TL(x, 0, TabW, BottomH);
+                if (t.bg) t.bg.color = on ? Color.white : Color.clear;
                 MetaUi.Clear(t.rt);
                 t.dot = null;
                 if (TabLocked(i))
                 {
-                    UI.Icon(t.rt, "lock", 64).TC(0, 14, 64, 64);
-                    HomeUI.Label(t.rt, t.title, 32, Pal.Grey).TC(0, 76, 224, 43);
-                    HomeUI.Label(t.rt, "After Camp " + Meta.UnlockCamp(t.feature), 23).TC(0, 119, 222, 34);
+                    HomeUI.Icon(t.rt, t.icon, 0, 74, 104).color = new Color(1f, 1f, 1f, 0.28f);
+                    UI.Icon(t.rt, "lock", 77).TC(0, 33, 77, 77);
+                    HomeUI.Label(t.rt, "After Camp " + Meta.UnlockCamp(t.feature), 25, TabName).TC(0, 122, 240, 36);
                 }
                 else
                 {
-                    float size = on ? 99 : 90;
-                    HomeUI.Image(t.rt, t.icon).TC(0, on ? 16 : 21, size, size);
-                    HomeUI.Label(t.rt, t.title, 37, on ? Pal.Yellow : Pal.Cream).TC(0, 108, 226, 54);
-                    t.dot = HomeUI.Dot(t.rt);
+                    HomeUI.Icon(t.rt, t.icon, 0, on ? i == TabCampaign ? 36 : 50 : 67, on ? 138 : 104);
+                    HomeUI.Label(t.rt, t.title, on ? 48 : 33, on ? Color.white : (Color)TabName).TC(0, on ? 107 : 119, on ? 300 : 240, on ? 64 : 44);
+                    t.dot = HomeUI.Dot(t.rt, on ? 137 : 62, on ? 10 : 34);
                     t.dot.SetActive(TabHasDot(i));
                 }
             }
@@ -313,7 +328,8 @@ namespace SB
                 var c = pageScroll.content;
                 c.anchoredPosition = new Vector2(c.anchoredPosition.x, keep);
             }
-            subBar.gameObject.SetActive(tab == TabHeroes && TeamPage.IsOpen);     // after the page: building it can close Change Team
+            bool team = tab == TabHeroes && TeamPage.IsOpen;                      // after the page: building it can close Change Team
+            subBar.gameObject.SetActive(team); tabBar.gameObject.SetActive(!team);      // the open tab would stand out above the sub bar
             ApplyTutorial();
         }
 
@@ -511,7 +527,7 @@ namespace SB
             var bg = UI.Rect(page, "landscape").Fill(0, 0, 0, -home.PageTop).gameObject.AddComponent<RawImage>();
             bg.raycastTarget = false;
             // Enlarge the distant gate and keep the crest aligned to the formation.
-            const float designW = 1080f, designH = 1570f;
+            const float designW = 1080f, designH = 1594f;
             string vista = "Home/March/" + def.theme + " 1";
             if (Art.Has(vista))
             {
@@ -542,14 +558,14 @@ namespace SB
                 home.loginDot.SetActive(Meta.CanClaimLogin());
             }
             SideButton(box, "skull_boss", 78, "Enemies", () => CampInfoPopup.Show(def)).TR(12, 150, 152, 156);
-            // Keep the formation centered on the same patch of ground as the landscape scales.
-            Party(home, box, Mathf.Round((height - designH) * 1103f / designH));
-            var rewards = SideButton(box, "chest_closed", 74, "Rewards", Rewards);
-            rewards.BC(-122, 202, 212, 128);
-            if (Meta.AnyChestClaimable()) HomeUI.Dot(rewards.transform);
-            var patrol = SideButton(box, "patrol", 74, "Patrol", PatrolPopup.Show);
-            patrol.BC(122, 202, 212, 128);
-            home.patrolDot = HomeUI.Dot(patrol.transform);
+            // The formation keeps clear of the buttons on a 9:16 screen and moves down with the ground on a taller one.
+            Party(home, box, Mathf.Round((height - designH) * 0.765f) - 78f);
+            // Rewards and Patrol without plates, one transparent shadow behind both (take B1 of homenav2_lab.py).
+            HomeUI.Shadow(box, 0.42f).BC(0, 290, 392, 106);
+            var rewards = OpenButton(box, "chest_closed", "Rewards", -94, Rewards);
+            if (Meta.AnyChestClaimable()) HomeUI.Dot(rewards.transform, 54, 26);
+            var patrol = OpenButton(box, "patrol", "Patrol", 94, PatrolPopup.Show);
+            home.patrolDot = HomeUI.Dot(patrol.transform, 54, 26);
             home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
             // ---- browse arrows ----
@@ -565,17 +581,19 @@ namespace SB
             }
 
             // ---- fight: the current camp, or any cleared one again ----
-            var fight = HomeUI.Btn(box, "blue", () => home.Fight(camp)).BC(0, 32, 456, 142);
-            HomeUI.Label(fight.transform, replay ? "REPLAY" : "BATTLE", 48).TC(0, 17, 420, 66);
-            HomeUI.Image(fight.transform, "energy").BC(-16, 20, 44, 46);
-            HomeUI.Label(fight.transform, Db.EnergyPerRun.ToString(), 34,
-                Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red).BC(22, 20, 76, 46);
+            HomeUI.Shadow(box, 0.22f).BC(0, 84, 340, 168);
+            var fight = HomeUI.Btn(box, "fight", () => home.Fight(camp)).BC(0, 96, 340, 168);
+            HomeUI.Label(fight.transform, replay ? "REPLAY" : "BATTLE", 58).TC(0, 10, 320, 78);
+            HomeUI.Icon(fight.transform, "bolt", -24, 110, 44);
+            HomeUI.Label(fight.transform, Db.EnergyPerRun.ToString(), 42,
+                Save.D.energy >= Db.EnergyPerRun ? Color.white : Pal.Red).TC(20, 82, 76, 56);
             if (camp < cur)
             {   // straight back to the current camp
-                var b = HomeUI.Btn(box, "yellow", () => home.SetViewCamp(cur)).BC(428, 32, 190, 142);
+                HomeUI.Shadow(box, 0.22f).BC(426, 92, 172, 148);
+                var b = HomeUI.Btn(box, "camp7", () => home.SetViewCamp(cur)).BC(426, 104, 172, 148);
                 b.name = "currentCamp";
-                HomeUI.Image(b.transform, "arrow").TC(0, 20, 52, 52);
-                HomeUI.Label(b.transform, "Camp " + cur, 30).BottomBar(24, 40, 10, 10);
+                HomeUI.Icon(b.transform, "arrow", 0, 53, 57);
+                HomeUI.Label(b.transform, "Camp " + cur, 32).TC(0, 83, 160, 44);
             }
         }
 
@@ -678,9 +696,18 @@ namespace SB
         static Button SideButton(Transform parent, string icon, float iconSize, string text, Action onClick)
         {
             var b = HomeUI.Btn(parent, "frame", onClick);
-            bool wide = icon == "chest_closed" || icon == "patrol";
-            HomeUI.Image(b.transform, icon).TC(0, wide ? 12 : 16, iconSize, iconSize);
-            HomeUI.Label(b.transform, text, wide ? 32 : 26).BottomBar(wide ? 14 : 22, 42, 16, 16);
+            HomeUI.Image(b.transform, icon).TC(0, 16, iconSize, iconSize);
+            HomeUI.Label(b.transform, text, 26).BottomBar(22, 42, 16, 16);
+            return b;
+        }
+
+        /// A big icon with its name and no plate; the whole area can be tapped.
+        static Button OpenButton(Transform parent, string icon, string text, float x, Action onClick)
+        {
+            var b = HomeUI.Btn(parent, "blob", onClick).BC(x, 286, 188, 162);
+            b.image.color = Color.clear;
+            HomeUI.Icon(b.transform, icon, 0, 60, 112);
+            HomeUI.Label(b.transform, text, 35).TC(0, 104, 188, 44);
             return b;
         }
 

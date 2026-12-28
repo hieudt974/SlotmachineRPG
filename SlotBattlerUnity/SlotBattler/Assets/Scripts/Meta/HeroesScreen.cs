@@ -139,7 +139,7 @@ namespace SB
                 Card(content, home, d, s, CardW, ch, pick).Px(3f + i % 4 * StepX, i / 4 * (ch + 1f), CardW, ch);
             }
             if (list.Count == 0) UI.Label(content, "All of them are in your team", 3, Pal.Grey, TextAnchor.MiddleCenter, true, true).Px(0, 0, 352, ch);
-            UI.SetContentHeight(content, (Mathf.Max(1, (list.Count + 3) / 4) * (ch + 1f) - 1f) * 3f);
+            UI.SetContentHeight(content, (Mathf.Max(1, (list.Count + 3) / 4) * (ch + 1f) - 1f) * 3f + (pick ? 0f : HomeScreen.TabOver));      // Change Team has the sub bar, no tab stands out there
         }
 
         static Button Card(Transform parent, HomeScreen home, HeroDef d, HeroSave s, float w, float ch, bool pick)

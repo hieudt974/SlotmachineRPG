@@ -54,7 +54,7 @@ namespace SB
                 Row(home, content, sorted[i], daily, y, w);
                 y += RowH + RowGap;
             }
-            UI.SetContentHeight(content, y + 16f);
+            UI.SetContentHeight(content, y + 16f + HomeScreen.TabOver);
         }
 
         static bool DailyHasClaim()

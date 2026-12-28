@@ -1,0 +1,4 @@
+Edit only [specific defect: disconnected scarf / hidden hat brim / missing hand / weapon grip].
+Make the attachment anatomically and spatially coherent with this pose and camera.
+Keep all other pixels, colors, proportions, identity, style, pose and silhouette as close as possible to the approved reference.
+Do not add decoration. Preserve transparent background and original framing.

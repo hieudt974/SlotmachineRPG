@@ -1,0 +1,6 @@
+Using the final approved crocodile boss concept as the ONLY design source, prepare a cutout rig pilot. Do not redesign, redraw the visible silhouette, change colors, camera or proportions.
+Separate the minimum parts needed for idle and a single hook swing: torso, head and hat, legs/boots, free arm, hook-side upper arm, forearm, hand+hook, and back spikes only if necessary.
+Reconstruct hidden overlapping geometry at shoulder, elbow and neck in the same simple flat-color style so rotations reveal no transparent gaps.
+Keep each part on the original canvas or record exact crop offsets. Export real RGBA .png layers plus a manifest of canvas size, layer name, parent, draw order, crop offset and pixel-space pivot (top-left origin).
+Reassemble the source pose first and compare visibly against the original. Do not begin the animation until recomposition passes.
+Test a small idle breathing motion and one hook swing with anticipation, impact and recovery. Preserve hook grip, camera and foot contact. No double outlines, detached joints, clipping or unwanted foot sliding. Preview at actual game scale. Stop and flag any missing geometry that cannot be reconstructed without changing the design.

@@ -96,7 +96,7 @@ def jarl(p):
 hero("axe_f4", size=(1.26, 1.07), feet="#2c2340", hr=19, body=dwarf(cloth(-52, "#c7302f", GOLD) + S(P((-12, -50), (16, -50), (2, -28)), GOLD, GOLD_D, 5), "#5a5f8c", "#15172b", glow="#ffb02e", col="#fff1b8", sock=None), backview=egg("#474b70", cloth(-46, "#c7302f", GOLD)), hat=jarl, hatAt=(0, -110), behind=cape("#8a1f30", None, 68), cape=cape("#8a1f30", None, 68),
      R=axe("#ffb545", "#ff7a2b", "#7a1a0c", double=True, n=126, sc=1.02, collar="#ffe173", fire=True), Rrot=28, Rat=(70, -48), trail=(50, 176, "#ffb545"), atk="chop")
 
-# ================================================================== NYX, blade: in battle nyx_battle.py; march and icons (old_nyx, handed over as `ui`) nyx.py, after the user's concept Concept/Nyx_v02
+# ================================================================== NYX, blade: in battle nyx_battle.py; home march (old_nyx, handed over as `march`) nyx.py, after the user's concept Concept/Nyx_v02
 def nyx_form(front, back): return lambda p: back(p) if p.back else front(p)
 def nyx_tail(f, x, y): return lambda p: nyx.px(f(), x, y)
 # scale: the concept has her narrower than the egg of the others; this brings the whole sprite (not the march) to the size of the team
@@ -113,7 +113,7 @@ old_nyx[2] = dict(**{"atk": "slash", **NYX, "scale": 1.15, "size": (1.02, 1.02),
 old_nyx[3] = dict(**{"atk": "slash", **NYX, "scale": 1.22, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
 old_nyx[4] = dict(**{"atk": "slash", **NYX, "scale": 1.17, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": nyx_whirl, "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), })
 NYX_B = dict(hc=nyx.HAND, hr=15, feet="#381c59", size=(1.1, 1.03), Lat=(-60, -38), Rat=(61, -40), R=lambda p: nyx.dagger(), Rrot=32, tailAt=(-48, -60), atk="slash")
-def nyx_hero(n, **k): hero(f"blade_f{n}", **{**NYX_B, "ui": old_nyx[n], "body": getattr(nyx_battle, f"form{n}"), "tail": lambda p: getattr(nyx_battle, f"tail{n}")(), **k})
+def nyx_hero(n, **k): hero(f"blade_f{n}", **{**NYX_B, "march": old_nyx[n], "body": getattr(nyx_battle, f"form{n}"), "tail": lambda p: getattr(nyx_battle, f"tail{n}")(), **k})
 nyx_hero(1, Rsc=1.08, trail=(48, 100, "#ffd1e2"))
 nyx_hero(2, Rsc=1.12, size=(1.12, 1.03), taillag=1, trail=(50, 106, "#ffb6dc"))
 nyx_hero(3, Rsc=1.14, size=(1.12, 1.05), hc="#513f88", feet="#3c2163", Rrot=30, trail=(54, 116, "#ff9cc8"))
@@ -148,7 +148,7 @@ pip_hero(3, (845, 756), (330, 768), Rrot=13.2, footw=29, L=pip_art.book(3.45, 3)
 pip_hero(4, (952, 798), (405, 814), Rrot=7.1, footw=29, L=pip_art.book(3.8, 4), R=lambda p: pip_art.ringstaff(p, 3.8, 4) + g(pip_art.palm(52, "#2a1510", 22), 0, 0, 1 / 3.8), under=pip_art.cape4, backview=pip_art.plain_back(4))
 
 # ================================================================== BO, hook: battle and cut-ins in bo.py, after the user's concept Concept/Bo_v02
-# The old drawings below stay in use for the home march and all icons (`ui`, see build_units.py), as the user asked on 2026-12-27
+# The old drawings below stay in use for the home march only (`march`, see build_units.py)
 old_bo = {}
 stripes = F(R(-70, -56, 140, 90, 0), "#fff6e6") + "".join(F(R(-70, y, 140, 9, 0), "#3b66d9") for y in (-50, -33, -16)) + F("M26,-56 H70 V0 H4 Q30,-20 26,-56Z", "#1b1b50", .18)
 def grin(p): return "" if p.back else S(C((-24, -66), (4, -62), (36, -68), (28, -48 + 12 * p.mouth), (6, -42 + 16 * p.mouth), (-16, -48 + 12 * p.mouth), t=.6), "#fffbe8" if not p.mouth else "#7c2f36", "#5a2413", 6, (0, 0), inner=(L("M-10,-66 V-40 M6,-66 V-40 M22,-66 V-40", "#d9b79a", 4) + F(R(7, -70, 14, 34, 0), GOLD)) if not p.mouth else F(R(-30, -72, 80, 14, 0), "#fffbe8") + F(R(7, -72, 13, 14, 0), GOLD) + F(E(6, -26, 16, 12), "#ff7d86"))
@@ -172,7 +172,7 @@ old_bo[4] = dict(size=(1.2, 1.08), feet="#124a48", hc="#7fe8c8", hr=18, atk="thr
 for q in old_bo.values(): q.setdefault("hc", SKIN)
 def bo_hero(n, R_, L_, **k):
     """hands in the pixels of the concept"""
-    hero(f"hook_f{n}", ui=old_bo[n], feet=bo.FEET[n], hc=SKIN2 if n < 4 else "#7cebca", body=getattr(bo, f"form{n}"), hat=getattr(bo, f"hat{n}"), hatAt=(0, bo.HAT_Y[n]), Rat=bo.at(n, *R_, 1.5), Lat=bo.at(n, *L_, -1.5), shw=62, backview=old_bo[n]["backview"], **k)
+    hero(f"hook_f{n}", march=old_bo[n], feet=bo.FEET[n], hc=SKIN2 if n < 4 else "#7cebca", body=getattr(bo, f"form{n}"), hat=getattr(bo, f"hat{n}"), hatAt=(0, bo.HAT_Y[n]), Rat=bo.at(n, *R_, 1.5), Lat=bo.at(n, *L_, -1.5), shw=62, backview=old_bo[n]["backview"], **k)
 bo_hero(1, (727, 648), (312, 668), hr=17, footw=24.6, atk=bo.thrust, R=bo.harpoon(), Rrot=14)
 bo_hero(2, (1224, 1085), (456, 1120), hr=17, footw=25.5, atk=bo.thrust, R=bo.harpoon(), Rrot=14, Rsc=1.08)
 bo_hero(3, (1272, 1220), (385, 1235), hr=18, footw=26.4, atk=bo.chop, under=bo.cape3, R=bo.anchor(), Rrot=10, trail=(70, 206, "#dfeaf5"))

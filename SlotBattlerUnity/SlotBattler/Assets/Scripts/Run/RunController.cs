@@ -38,15 +38,15 @@ namespace SB
         Transform worldRoot;
         readonly List<SpriteRenderer> zoneMarks = new List<SpriteRenderer>();   // the zone heroes may stand in
         readonly List<float> zoneAlpha = new List<float>();
-        float marksAlpha = 1f, marksTarget = 1f, marksGlow;      // glow: the zone lights up while a hero is dragged
+        float marksGlow;      // 0..1: the zone shows only while a hero is dragged
         float shakeT;
         SpriteRenderer field;
 
         // hud
         RectTransform hud, topBar, battleBar, slotPanel;
         PixelLabel waveLabel, gemLabel, essenceLabel, battleInfo;
-        readonly List<Image> hearts = new List<Image>();
-        readonly List<Image> pips = new List<Image>();
+        readonly List<SpriteRenderer> hearts = new List<SpriteRenderer>();
+        Transform heartRoot;
         RectTransform cardStrip;
         Button speedBtn;
         float camBottom;
@@ -130,13 +130,14 @@ namespace SB
             field = WorldSprite(Art.World("Bg/Field/" + run.camp.theme, 0.5f, 0f), new Vector2(0, -10f), Z.Bg);
             field.name = "bg";
             WorldSprite(Art.World("Bg/Field/wall_" + run.camp.theme, 0.5f, 0f), new Vector2(0, Db.WallY - 0.25f), Z.Wall).name = "wall";
-            // placement zone: a soft plate with a brighter rim, shown while the slot machine is open
+            BuildHearts();
+            // placement zone: a soft plate with a brighter rim, shown while a hero is dragged
             float x0 = Db.ZoneXMin - 0.7f, x1 = Db.ZoneXMax + 0.7f, y0 = Db.ZoneYMin - 0.35f, y1 = Db.ZoneYMax + 1.7f;
             void Mark(float cx, float cy, float w, float h, float a)
             {
                 var m = WorldSprite(Art.WhiteSprite, new Vector2(cx, cy), Z.Slots);
                 m.transform.localScale = new Vector3(w, h, 1);
-                m.color = new Color(Pal.Cream.r, Pal.Cream.g, Pal.Cream.b, a);
+                m.color = new Color(Pal.Cream.r, Pal.Cream.g, Pal.Cream.b, 0f);
                 zoneMarks.Add(m); zoneAlpha.Add(a);
             }
             Mark((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0.08f);
@@ -148,6 +149,27 @@ namespace SB
                     Mark(x, y - sy * 0.32f, 0.08f, 0.72f, 0.9f);
                 }
         }
+
+        /// The hearts of the run hang on the gate, on a see-through black plate; lost from the right.
+        void BuildHearts()
+        {
+            const float Y = Db.WallY + 0.475f, Step = 0.825f;
+            int n = run.maxHearts;
+            heartRoot = new GameObject("hearts").transform;
+            heartRoot.SetParent(worldRoot, false);
+            var plate = WorldSprite(Art.UI("Field/gate_plate", 15), new Vector2(0, Y), Z.Wall + 1);
+            plate.drawMode = SpriteDrawMode.Sliced; plate.size = new Vector2(Step * n + 0.325f, 0.96f);
+            plate.color = new Color(0f, 0f, 0f, 0.6f);
+            plate.transform.SetParent(heartRoot, true);
+            for (int i = 0; i < n; i++)
+            {
+                var h = WorldSprite(FieldSkin.Icon("heart"), new Vector2((i - (n - 1) / 2f) * Step, Y), Z.Wall + 2);
+                h.transform.localScale = Vector3.one * HeartScale;
+                h.transform.SetParent(heartRoot, true);
+                hearts.Add(h);
+            }
+        }
+        const float HeartScale = 0.92f;
 
         SpriteRenderer WorldSprite(Sprite s, Vector2 pos, int order)
         {
@@ -167,40 +189,25 @@ namespace SB
             var input = UI.Solid(hud, new Color(0, 0, 0, 0), true, "boardInput").Fill();
             input.gameObject.AddComponent<BoardInput>().run = this;
 
-            // top bar
-            var tb = UI.Panel(hud, "panel_dark", true, "top");
-            topBar = tb.RT(); tb.TopBar(0, BarH);
+            // top row: no plate, only a soft shade behind it. The hearts are on the gate (BuildHearts)
+            topBar = UI.Rect(hud, "top").TopBar(0, BarH);
+            var shade = UI.Img(topBar, FieldSkin.Panel("top_shade"), false, "shade").Fill(); shade.color = new Color32(38, 44, 86, 90);
             var row = UI.Rect(topBar, "row").BottomBar(0, BarH);      // the lower part of the bar, below a notch
             var pause = UI.Btn(row, "btn_blue", null, OpenPause);
-            pause.TL(16, 22, 104, 104);
-            UI.Icon(pause.transform, "pause", 56).C(0, 4, 56, 56);
-            waveLabel = UI.Label(row, "", 4, Pal.Cream, TextAnchor.MiddleCenter, true, true).TC(-60, 10, 600, 60);
-            var pipRow = UI.Rect(row, "pips").TC(-60, 78, 600, 50);
-            int n = run.camp.waves;
-            float step = Mathf.Min(40f, 580f / n);
-            for (int w = 1; w <= n; w++)
-            {
-                var t = Db.TypeOfWave(run.camp, w);
-                Image im;
-                if (t == WaveType.Normal)
-                {
-                    im = UI.Img(pipRow, Art.UI("Field/wave_pin", 0), false, "pip");
-                    im.C((w - (n + 1) / 2f) * step, 0, step - 6, step - 6);
-                }
-                else { im = UI.Icon(pipRow, t == WaveType.Boss ? "skull_boss" : "skull_elite", step + 6); im.C((w - (n + 1) / 2f) * step, 0, step + 6, step + 6); }
-                pips.Add(im);
-            }
-            // the hearts of the run, lost from the right
-            float beat = Mathf.Min(76f, 290f / run.maxHearts);
-            for (int i = 0; i < run.maxHearts; i++)
-                hearts.Add(UI.Icon(row, "heart", 64).TR(18 + (run.maxHearts - 1 - i) * beat, 8, 64, 64));
+            pause.TL(20, 22, 100, 100);
+            UI.Icon(pause.transform, "pause", 52).C(0, 4, 52, 52);
+            waveLabel = HomeUI.Label(row, "", 58, Pal.Cream).TC(-40, 32, 420, 80);
             // the two purses of the run: gold for spins, Essence for card rerolls
-            UI.Icon(row, "gold", 48).TR(254, 77, 48, 48);
-            gemLabel = UI.Label(row, "0", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TR(250 - GoldW, 76, GoldW, 50);
-            gemLabel.wrap = false;
-            UI.Icon(row, "essence", 48).TR(24 + EssenceW, 77, 48, 48);
-            essenceLabel = UI.Label(row, "0", 4, Pal.Essence, TextAnchor.MiddleLeft, true, true).TR(20, 76, EssenceW, 50);
-            essenceLabel.wrap = false;
+            PixelLabel Pill(string icon, float x, float w, float size)
+            {
+                HomeUI.Image(row, "pill").TL(x, 44, w, 56);
+                UI.Icon(row, icon, size).TL(x + 6 - size / 2, 72 - size / 2, size, size);
+                var l = HomeUI.Label(row, "0", PurseSize, Pal.Cream, TextAnchor.MiddleRight).TL(x + 44, 44, w - 64, 56);
+                l.outline = false;
+                return l;
+            }
+            gemLabel = Pill("gold", 748, 166, 68);
+            essenceLabel = Pill("essence", 952, 108, 64);
 
             // owned roguelike cards
             cardStrip = UI.Rect(hud, "cards").TopBar(BarH + 8, 70, 12, 12);
@@ -218,18 +225,7 @@ namespace SB
 
         void RefreshHud()
         {
-            waveLabel.text = "Camp " + run.camp.index + "  -  Wave " + run.wave + "/" + run.camp.waves;
-            for (int i = 0; i < pips.Count; i++)
-            {
-                int w = i + 1;
-                var t = Db.TypeOfWave(run.camp, w);
-                Color c;
-                if (w < run.wave) c = t == WaveType.Normal ? Pal.Green : new Color(0.5f, 1f, 0.5f);
-                else if (w == run.wave) c = t == WaveType.Normal ? Pal.Yellow : Color.white;
-                else c = t == WaveType.Normal ? Pal.Slate : new Color(0.6f, 0.6f, 0.7f);
-                pips[i].color = c;
-                pips[i].transform.localScale = Vector3.one * (w == run.wave ? 1.25f : 1f);
-            }
+            waveLabel.text = "Wave " + run.wave + "/" + run.camp.waves;
             for (int i = 0; i < hearts.Count; i++) hearts[i].color = i < run.hearts ? Color.white : LostHeart;
             RefreshPurse();
             if (speedBtn)
@@ -239,7 +235,7 @@ namespace SB
             }
         }
 
-        static readonly Color LostHeart = new Color(0.22f, 0.2f, 0.32f, 0.9f);
+        static readonly Color LostHeart = new Color(0.4f, 0.36f, 0.46f, 1f);
 
         /// The heart that was just lost jumps once and goes dark.
         void LoseHeart()
@@ -249,25 +245,25 @@ namespace SB
             var im = hearts[run.hearts];
             Tw.To(im, 0.6f, k =>
             {
-                im.transform.localScale = Vector3.one * (1f + 0.7f * Mathf.Sin(k * Mathf.PI));
+                im.transform.localScale = Vector3.one * (HeartScale * (1f + 0.7f * Mathf.Sin(k * Mathf.PI)));
                 im.color = Color.Lerp(Color.white, LostHeart, Mathf.Clamp01(k * 2f - 1f));
             });
         }
 
-        const float GoldW = 106f, EssenceW = 70f;      // room for the numbers of the two purses
+        const int PurseSize = 38;
 
         void RefreshPurse()
         {
-            Purse(gemLabel, run.gold, GoldW);
-            Purse(essenceLabel, run.essence, EssenceW);
+            Purse(gemLabel, run.gold);
+            Purse(essenceLabel, run.essence);
         }
 
-        /// A number that would leave the bar gets a smaller font.
-        static void Purse(PixelLabel l, int amount, float room)
+        /// A number that would leave its pill gets a smaller font.
+        static void Purse(PixelLabel l, int amount)
         {
             l.text = amount.ToString();
-            l.scale = 4;
-            while (l.scale > 2 && l.PreferredWidth() > room) l.scale--;
+            l.size = PurseSize;
+            while (l.size > 20f && l.PreferredWidth() > l.RT().rect.width) l.size -= 2f;
         }
 
         void RefreshCardStrip()
@@ -299,7 +295,6 @@ namespace SB
         {
             phase = RunPhase.Ready;
             Time.timeScale = 1f;
-            marksTarget = 1f;
             battleBar.gameObject.SetActive(false);
             slotPanel.gameObject.SetActive(true);
             if (!first)
@@ -358,7 +353,6 @@ namespace SB
             CancelDrag();
             bombMode = false; run.x2Armed = false;
             phase = RunPhase.Busy;
-            marksTarget = 0f;
             foreach (var p in run.units) if (p.view != null) p.view.pulse = 0;
             Tw.Move(slotPanel, new Vector2(0, -PanelH - Game.I.SafeBottom - 40), 0.35f, null, () => slotPanel.gameObject.SetActive(false));
             TweenCamera(BattleBottom, 0.4f);
@@ -387,19 +381,21 @@ namespace SB
             });
         }
 
+        /// The marks of the placement zone, 0 = not there, 1 = lit.
+        void ShowZone(float glow)
+        {
+            marksGlow = glow;
+            for (int i = 0; i < zoneMarks.Count; i++) { var c = zoneMarks[i].color; c.a = Mathf.Min(1f, zoneAlpha[i] * 2.5f) * glow; zoneMarks[i].color = c; }
+        }
+
         void Update()
         {
             if (disposed) return;
             float dt = Time.deltaTime;
             TickEvolve(); StepMasks();
-            // slot markers fade
+            // the marks of the zone fade in and out
             float glow = dragging ? 1f : 0f;
-            if (!Mathf.Approximately(marksAlpha, marksTarget) || !Mathf.Approximately(marksGlow, glow))
-            {
-                marksAlpha = Mathf.MoveTowards(marksAlpha, marksTarget, Time.unscaledDeltaTime * 4f);
-                marksGlow = Mathf.MoveTowards(marksGlow, glow, Time.unscaledDeltaTime * 6f);
-                for (int i = 0; i < zoneMarks.Count; i++) { var c = zoneMarks[i].color; c.a = Mathf.Min(1f, zoneAlpha[i] * (1f + 1.5f * marksGlow)) * marksAlpha; zoneMarks[i].color = c; }
-            }
+            if (!Mathf.Approximately(marksGlow, glow)) ShowZone(Mathf.MoveTowards(marksGlow, glow, Time.unscaledDeltaTime * 6f));
             if (shakeT > 0 && Tw.Dt > 0)
             {
                 shakeT -= Tw.Dt;
@@ -503,10 +499,10 @@ namespace SB
 
         // ------------------------------------------------------------------ boss warning
         RectTransform warning;
-        const float WarnTime = 2.6f;
+        const float WarnTime = 2f;
         static Texture2D hazardTex;
 
-        /// Slanted black and yellow stripes that repeat sideways.
+        /// Slanted red stripes that repeat sideways, for the thin edges of the boss band.
         static Texture2D Hazard()
         {
             if (hazardTex) return hazardTex;
@@ -518,64 +514,54 @@ namespace SB
                 {
                     float d = Mathf.Repeat(x + y + 0.5f, n), edge = Mathf.Min(Mathf.Abs(d - n / 2f), Mathf.Min(d, n - d));      // one pixel of blend at each edge
                     float k = Mathf.Clamp01(0.5f + (d < n / 2f ? edge : -edge));
-                    px[y * n + x] = Color.Lerp(Pal.Ink, Pal.Gold, k);
+                    px[y * n + x] = Color.Lerp(Pal.DarkRed, Pal.Red, k);
                 }
             hazardTex.SetPixels(px); hazardTex.Apply();
             return hazardTex;
         }
 
-        /// Before the wave of a boss: a red alarm over the whole screen shows who is coming. It takes all taps until it is over, then done runs.
+        /// Before the wave of a boss: a see-through red band with the boss sign and "Boss Incoming". It takes all taps until it is over, then done runs.
         void BossWarning(System.Action done)
         {
-            EnemyDef boss = null;
-            foreach (var g in Db.WaveGroups(run.camp, run.wave)) foreach (var e in g) if (boss == null && e.IsBoss) boss = e;
-            if (boss == null) { done?.Invoke(); return; }
             var root = UI.Rect(Game.I.topLayer, "bossWarning").Fill();
             warning = root;
-            root.gameObject.AddComponent<FieldSkin>();
             var cg = root.gameObject.AddComponent<CanvasGroup>();
-            UI.Solid(root, new Color(0.05f, 0.04f, 0.1f, 0.6f), true, "dim").Fill();
-            var alarm = UI.Solid(root, Color.clear, false, "alarm").Fill();
-            const float w = 1240f, h = 440f, strip = 56f;
-            var band = UI.Rect(root, "band").C(0, 200, w, h);
-            band.localRotation = Quaternion.Euler(0, 0, 3f);
-            UI.Solid(band, Pal.Ink, false, "rim").Fill(0, -8, 0, -8);
-            UI.Solid(band, Art.Hex("7d1f35"), false, "plate").Fill();
+            UI.Solid(root, Color.clear, true, "taps").Fill();
+            const float y = 230f, w = 1240f, h = 290f, strip = 22f, sign = 456f;
+            var band = UI.Rect(root, "band").C(0, y, w, h);
+            UI.Solid(band, new Color(0.62f, 0.09f, 0.14f, 0.72f), false, "plate").Fill();
             var stripes = new RawImage[2];
             for (int i = 0; i < 2; i++)
             {
                 var s = UI.Rect(band, "stripes").gameObject.AddComponent<RawImage>();
                 s.texture = Hazard(); s.raycastTarget = false;
                 if (i == 0) s.TC(0, 0, w, strip); else s.BC(0, 0, w, strip);
-                UI.Solid(band, Pal.Ink, false, "line").C(0, (i == 0 ? 1 : -1) * (h / 2f - strip - 4f), w, 8);
                 stripes[i] = s;
             }
-            var face = MetaUi.Portrait(band, boss.sprite, 400f, true).Pin(0.5f, 0.5f);
-            var word = UI.Label(band, "WARNING!", 8, Pal.Yellow, TextAnchor.MiddleCenter, true, true);
-            word.wrap = false; while (word.scale > 4 && word.PreferredWidth() > 580f) word.scale--;
-            word.C(190, 74, 600, 130);
-            var name = UI.Label(band, boss.name, 5, Color.white, TextAnchor.MiddleCenter, true, true);
-            name.wrap = false; while (name.scale > 3 && name.PreferredWidth() > 580f) name.scale--;
-            name.C(190, -24, 600, 70);
-            var sub = UI.Label(band, "Boss wave " + run.wave, 3, Pal.Cream, TextAnchor.MiddleCenter, false, true);
-            sub.wrap = false; sub.C(190, -92, 600, 50);
+            var ring = UI.Img(root, Art.UI("Field/boss_ring", 0), false, "ring").C(0, y + 30f, sign, sign);
+            var icon = UI.Img(root, Art.UI("Field/boss_alert", 0), false, "sign").C(0, y + 30f, sign, sign);
+            var word = UI.Label(root, "Boss Incoming", 8, Color.white, TextAnchor.MiddleCenter, true, true);
+            word.wrap = false; while (word.scale > 4 && word.PreferredWidth() > 720f) word.scale--;
+            word.C(0, y - 150f, 900, 130);
 
-            int beats = 0; bool landed = false;
+            int beats = 0;
             Tw.To(root, WarnTime, k =>
             {
-                float t = k * WarnTime;
-                float open = Tw.OutBack(Mathf.Clamp01(t / 0.25f)), leave = Mathf.Clamp01((t - (WarnTime - 0.25f)) / 0.25f);
-                band.localScale = new Vector3(1f, Mathf.Max(0f, open) * (1f - leave), 1f);
-                cg.alpha = Mathf.Min(1f, t / 0.1f) * (1f - leave);
-                // three slow pulses of the alarm, each with its sound
-                float beat = t / 0.8f;
-                alarm.color = new Color(Pal.Red.r, Pal.Red.g, Pal.Red.b, 0.34f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Repeat(beat, 1f) * Mathf.PI)), 2f));
-                if (beats < 3 && beat >= beats) { beats++; Sfx.Play("wall_hit", 0.8f); }
-                word.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Mathf.Repeat(beat, 1f) * Mathf.PI));
+                float t = k * WarnTime, leave = Mathf.Clamp01((t - (WarnTime - 0.2f)) / 0.2f);
+                cg.alpha = 1f - leave;
+                band.localScale = new Vector3(1f, Tw.OutCubic(Mathf.Clamp01(t / 0.18f)), 1f);
+                float pop = Mathf.Clamp01((t - 0.08f) / 0.25f);
+                icon.transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.4f, 1f, Tw.OutBack(pop));
+                icon.color = new Color(1f, 1f, 1f, Mathf.Clamp01(pop * 3f));
+                float say = Mathf.Clamp01((t - 0.16f) / 0.22f);
+                word.transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.6f, 1f, Tw.OutBack(say));
+                word.color = new Color(1f, 1f, 1f, Mathf.Clamp01(say * 3f));
+                // two beats, each with its sound: a red diamond spreads from the sign
+                float beat = (t - 0.2f) / 0.8f, b = Mathf.Repeat(beat, 1f);
+                ring.transform.localScale = Vector3.one * (1f + 0.5f * Tw.OutCubic(b));
+                ring.color = new Color(Pal.Red.r, Pal.Red.g, Pal.Red.b, beat < 0f || beat >= 2f ? 0f : 0.7f * (1f - b));
+                if (beats < 2 && beat >= beats) { beats++; Sfx.Play("wall_hit", 0.8f); }
                 for (int i = 0; i < 2; i++) stripes[i].uvRect = new Rect((i == 0 ? -1f : 1f) * t * 1.2f, 0f, w / strip, 1f);
-                float come = Mathf.Clamp01((t - 0.2f) / 0.4f);
-                face.RT().anchoredPosition = new Vector2(Mathf.LerpUnclamped(-900f, -315f, Tw.OutBack(come)), 0f);
-                if (!landed && come >= 1f) { landed = true; shakeT = Mathf.Max(shakeT, 0.25f); Sfx.Play("hit_heavy"); }
             }, null, () =>
             {
                 Destroy(root.gameObject);

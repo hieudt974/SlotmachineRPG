@@ -8,8 +8,9 @@ namespace SB
     /// Slot machine panel (spin, nudge, bomb) and the hero field (free drag and drop, absorb, sell).
     public partial class RunController
     {
-        const float WX = 315f, WY = 102f, Pitch = 150f;      // top-left of the reel window inside the panel, cell pitch
-        const float LeverX = 860f, LeverY = 204f;
+        const float WX = 300f, WY = 84f, Pitch = 160f, CellW = 154f;      // top-left of the reel window inside the panel, cell pitch, side of a cell
+        const float FrameX = WX - 48f, FrameY = WY - 84f;                 // slot_frame: 576 x 612, the window sits at (48, 84) in it
+        const float LeverX = 874f, LeverY = 204f;
         RectTransform window, frame;
         readonly Image[] cellBg = new Image[9];
         readonly Image[] sym = new Image[9];
@@ -18,9 +19,10 @@ namespace SB
         readonly Image[] cellRims = new Image[9];
         readonly Button[] cellBtn = new Button[9];
         readonly Button[] arrowBtn = new Button[3];          // push column 1-3 down
+        readonly Image[] arrowIcon = new Image[3];
         Button spinBtn, battleBtn, bombTool, x2Tool;
-        PixelLabel spinLabel, spinCost, nudgeCount, bombCount, x2Label, unitLabel;
-        Image bombLock;
+        PixelLabel spinLabel, spinCost, nudgeCount, bombCount, bombWord, x2Label, unitLabel;
+        Image bombLock, bombIcon, bombBadge;
         Image spinGem, leverImg, unitPlaque;
         bool spinning, sellMode, bombMode;   // spinning: the reels, a card or their effects are still playing, the whole panel is locked
         float slotFxEnd;                     // Tw.Now when the last effect started on the slot machine is over
@@ -33,33 +35,34 @@ namespace SB
             slotPanel = UI.Rect(hud, "slotPanel");
             slotPanel.BottomBar(0, PanelH);
             UI.Img(slotPanel, Art.Bg("Field/bg_slot"), true, "bg").TL(0, 0, 1080, 900);
-            UI.Solid(slotPanel, new Color32(58, 40, 128, 255), true, "foot").TL(0, 890, 1080, 250);      // the same colour on, under the gesture bar
+            UI.Img(slotPanel, FieldSkin.Panel("slot_glow"), false, "glow").TL(-20, 22, 1120, 640);
+            UI.Solid(slotPanel, new Color32(91, 63, 176, 255), true, "foot").TL(0, 890, 1080, 250);      // the same colour on, under the gesture bar
 
             // reel window: cell plates, then the symbols on top (they fall from cell to cell), all clipped by the window
             window = UI.Rect(slotPanel, "window");
             window.TL(WX, WY, Pitch * 3, Pitch * 3);
-            UI.Solid(window, Pal.Ink, false, "back").Fill();
+            UI.Solid(window, Art.Hex("1b1420"), false, "back").Fill();      // the ink of the frame
             window.gameObject.AddComponent<RectMask2D>();
             for (int i = 0; i < 9; i++)
             {
                 cellBg[i] = UI.Img(window, FieldSkin.Panel("slot_cell"), false, "bg" + i);
-                At(cellBg[i], Pitch * (i % 3 + 0.5f), Pitch * (i / 3 + 0.5f), 144, 144);
+                At(cellBg[i], Pitch * (i % 3 + 0.5f), Pitch * (i / 3 + 0.5f), CellW, CellW);
             }
             for (int i = 0; i < 9; i++)
             {
                 var cell = UI.Rect(window, "cell" + i);
                 cell.anchorMin = cell.anchorMax = new Vector2(0, 1); cell.pivot = new Vector2(0.5f, 0.5f);
-                cell.sizeDelta = new Vector2(144, 144);
+                cell.sizeDelta = new Vector2(CellW, CellW);
                 cell.anchoredPosition = new Vector2(Pitch * (i % 3 + 0.5f), -Pitch * (i / 3 + 0.5f));
                 cellRT[i] = cell;
                 sym[i] = UI.Img(cell, null, false, "sym");
-                sym[i].C(0, 0, 144, 144);
+                sym[i].C(0, 0, CellW, CellW);
             }
             // Fixed overlays sit above the moving portraits. Transparent corners leave faces clear.
             for (int i = 0; i < 9; i++)
             {
                 var rim = UI.Img(window, null, false, "cellRim");
-                At(rim, Pitch * (i % 3 + 0.5f), Pitch * (i / 3 + 0.5f), 144, 144);
+                At(rim, Pitch * (i % 3 + 0.5f), Pitch * (i / 3 + 0.5f), CellW, CellW);
                 cellRims[i] = rim;
                 rim.enabled = false;
                 var clover = UI.Img(window, Art.Card("Field/small_slot_clover"), false, "clover");
@@ -67,7 +70,7 @@ namespace SB
                 cloverOv[i] = clover.gameObject;
                 clover.gameObject.SetActive(false);
             }
-            frame = UI.Img(slotPanel, FieldSkin.Panel("slot_frame"), false, "frame").TL(WX - 60, WY - 60, 570, 570).RT();
+            frame = UI.Img(slotPanel, FieldSkin.Panel("slot_frame"), false, "frame").TL(FrameX, FrameY, 576, 612).RT();
 
             // tap a cell: the Bomb picks its symbol
             for (int i = 0; i < 9; i++)
@@ -75,57 +78,59 @@ namespace SB
                 int cell = i;
                 var c = CellCenter(i);
                 var hit = UI.Solid(slotPanel, new Color(0, 0, 0, 0), true, "tap" + i);
-                At(hit, c.x, c.y, 146, 146);
+                At(hit, c.x, c.y, Pitch - 4, Pitch - 4);
                 cellBtn[i] = hit.gameObject.AddComponent<Button>();
                 cellBtn[i].transition = Selectable.Transition.None;
                 cellBtn[i].onClick.AddListener(() => OnCell(cell));
             }
 
-            // nudge: one arrow under each column, clear of the frame (it ends at WY + 510)
+            // nudge: one arrow under each column, clear of the frame (it ends at y 600), and how many pushes are left beside them
             for (int i = 0; i < 3; i++)
             {
                 int col = i;
-                var b = UI.Btn(slotPanel, "btn_blue", null, () => OnNudge(col));
-                At(b, CellCenter(i).x, WY + 546, 126, 64);
-                UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 4, 60, 50);
+                var b = UI.Btn(slotPanel, "btn_flat", null, () => OnNudge(col));
+                At(b, CellCenter(i).x, 644, 120, 56);
+                b.image.color = new Color32(67, 44, 140, 255);
+                b.image.raycastPadding = new Vector4(-18, -10, -18, -14);      // the plate is small, the finger is not
+                var cb = b.colors; cb.disabledColor = Color.white; b.colors = cb;      // only the arrow fades
+                arrowIcon[i] = UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 2, 54, 45);
                 arrowBtn[i] = b;
             }
-            var np = UI.Panel(slotPanel, "panel_inset", false, "nudgeInfo").TL(30, WY + 494, 216, 84);
-            UI.Icon(np.transform, "nudge", 56).LC(16, 0, 56, 56);
-            nudgeCount = UI.Label(np.transform, "", 2, Color.white, TextAnchor.MiddleLeft, true, true).Fill(80, 6, 4, 6);
+            nudgeCount = HomeUI.Label(slotPanel, "", 38, Pal.Cream, TextAnchor.MiddleLeft).TL(808, 614, 120, 60);
 
-            // left: bomb and X2
-            bombTool = UI.Btn(slotPanel, "btn_red", null, ToggleBomb);
-            bombTool.TL(30, 78, 216, 226);
-            var bombIcon = UI.Icon(bombTool.transform, "bomb", 112).C(0, 32, 112, 112);
-            bombLock = UI.Icon(bombTool.transform, "lock", 72).C(44, 4, 72, 72);
+            // left: bomb and X2. The number is on a badge, words come up only for CANCEL and for the camp that opens it
+            bombTool = UI.Btn(slotPanel, "btn_tool", null, ToggleBomb);
+            bombTool.TL(63, 95, 150, 150);
+            bombIcon = UI.Icon(bombTool.transform, "bomb", 102).C(0, 5, 102, 102);
+            bombLock = UI.Icon(bombTool.transform, "lock", 60).C(36, 14, 60, 60);
             bombLock.enabled = !run.BombUnlocked;
             if (bombLock.enabled) bombIcon.color = new Color(0.45f, 0.45f, 0.52f, 1f);
-            bombCount = UI.Label(bombTool.transform, "", 3, Color.white, TextAnchor.MiddleCenter, true, true).BC(0, 24, 220, 44);
-            bombCount.wrap = false;
+            bombWord = HomeUI.Label(bombTool.transform, "", 30, Color.white).BC(0, 20, 200, 40);
+            bombBadge = UI.Img(bombTool.transform, FieldSkin.Panel("badge_num"), false, "badge").TR(-15, -15, 56, 56);
+            bombCount = HomeUI.Label(bombBadge.transform, "", 32, Color.white).Fill();
+            bombCount.outline = false;
             x2Tool = UI.Btn(slotPanel, "btn_blue", "X2", ToggleX2, 4);
-            x2Tool.TL(30, 314, 216, 84);
+            x2Tool.TL(63, 270, 150, 84);
             x2Label = x2Tool.LabelOf();
 
             // right: field counter and the lever
-            unitPlaque = UI.Panel(slotPanel, "panel_dark", false, "units").TL(834, 78, 222, 104);
-            UI.Icon(unitPlaque.transform, "helmet", 60).LC(18, 0, 60, 60);
-            unitLabel = UI.Label(unitPlaque.transform, "", 4, Pal.Cyan, TextAnchor.MiddleCenter, true, true).Fill(78, 8, 10, 8);
-            unitLabel.wrap = false;
+            unitPlaque = UI.Solid(slotPanel, new Color(0, 0, 0, 0), false, "units").TL(848, 78, 200, 76);      // no plate: the tutorial and the punch need its place
+            UI.Icon(unitPlaque.transform, "helmet", 62).LC(12, 0, 62, 62);
+            unitLabel = HomeUI.Label(unitPlaque.transform, "", 48, Pal.Cream, TextAnchor.MiddleLeft).Fill(84, 0, 0, 0);
             leverImg = UI.Img(slotPanel, FieldSkin.Panel("slot_lever_up"), true, "lever");
             leverImg.TL(LeverX, LeverY, 132, 330);
             var lb = leverImg.gameObject.AddComponent<Button>(); lb.transition = Selectable.Transition.None;
             lb.onClick.AddListener(OnSpinButton);
 
             spinBtn = UI.Btn(slotPanel, "btn_green", "SPIN", OnSpinButton, 6);
-            spinBtn.TL(30, 712, 610, 114);
+            spinBtn.TL(30, 696, 620, 122);
             spinLabel = spinBtn.LabelOf();
             spinLabel.RT().Fill(20, 16, 260, 8);
-            spinGem = UI.Icon(spinBtn.transform, "gold", 72); spinGem.RC(176, 6, 72, 72);
-            spinCost = UI.Label(spinBtn.transform, "100", 5, Color.white, TextAnchor.MiddleLeft, true, true).RC(20, 6, 150, 70);
+            spinGem = UI.Icon(spinBtn.transform, "gold", 72); spinGem.RC(206, 6, 72, 72);
+            spinCost = UI.Label(spinBtn.transform, "100", 5, Color.white, TextAnchor.MiddleLeft, true, true).RC(40, 6, 160, 70);
             spinCost.wrap = false;
             battleBtn = UI.Btn(slotPanel, "btn_red", "BATTLE", StartBattle, 5);
-            battleBtn.TL(656, 712, 394, 114);
+            battleBtn.TL(680, 696, 370, 122);
             BuildJokerBar();
         }
 
@@ -171,7 +176,7 @@ namespace SB
         void RefreshUnitCount()
         {
             unitLabel.text = run.units.Count + "/" + run.unitLimit;
-            unitLabel.color = run.OverLimit ? Pal.Red : run.units.Count == run.unitLimit ? Pal.Yellow : Pal.Cyan;
+            unitLabel.color = run.OverLimit ? Pal.Red : run.units.Count == run.unitLimit ? Pal.Yellow : Pal.Cream;
         }
 
         void RefreshSlotUI(bool cells = false)
@@ -191,13 +196,22 @@ namespace SB
             }
             bool can = slot.hasBoard && !spinning;
             spinBtn.interactable = battleBtn.interactable = x2Tool.interactable = !spinning;
-            for (int c = 0; c < 3; c++) arrowBtn[c].interactable = can && run.nudgeCharges > 0 && slot.CanPush(c);
-            nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
-            nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
+            for (int c = 0; c < 3; c++)
+            {
+                bool push = arrowBtn[c].interactable = can && run.nudgeCharges > 0 && slot.CanPush(c);
+                arrowIcon[c].color = new Color(1f, 1f, 1f, push ? 1f : 0.35f);
+            }
+            nudgeCount.text = "x" + run.nudgeCharges;
+            nudgeCount.color = run.nudgeCharges > 0 ? Pal.Cream : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
             bombTool.interactable = !spinning && (!bombOpen || BombReady);
-            bombTool.image.sprite = FieldSkin.Panel(!bombOpen ? "btn_grey" : bombMode ? "btn_yellow" : "btn_red");
-            bombCount.text = !bombOpen ? "CAMP " + Db.BombUnlockCamp : bombMode ? "CANCEL" : "BOMB x" + run.bombCharges;
+            bombTool.image.sprite = FieldSkin.Panel(!bombOpen ? "btn_grey" : bombMode ? "btn_yellow" : "btn_tool");
+            bombWord.text = !bombOpen ? "CAMP " + Db.BombUnlockCamp : bombMode ? "CANCEL" : "";
+            bombIcon.RT().anchoredPosition = new Vector2(0, bombWord.text == "" ? 5 : 20);
+            if (bombOpen) bombIcon.color = bombTool.interactable ? Color.white : new Color(0.62f, 0.62f, 0.72f, 1f);
+            bombBadge.gameObject.SetActive(bombOpen && !bombMode);
+            bombBadge.sprite = FieldSkin.Panel(bombTool.interactable ? "badge_num" : "badge_off");
+            bombCount.text = run.bombCharges.ToString();
             x2Tool.gameObject.SetActive(run.Has("slot_x2"));
             x2Tool.image.sprite = FieldSkin.Panel(run.x2Armed ? "btn_yellow" : "btn_blue");
             RefreshUnitCount();
@@ -261,7 +275,7 @@ namespace SB
         /// Moves the reels and their frame around their place, and the lever too when asked. A new rattle replaces the one that still plays.
         void RattleMachine(float dur, System.Func<float, Vector2> offset, bool lever = false)
         {
-            Vector2 reelsAt = new Vector2(WX, -WY), frameAt = new Vector2(WX - 60, -(WY - 60)), leverAt = new Vector2(LeverX, -LeverY);
+            Vector2 reelsAt = new Vector2(WX, -WY), frameAt = new Vector2(FrameX, -FrameY), leverAt = new Vector2(LeverX, -LeverY);
             void Put(Vector2 d)
             {
                 window.anchoredPosition = reelsAt + d;
@@ -356,7 +370,7 @@ namespace SB
                         int col = st.nudgeCol;
                         for (int r = 0; r < 3; r++) SetSymbol(r * 3 + col, st.board[r * 3 + col], false, Pitch);
                         var ghost = UI.Img(window, SymbolSprite(st.board[col]), false, "ghost");
-                        At(ghost, Pitch * (col + 0.5f), Pitch * 2.5f, 144, 144);
+                        At(ghost, Pitch * (col + 0.5f), Pitch * 2.5f, CellW, CellW);
                         ghost.material = sym[col].material; ghost.color = sym[col].color;
                         Vector2 g0 = ghost.RT().anchoredPosition;
                         yield return Glide(0.18f, k =>
@@ -501,7 +515,7 @@ namespace SB
                 for (int i = 0; i < 27; i++)
                     strip[c,i] = i < 3 ? st.board[i * 3 + c] : Blur(reelRandom.Next(BlurKinds));
                 edge[c] = UI.Img(cellRT[c + 6], null, false, "rolling");
-                edge[c].C(0, 0, 144, 144);
+                edge[c].C(0, 0, CellW, CellW);
             }
             float[] stops = { .49f, .84f, 3.14f };
             int stopped = 0, tick = -1;
@@ -658,7 +672,7 @@ namespace SB
             var fly = UI.Img(top, Art.Symbol(run.deck[piece.deckIdx]), false, "fly");
             var frt = fly.RT();
             frt.anchorMin = frt.anchorMax = new Vector2(0.5f, 0.5f);
-            frt.sizeDelta = new Vector2(144, 144);
+            frt.sizeDelta = new Vector2(CellW, CellW);
             Vector2 a = top.InverseTransformPoint(from.position);
             Vector2 to = Game.I.WorldToCanvas(piece.pos + new Vector2(0, 0.8f));
             Tw.To(fly, 0.26f, k =>

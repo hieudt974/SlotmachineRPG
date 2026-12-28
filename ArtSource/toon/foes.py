@@ -1,11 +1,11 @@
 """Monsters of the 7 camps, their elites and bosses, and what heroes summon. Same unit dicts as heroes.py.
 
-`scale` is the size in the game (elites are drawn at hero size and enlarged). Bosses are drawn at their own size in bosses.py.
+`scale` is the size in the game (elites are drawn at hero size and enlarged). Bosses are drawn at their own size in boss7.py (the Sun Tyrant in bosses.py).
 `skill` of a boss: (clip, frames, hit frame, ms per frame) - the counts the game was tuned with.
 """
 from rig import *
 from weapons import *
-import thorn, mire_sand, bosses
+import thorn, mire_sand, bosses, boss7
 from heroes import cape, horns, antlers, crown, beard, stache, wings, scarf, flame, bk, bicorne, tophat, cog, PURPLE_D
 
 H = {}
@@ -241,7 +241,8 @@ def tentacle_slam():
 foe("sum_tentacle", scale=1.3, feet=None, noshadow=1, gait="slide", atk=tentacle_slam, body=tentacle, shw=46)
 
 # ================================================================== bosses, seen from the front: bosses.py
-H.update(bosses.BOSSES)
+H.update(bosses.BOSSES)                # the Sun Tyrant; the drawings of the other six are the old ones (2026-12-27) ...
+H.update(boss7.BOSSES)                 # ... replaced on 2026-12-28 by the rounder concept without fingers. Take this line away to get them back
 # their colours, for the fortresses of the home march (vista.py)
 BI, BR = "#2a1216", "#9a5638"
 GN, GND = "#4aa65a", "#0f3322"

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -55,6 +56,8 @@ namespace SB
             return null;
         }
 
+        /// Opens a tab of the hero detail, unless it is open.
+        static void HeroTab(string name) => Tap("tab " + name, Named("tab " + name));
         static Button Named(string name) { foreach (var b in Game.I.canvas.GetComponentsInChildren<Button>()) if (b.name == name && (Top == null || b.transform.IsChildOf(Top.root))) return b; return null; }
 
         /// A finger on the screen: the topmost widget at the middle of the button must be the button itself.
@@ -152,22 +155,28 @@ namespace SB
             yield return Wait(1.6f);
             int souls = nyx.souls, medals = Save.D.medalAttacker;
             string ShardText() { foreach (var l in Top.root.GetComponentsInChildren<PixelLabel>()) if (l.transform.parent.name == "shard_bar") return l.text; return ""; }
-            Check("the star button shows the Shards", ShardText() == souls + "/" + Db.EvolveSoul(star + 1), ShardText());
+            HeroTab("Star Up"); yield return Wait(0.3f); bot.Shot("detail_star_tab");
+            Check("the star page shows the Shards", ShardText() == souls + "/" + Db.EvolveSoul(star + 1), ShardText());
             Tap("STAR UP", Find("STAR UP"));
             yield return Wait(0.62f); bot.Shot("detail_star_flying"); yield return Wait(0.6f); bot.Shot("detail_star_up");
             var show = Top.root.GetComponentInChildren<StarUpShow>(); Check("star up show", show);
             for (int i = 0; i < 2 && show; i++) { show.Tap(); yield return Wait(0.5f); }      // to the numbers, then back
             Check("star up", nyx.star == star + 1 && nyx.souls == souls - Db.EvolveSoul(star + 1) && Save.D.medalAttacker == medals - Db.EvolveMedal(star + 1), "star " + nyx.star);
             yield return Wait(2f);
-            var forms = Hots(Top); Check("four forms", forms.Count == 4, forms.Count + ""); if (forms.Count == 4) Tap("form 4", forms[3]);
-            yield return Wait(1f); bot.Shot("detail_form4");
-            var info = Top.root.GetComponentInChildren<ScrollRect>(); Check("a form leaves the skill list where it is", Mathf.Abs(info.content.anchoredPosition.y) < 1f, "at " + info.content.anchoredPosition.y);
+            HeroTab("Skills"); yield return Wait(0.3f); bot.Shot("detail_skills");
+            Tap("form 4", Named("form 4")); yield return Wait(1f); bot.Shot("detail_form4");
+            string About() => Top.root.GetComponentsInChildren<Image>().First(x => x.name == "about").GetComponentInChildren<PixelLabel>().text;
+            var def = Db.Hero("H_BLADE"); Check("a look explains its first skill", About() == def.skills[2][0].name, About());
+            Tap("a skill", Named("skill " + def.skills[0][1].id)); yield return Wait(0.3f); Check("a skill is explained", About() == def.skills[0][1].name, About());
+            Tap("the trait", Named("skill ")); yield return Wait(0.3f); Check("the trait is explained", About() == def.traitName, About());
+            HeroTab("Rank Up"); yield return Wait(0.3f);
             Tap("next hero", Named("next")); yield return Wait(0.4f); bot.Shot("detail_next");
             foreach (var h in Db.Heroes)
             {   // every hero has to fit
                 if (Save.GetHero(h.id) == null) continue;
                 Popup.CloseAll(); HeroDetailPopup.Show(home, h.id); yield return Wait(0.35f); bot.Shot("sheet_" + h.name);
-                for (int f = 1; f <= Db.MaxForm; f++) { var tiles = Hots(Top); if (tiles.Count < f) break; Tap(h.name + " form " + f, tiles[f - 1]); yield return Wait(0.9f); bot.Shot("form_" + h.name + "_" + f); }      // feet in the middle of the pedestal
+                HeroTab("Star Up"); yield return Wait(0.2f); bot.Shot("star_" + h.name); HeroTab("Skills"); yield return Wait(0.2f);
+                for (int f = 1; f <= Db.MaxForm; f++) { Tap(h.name + " form " + f, Named("form " + f)); yield return Wait(0.9f); bot.Shot("form_" + h.name + "_" + f); }      // feet in the middle of the pedestal
             }
             Popup.CloseAll(); HeroDetailPopup.Show(home, "H_HOOK"); yield return Wait(0.4f);
 
@@ -226,6 +235,7 @@ namespace SB
             Check("rank up", hs.level == lv + 1);
             for (int i = 0; i < 4; i++) { Tap("RANK UP again", Find("RANK UP")); yield return Film("fast" + i, 0.17f, 0.12f); }
             Check("quick taps all count", hs.level == lv + 5, "rank " + hs.level); yield return Film("fast_end", 1.5f, 9f);
+            HeroTab("Star Up"); yield return Film("star_tab", 0.2f, 9f);
             Tap("STAR UP", Find("STAR UP")); yield return Film("star", 3.4f, 0f);
             Check("star up, with a new look", hs.star == 4 && Show(), "star " + hs.star);
             Show().Tap(); yield return Film("back", 1.6f, 0f); Check("the show is over", !Show());
@@ -233,9 +243,11 @@ namespace SB
             {
                 Popup.CloseAll(); Save.GetHero(x.Item1).star = x.Item2; HeroDetailPopup.Show(home, x.Item1); yield return Film(x.Item1, 0.2f, 9f);
                 bot.Resize(x.Item1 == "H_BLADE" ? 2400 : x.Item1 == "H_AXE" ? 1800 : 1920); Popup.CloseAll(); yield return Film("resized", 0.2f, 9f); HeroDetailPopup.Show(home, x.Item1); yield return Film(x.Item1 + "_open", 0.2f, 9f);
+                HeroTab("Star Up"); yield return Film(x.Item1 + "_tab", 0.2f, 9f);
                 Tap("STAR UP " + x.Item1, Find("STAR UP")); yield return Film(x.Item1, 1.3f, 0.12f);
                 Show().Tap(); yield return Film(x.Item1 + "_end", 0.3f, 0.2f); Show().Tap(); yield return Film(x.Item1 + "_back", 0.5f, 0.2f);
                 Check("one star more " + x.Item1, Save.GetHero(x.Item1).star == x.Item2 + 1 && !Show());
+                HeroTab("Rank Up"); yield return Film(x.Item1 + "_ranktab", 0.1f, 9f);
                 Tap("RANK UP " + x.Item1, Find("RANK UP")); yield return Film(x.Item1 + "_rank", 0.3f, 0.15f);
             }
             Tw.Step = 0f; Popup.CloseAll();
@@ -249,6 +261,7 @@ namespace SB
             {
                 bot.Resize(tall); yield return Wait(0.3f); bot.Shot("phone" + tall + "_list");
                 HeroDetailPopup.Show(home, "H_NECRO"); yield return Wait(0.3f); bot.Shot("phone" + tall + "_detail");
+                HeroTab("Star Up"); yield return Wait(0.2f); bot.Shot("phone" + tall + "_star"); HeroTab("Skills"); yield return Wait(0.2f); bot.Shot("phone" + tall + "_skills");
                 foreach (var b in Top.root.GetComponentsInChildren<Button>())
                 {   // everything that can be tapped is on the screen
                     var rt = (RectTransform)b.transform;
@@ -335,6 +348,15 @@ namespace SB
         /// Small things of the menus: the marching team is no button, the FPS switch, the pointer of Change Team, the still mouth of the Joker.
         static IEnumerator Small(HomeScreen home)
         {
+            // hero detail: at the rank cap, and with nothing left to upgrade
+            var knight = Save.GetHero("H_KNIGHT"); int wasLevel = knight.level, wasStar = knight.star;
+            foreach (var x in new[] { (50, 3), (100, Db.MaxStar) })
+            {
+                knight.level = x.Item1; knight.star = x.Item2; HeroDetailPopup.Show(home, "H_KNIGHT"); yield return Wait(0.3f); bot.Shot("detail_full_rank" + x.Item1);
+                HeroTab("Star Up"); yield return Wait(0.3f); bot.Shot("detail_full_star" + x.Item2);
+                Tap("STAR UP that cannot", Find("STAR UP")); yield return Wait(0.2f); Check("nothing is spent", knight.star == x.Item2); Popup.CloseAll();
+            }
+            knight.level = wasLevel; knight.star = wasStar; yield return Wait(0.2f);
             var data = new PointerEventData(EventSystem.current) { position = Game.I.cam.WorldToScreenPoint(home.partyImages[0].rectTransform.TransformPoint(home.partyImages[0].rectTransform.rect.center)) };
             var hits = new List<RaycastResult>();
             foreach (var g in Game.I.canvas.GetComponentsInChildren<GraphicRaycaster>()) g.Raycast(data, hits);

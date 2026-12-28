@@ -1,5 +1,6 @@
 """The backdrop of the home march: sky, valley and the fortress of the camp's boss in the distance. build_bg.py home saves it."""
 from build_bg import *
+import forts
 
 # a fortress is drawn around (0, 0) = where the road meets the gate, about 250 high
 P0 = Pose()
@@ -47,7 +48,7 @@ def side(k, c=None, roof=None, wall=66, ban=True, top=None):
 def torch(x, y, k=1): return g(glow(0, -20, 26, "#ffb02e", .22) + S(P((-6, -6), (6, -6), (3, 16), (-3, 16)), WOOD, WOOD_D, 3) + g(flame("#ff7a2b", "#fff3b0", "#7a1a0c", .62, P0), 0, -4), x, y, k)
 
 
-# ------------------------------------------------------------------ the boss is the gate: burning eyes without pupils, the road runs into his mouth
+# ------------------------------------------------------------------ the fortresses before 2026-12-29, not in the game any more (BOSS_FORT). The boss is the gate: burning eyes without pupils, the road runs into his mouth
 def jaws(c, st, inner="#5a1424", teeth=(12, 18), lip=0):
     """behind the upper jaw: the open throat and the lower jaw that lies on the ground left and right of the road"""
     s = S(C((-96, -78), (0, -96), (96, -78), (106, -20), (100, 16), (-100, 16), (-106, -20), t=.7), inner, st, 4.6, (0, 0), inner=F(E(0, 6, 84, 74), mix(inner, "#ff7a2b", .35)) + F(arch(30, 66), "#ff9b3d") + F(arch(18, 48), "#ffe173"))
@@ -135,11 +136,12 @@ def a_fortress():
     s += S(C((0, -92), (30, -106), (66, -98), (92, -72), (56, -66), (28, -62), (0, -76), (-28, -62), (-56, -66), (-92, -72), (-66, -98), (-30, -106)), "#ffffff", "#5a6690", 5, (-4, -5))
     return s + crown(-184, .94, "#55d6ff")
 
-FORT = dict(meadow=a_meadow, mire=a_mire, desert=a_desert, redrock=a_redrock, darkwood=a_darkwood, hideout=a_hideout, fortress=a_fortress)
+BOSS_FORT = dict(meadow=a_meadow, mire=a_mire, desert=a_desert, redrock=a_redrock, darkwood=a_darkwood, hideout=a_hideout, fortress=a_fortress)
+FORT = {k: (lambda k=k: forts.small(k)) for k in forts.FORTS}      # in the game: buildings, no faces
 
 
 def ridge(c, pts, st=None, sw=3.4, inner=""): return S(C((-30, 560), *pts, (570, 560), t=.8), c, st or dark(c, .7), sw, (0, 5), lite(c, .14), inner=inner)
-# ------------------------------------------------------------------ the view: the boss at the end of the road, in the mist
+# ------------------------------------------------------------------ the view: the fortress at the end of the road, in the mist
 FAR, FY = .6, 344          # size of the fortress and the row it stands on
 MIST = dict(meadow="#dff5ee", mire="#d9b4e6", desert="#fff0cc", redrock="#f6dcc4", darkwood="#93a2ea", hideout="#ffdcb8", fortress="#eef8ff")
 def haze(s, c, t):

@@ -1,0 +1,7 @@
+Refine this exact character to match Image A, the primary in-game style reference.
+Preserve character identity, silhouette, palette, main weapon, existing pose, camera and facing.
+Reduce visual complexity substantially (approximately 40–50% as a design target).
+Merge small fragmented shapes into broad continuous forms. Simplify the design itself, not just shading.
+Use soft rounded shapes, fewer seams and surface details, flat base colors with at most one simple shadow per major surface. Simplify face and teeth; keep the key signature feature.
+Do not change the character's role, silhouette, or weapon grip.
+Full-body RGBA transparent background. No extra effects.

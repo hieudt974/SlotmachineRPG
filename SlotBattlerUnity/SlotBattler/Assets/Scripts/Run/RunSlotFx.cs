@@ -109,7 +109,7 @@ namespace SB
                 var im = UI.Img(window, SymbolSprite(s), false, "swap");
                 var rt = im.RT();
                 rt.anchorMin = rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(144, 144);
+                rt.sizeDelta = new Vector2(CellW, CellW);
                 rt.anchoredPosition = cellRT[cell].anchoredPosition;
                 return rt;
             }
@@ -181,7 +181,7 @@ namespace SB
             for (int r = 0; r < 3; r++)
             {
                 if (solid) At(UI.Img(rt, FieldSkin.Panel("slot_cell"), false, "cell"), Pitch / 2, Pitch * (r + 0.5f), Pitch, Pitch);
-                At(UI.Img(rt, SymbolSprite(board[r * 3 + col]), false, "sym"), Pitch / 2, Pitch * (r + 0.5f), 144, 144);
+                At(UI.Img(rt, SymbolSprite(board[r * 3 + col]), false, "sym"), Pitch / 2, Pitch * (r + 0.5f), CellW, CellW);
             }
             if (solid) AddFrame(rt);
             return rt;
@@ -197,9 +197,9 @@ namespace SB
             var name = UI.Label(plate.transform, def.name, 3, Pal.Yellow, TextAnchor.MiddleLeft, true, true);
             name.wrap = false;
             float w = name.PreferredWidth();
-            At(plate, WX + Pitch * 1.5f, 54, w + 122, 84);
+            At(plate, WX + Pitch * 1.5f, 46, w + 122, 84);
             plate.RT().pivot = new Vector2(0.5f, 0.5f);
-            plate.RT().anchoredPosition = new Vector2(WX + Pitch * 1.5f, -54);
+            plate.RT().anchoredPosition = new Vector2(WX + Pitch * 1.5f, -46);
             UI.Img(plate.transform, Relic(def, true), false, "icon").LC(18, 0, 66, 66);
             name.LC(92, 0, w + 10, 50);
             var g = plate.gameObject.AddComponent<CanvasGroup>(); g.blocksRaycasts = false;

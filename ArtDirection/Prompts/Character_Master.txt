@@ -1,0 +1,53 @@
+TASK
+Create a single production-oriented 2D in-game character concept for Slot Battler.
+
+CHARACTER BRIEF
+Character: [name / species / class / role]
+Theme: [fantasy theme]
+Signature features: [1–2 distinctive features]
+Weapon: [weapon / none]
+Personality: [playful, grumpy, intimidating, etc.]
+Pose: [combat-ready idle / specific action]
+Tier: [minion / hero / boss / evolution form]
+
+REFERENCE ROLES — STRICT PRIORITY
+Image A: primary ART STYLE reference. Match its shape language, proportions, outline, color treatment, low detail density and gameplay readability.
+Image B: CAMERA / PERSPECTIVE reference. Match viewing angle, ground plane and foreshortening only. Do not copy its rendering style.
+Image C: CHARACTER IDENTITY reference. Preserve recognizable species, theme, weapon and key features. Reinterpret the design; do not copy flawed anatomy, jagged shapes or rendering.
+If a reference has a different perspective, the camera specification and Image B take priority. Style from Image A takes priority over Image C.
+
+ART DIRECTION
+Simple, playful, casual 2D cartoon game art.
+Compact, super-deformed, toy-like proportions.
+Soft, rounded, slightly organic shapes; large uninterrupted color blocks.
+Very low visual complexity.
+Strong, immediately recognizable silhouette.
+Minimal internal linework; consistent dark colored outlines.
+Predominantly flat colors: one base color and at most one simple shadow color per major surface.
+Minimal highlights only where necessary, warm cohesive palette.
+Playfully intimidating, charismatic, handcrafted game sprite aesthetic.
+Convey power through shape, mass, expression and posture, not decoration.
+Prioritize readability at actual mobile gameplay size.
+
+CAMERA AND ORIENTATION — HIGH PRIORITY
+Elevated frontal orthographic view.
+Camera directly in front of and above the character, looking downward approximately 20–25 degrees from horizontal, adjusted to match Image B.
+Character faces directly forward with zero horizontal rotation; head, chest and hips face the viewer.
+Clearly visible top surfaces of head/hat, shoulders and weapon; natural vertical foreshortening.
+Face and chest remain readable. Feet sit on the same ground plane.
+No three-quarter side view, isometric rotation, eye-level flat view, camera tilt or extreme overhead view.
+
+POSE
+Natural combat-ready idle, grounded stance, slightly bent knees, clear line of action.
+Asymmetry in the limbs is welcome, but keep the torso facing straight forward.
+Weapon held securely, ready for movement and attack, not planted on the ground.
+All anatomy and attachments connect logically.
+
+AVOID
+Premium fantasy illustration, heroic muscular anatomy, anime chibi, 3D figurine, realistic textures, complex cel shading, glossy reflections, fragmented geometry, angular pixel-reference contours, tiny ornaments, wrinkles, clutter, stiff poses, accidental missing limbs.
+
+OUTPUT
+One isolated full-body character with the entire weapon visible and safe margins.
+True transparent background (RGBA PNG).
+No environment, ground plane, text, watermark, or unnecessary visual effects.
+In-game sprite concept, not marketing artwork.

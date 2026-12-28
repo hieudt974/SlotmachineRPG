@@ -9,7 +9,7 @@ on a solid egg that is turned (yaw), nodding (pitch) and tilted (roll). What tur
 import math, re, sys, pathlib
 from PIL import Image, ImageDraw
 from kit import *
-import weapons as W, crest, nyx, pip_art
+import weapons as W, bo, crest, nyx, pip_art
 W_, H_ = 219, 196          # the window of a card on a 9:16 phone, in screen pixels; drawings have their origin in the middle of it
 TALL, TX = 228, 4 / 3       # height of the files (cards are higher on tall phones: more is seen above) and texels per screen pixel
 
@@ -113,18 +113,8 @@ def placed(n, mode=None):
 # ------------------------------------------------------------------ BO: grins at you over the harpoon
 @art
 def hook():
-    e = Egg(-14, 38, 84, 232, 24, 5, -9); sk, st = "#d9945c", INK
-    tail = S(C((-62, -44), (-88, -78), (-128, -84), (-112, -56), (-134, -30), (-92, -32), (-62, -20)), "#e8343c", RED_D, 7, inner=L("M-70,-40 Q-92,-62 -118,-68 M-72,-32 Q-96,-40 -118,-38", "#a81e2c", 5))
-    shirt = F(e.band(-52, 40), "#fff6e6") + "".join(F(e.band(y, y + 8), "#3b66d9") for y in (-46, -31, -16))
-    b = S(e.body(), sk, st, 8, inner=shirt)
-    grin = "M-30,-73 C-12,-62 18,-62 42,-84 C46,-62 28,-43 6,-42 C-14,-42 -28,-56 -30,-73Z"; gd = e.w(grin)
-    b += S(gd, "#fffbe8", "#5a2413", 6, (0, 0), inner=F(e.w("M8,-90 H20 V-30 H8Z"), GOLD) + "".join(L(e.ln(f"M{x},-90 V-30"), "#c79a78", 4) for x in (-18, -6, 8, 20, 31)) + L(e.ln("M-34,-56 C-12,-50 20,-50 48,-66"), "#c79a78", 4))
-    b += L(e.ln("M-38,-80 Q-32,-78 -30,-72"), "#8a4428", 5)
-    b += eye(e, -1, -92, sl=9, h=17, w=42) + eye(e, 1, -94, sl=20, h=15, w=40)
-    b += L(e.ln("M-46,-107 L-4,-98"), "#3a2018", 11) + L(e.ln("M12,-99 L46,-120"), "#3a2018", 11)
-    b += S(e.cap(lambda u: -110 - 3 * u, 1.05), "#e8343c", RED_D, 8, inner="".join(F(e.w(O(x, y, r), 1.05), "#fff3e0") for x, y, r in ((-40, -119, 5), (-14, -121, 6), (14, -119, 6), (38, -123, 5), (-2, -133, 5))) + L(P(*e.arc(lambda u: -112 - 3 * u, 1.05)).replace("Z", ""), "#a81e2c", 9))
-    hp = g(W.harpoon(), 74, 70, .98, 9)
-    return tail + b + hold(hp, sk, 1.0, 9, 73, 62)
+    o = bo.bust(1)      # the bust of the cut-ins (bo.py), the grin of the battle
+    return g("".join(o[k] for k in ("tail", "body", "face", "hat")), -12, 16, .78) + hold(g(bo.harpoon(), 74, 70, 1.05, 9), SKIN2, 1.0, 9, 73, 62)
 
 
 # ------------------------------------------------------------------ MORROW: comes out of the dark behind the lantern

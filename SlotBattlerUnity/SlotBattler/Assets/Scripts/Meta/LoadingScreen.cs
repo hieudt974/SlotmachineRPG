@@ -9,8 +9,8 @@ namespace SB
     public class LoadingScreen : MonoBehaviour
     {
         public const float Duration = 1f;
-        const float SceneW = 1400, SceneH = 1760, SceneTop = 120;   // SceneTop: empty rows above the Jester
-        const float RaysMid = 1070;                                 // height of the middle of the rays in the scene and in back.png
+        const float SceneW = 1400, SceneH = 1760, SceneTop = 120;   // SceneTop: rows of the scene that may hide behind the logo
+        const float RaysMid = 1070;                                 // this height of the scene and of back.png stays together when the scene is scaled
         const float BarW = 800, BarH = 76;
 
         /// 0..1, what the bar shows.
@@ -42,7 +42,7 @@ namespace SB
         void Build()
         {
             back = Layer("back"); scene = Layer("scene"); logo = Layer("logo");
-            // a dark plate and a green bar: gold gets lost on the heap of coins
+            // a dark plate and a green bar: they stand out on any ground
             plate = UI.Round(transform, Pal.Ink, "plate").RT();
             fill = UI.Bar(plate, Art.Hex("5bd63f"), out bar);
             bar.C(0, 0, BarW, BarH);

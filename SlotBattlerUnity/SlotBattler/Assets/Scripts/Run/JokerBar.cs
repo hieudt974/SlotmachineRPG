@@ -45,7 +45,7 @@ namespace SB
     /// panel, so what flies over the field has a negative y. The first version of all this is the concept page Concept/JokerMask_v01/preview.html.
     public partial class RunController
     {
-        const float BarX = 30f, BarY = 514f, HeadX = 138f, HeadY = 480f, HeadS = 0.66f, SymS = 0.705f;      // plate, the head on it, size of the Joker in a cell
+        const float BarX = 30f, BarY = 532f, HeadX = 138f, HeadY = 496f, HeadS = 0.7f, SymS = 0.754f;      // plate, the head on it, size of the Joker in a cell
         const float MaskLift = 0.22f, MaskFly = 0.5f, MaskGap = 0.09f;
         PxCanvas jokerBar, jokerShow;
         GameObject jokerSeat;                 // the golden plate of the held cell
@@ -59,7 +59,7 @@ namespace SB
 
         void BuildJokerBar()
         {
-            jokerSeat = UI.Img(cellRT[SlotMachine.Center], FieldSkin.Panel("slot_cell_hit"), false, "seat").C(0, 0, 144, 144).gameObject;
+            jokerSeat = UI.Img(cellRT[SlotMachine.Center], FieldSkin.Panel("slot_cell_hit"), false, "seat").C(0, 0, CellW, CellW).gameObject;
             jokerSeat.transform.SetAsFirstSibling(); jokerSeat.SetActive(false);
             cellRT[SlotMachine.Center].SetSiblingIndex(cellRT[8].GetSiblingIndex());      // above the symbols that fall past him
             jokerBar = PxCanvas.Make(slotPanel, 0, 0, 360, PanelH / PxCanvas.Px, DrawJokerBar, 60f);
@@ -297,16 +297,16 @@ namespace SB
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * 7f), t = now - seatAt;
             float s = 1.02f + 0.035f * pulse + 0.5f * (1f - Tw.OutCubic(Seg(t, 0f, 0.3f)));
             var p = PxCanvas.Of(FieldSkin.Panel("slot_win"));
-            c.Turn(p, at.x, at.y, s * 144f / p.w, s * 144f / p.h);
+            c.Turn(p, at.x, at.y, s * CellW / p.w, s * CellW / p.h);
             for (int i = 0; i < 4; i++)
             {
                 float v = now * 0.8f + i / 4f, a = Rnd(i + Mathf.Floor(v) * 5f) * Mathf.PI * 2f; v -= Mathf.Floor(v);
-                Part(c, "spark", at.x + Mathf.Cos(a) * 66f, at.y + Mathf.Sin(a) * 66f, 0.5f * Bump(v, 0f, 1f), v * 2f);
+                Part(c, "spark", at.x + Mathf.Cos(a) * 70f, at.y + Mathf.Sin(a) * 70f, 0.5f * Bump(v, 0f, 1f), v * 2f);
             }
             // how many spins he still stays: a badge on the lower right corner that jumps when it counts down
             float b = 1.18f * Back(Seg(t, 0.25f, 0.5f)) * (1f + 0.45f * Bump(now - leftAt, 0f, 0.3f));
             if (b <= 0f || jokerLeft <= 0) return;
-            c.Push(); c.Translate(at.x + 52f, at.y + 50f); c.Scale(b);
+            c.Push(); c.Translate(at.x + 56f, at.y + 54f); c.Scale(b);
             c.Ell(0f, 0f, 29f, 29f, JInk); c.Ell(0f, 0f, 24f, 24f, JPink); c.Ell(0f, -4f, 19f, 16f, Color.white, 0.18f);
             c.Text(jokerLeft.ToString(), 0f, 13f, 42f, Color.white, 1);
             c.Pop();
@@ -474,15 +474,16 @@ namespace SB
             if (f > 0f) c.Rect(-600f, -3000f, 2400f, 5000f, Art.Hex("ffe9b0"), 0.5f * f);
         }
 
-        /// The bulbs of the frame run around (they are painted on it: 9 on each side).
+        /// While he shows off, 36 lamps light up on the red rim of the machine and run around it. The rim itself has none.
         static void Lamps(PxCanvas c, float run, float a)
         {
+            const float Out = 21f, Step = 55f, Side = Pitch * 3f;      // middle of the rim outside the window, distance of two lamps
             for (int j = 0; j < 36; j++)
             {
-                int k = j % 9, side = j / 9; float bx = side == 0 ? 27f + 17f * k : side == 1 ? 179.4f : side == 2 ? 27f + 17f * (8 - k) : 10.6f, by = side == 0 ? 10.6f : side == 1 ? 27f + 17f * k : side == 2 ? 179.4f : 27f + 17f * (8 - k);
-                if (Mathf.Repeat(j - Mathf.Floor(run), 4f) >= 2f || side == 0 && Mathf.Abs(bx - 95f) < 20f) continue;      // the star sits on the middle of the upper edge
-                float x = WX - 60f + 3f * bx, y = WY - 60f + 3f * by;
-                c.Halo(x, y, Art.Hex("fff6b0"), 0f, 0.95f * a, 24f, 0f); c.Ell(x, y, 8f, 8f, Color.white, a);
+                int k = j % 9, side = j / 9; float along = Side / 2f + (k - 4) * Step, back = Side - along;
+                if (Mathf.Repeat(j - Mathf.Floor(run), 4f) >= 2f || side == 0 && k == 4) continue;      // the star sits on the middle of the upper edge
+                float x = WX + (side == 0 ? along : side == 1 ? Side + Out : side == 2 ? back : -Out), y = WY + (side == 0 ? -Out : side == 1 ? along : side == 2 ? Side + Out : back);
+                c.Halo(x, y, Art.Hex("fff6b0"), 0f, 0.95f * a, 24f, 0f); c.Ell(x, y, 7f, 7f, Color.white, a);
             }
         }
     }
