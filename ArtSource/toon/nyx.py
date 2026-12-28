@@ -1,5 +1,6 @@
 """Nyx, all her drawings, traced from the concept the user gave on 2026-12-26 (Concept/Nyx_v02): the sprites of 4 forms (nyx_f1_f2, nyx_f3_f4), form 1 from
 behind (nyx_back_f1) and the busts of the cut-ins (nyx_cutin_f2_f3, nyx_cutin_f4). Paths are in the pixels of those pictures; `px` lays them on the units of the rig.
+In battle she has a rounder body: nyx_battle.py. These forms are left for the home march and the icons.
 Used by heroes.py, cutin_art.py and build_portraits.py. After a change: build_units.py hero_blade, build_cutins.py blade, build_portraits.py blade,
 build_ui.py icons shard_blade, build_splash.py, showcase.py"""
 import re

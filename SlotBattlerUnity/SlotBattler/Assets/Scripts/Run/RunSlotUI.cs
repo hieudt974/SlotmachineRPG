@@ -103,8 +103,8 @@ namespace SB
             if (bombLock.enabled) bombIcon.color = new Color(0.45f, 0.45f, 0.52f, 1f);
             bombCount = UI.Label(bombTool.transform, "", 3, Color.white, TextAnchor.MiddleCenter, true, true).BC(0, 24, 220, 44);
             bombCount.wrap = false;
-            x2Tool = UI.Btn(slotPanel, "btn_blue", "X2", ToggleX2, 5);
-            x2Tool.TL(30, 326, 216, 120);
+            x2Tool = UI.Btn(slotPanel, "btn_blue", "X2", ToggleX2, 4);
+            x2Tool.TL(30, 314, 216, 84);
             x2Label = x2Tool.LabelOf();
 
             // right: field counter and the lever
@@ -117,48 +117,55 @@ namespace SB
             var lb = leverImg.gameObject.AddComponent<Button>(); lb.transition = Selectable.Transition.None;
             lb.onClick.AddListener(OnSpinButton);
 
-            infoLabel = UI.Label(slotPanel, "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).TL(20, 681, 1040, 32);
-            infoLabel.wrap = false;
-
             spinBtn = UI.Btn(slotPanel, "btn_green", "SPIN", OnSpinButton, 6);
-            spinBtn.TL(30, 736, 610, 114);
+            spinBtn.TL(30, 712, 610, 114);
             spinLabel = spinBtn.LabelOf();
             spinLabel.RT().Fill(20, 16, 260, 8);
             spinGem = UI.Icon(spinBtn.transform, "gold", 72); spinGem.RC(176, 6, 72, 72);
             spinCost = UI.Label(spinBtn.transform, "100", 5, Color.white, TextAnchor.MiddleLeft, true, true).RC(20, 6, 150, 70);
             spinCost.wrap = false;
             battleBtn = UI.Btn(slotPanel, "btn_red", "BATTLE", StartBattle, 5);
-            battleBtn.TL(656, 736, 394, 114);
+            battleBtn.TL(656, 712, 394, 114);
+            BuildJokerBar();
         }
 
         /// The symbol of a hero is its simplified head.
         Sprite SymbolSprite(int s)
         {
             if (s == SlotMachine.Joker) return FieldSkin.Panel("slot_joker");
+            if (s == SlotMachine.Mask) return FieldSkin.Panel("slot_mask");
             if (s < 0 || s >= 5) return null;
             return Art.Symbol(run.deck[s]);
         }
 
+        static readonly Color SpentTint = new Color(0.85f, 0.85f, 0.95f, 0.45f);
         static readonly Color OldTint = new Color(0.92f, 0.92f, 0.96f, 1f);
         /// The reels still show the last wave: every symbol is grey until the first spin of this one.
         bool OldBoard => run.slot.hasBoard && run.spinsThisWave == 0;
         /// The Bomb needs symbols of this wave: it waits for the first spin.
         bool BombReady => run.slot.hasBoard && run.spinsThisWave > 0 && run.bombCharges > 0;
 
-        void SetSymbol(int cell, int s, bool dim = false, float yOff = 0)
+        /// spent: a mask that already went into the bar, only its grey shell is left.
+        void SetSymbol(int cell, int s, bool dim = false, float yOff = 0, bool spent = false)
         {
             var im = sym[cell];
             im.sprite = SymbolSprite(s);
             im.enabled = im.sprite != null;
             im.RT().anchoredPosition = new Vector2(0, yOff);
-            bool old = OldBoard;
-            im.material = old ? Art.GreyUI : null;
-            im.color = old ? OldTint : dim ? new Color(0.62f, 0.62f, 0.7f, 0.85f) : Color.white;
+            bool here = jokerHeld && cell == SlotMachine.Center, old = OldBoard && !here;      // the held Joker is not used up, he still has a spin to go
+            dim &= !here;
+            spent &= s == SlotMachine.Mask;
+            im.material = old || spent ? Art.GreyUI : null;
+            im.color = spent ? SpentTint : old ? OldTint : dim ? new Color(0.62f, 0.62f, 0.7f, 0.85f) : Color.white;
         }
+
+        /// What flies past on turning reels is what can land: heroes, and masks as long as no Joker sits in the centre.
+        int BlurKinds => jokerHeld ? 5 : 6;
+        static int Blur(int k) => k < 5 ? k : SlotMachine.Mask;
 
         void ShowBoard(int[] b)
         {
-            for (int i = 0; i < 9; i++) SetSymbol(i, b[i]);
+            for (int i = 0; i < 9; i++) SetSymbol(i, b[i], false, 0, true);
         }
 
         void RefreshUnitCount()
@@ -170,20 +177,21 @@ namespace SB
         void RefreshSlotUI(bool cells = false)
         {
             var slot = run.slot;
+            if (!spinning) SyncJoker();
             if (cells)
-                for (int i = 0; i < 9; i++) SetSymbol(i, slot.hasBoard ? slot.board[i] : -1, slot.marked[i]);
+                for (int i = 0; i < 9; i++) SetSymbol(i, slot.hasBoard ? slot.board[i] : -1, slot.marked[i] || slot.board[i] == SlotMachine.Joker, 0, true);      // a Joker whose spins are over is used up
             for (int i = 0; i < 9; i++)
             {
                 if (cells || bombMode) cellBg[i].sprite = FieldSkin.Panel(bombMode ? "slot_cell_bomb" : "slot_cell");
                 if (!spinning) cloverOv[i].SetActive(run.cloverCell == i);      // a used clover goes when its line lights up (ProcessHits)
                 var rim = cellRims[i];
-                rim.enabled = !spinning && bombMode;
+                rim.enabled = !spinning && bombMode && !(slot.JokerHeld && i == SlotMachine.Center);
                 if (rim.enabled) rim.sprite = FieldSkin.Panel("slot_target");
                 rim.color = Color.white;
             }
             bool can = slot.hasBoard && !spinning;
             spinBtn.interactable = battleBtn.interactable = x2Tool.interactable = !spinning;
-            foreach (var b in arrowBtn) b.interactable = can && run.nudgeCharges > 0;
+            for (int c = 0; c < 3; c++) arrowBtn[c].interactable = can && run.nudgeCharges > 0 && slot.CanPush(c);
             nudgeCount.text = "NUDGE\n" + run.nudgeCharges + " free";
             nudgeCount.color = run.nudgeCharges > 0 ? Color.white : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
@@ -203,18 +211,13 @@ namespace SB
                 spinCost.text = cost > 0 ? cost.ToString() : "FREE";
                 spinCost.color = cost > run.gold ? Pal.Red : Color.white;
             }
-            infoLabel.text = sellMode ? "Drop on a hero to SACRIFICE - drop on the button to SELL"
-                : bombMode ? "Tap a symbol: every copy of it explodes"
-                : run.OverLimit ? "Too many heroes: drag one onto another to sacrifice it"
-                : !slot.hasBoard ? ""
-                : "Drag heroes to move them, or onto each other to level up";
             RefreshPurse();
         }
 
         // ------------------------------------------------------------------ spin
         void OnSpinButton()
         {
-            if (phase != RunPhase.Ready || spinning || sellMode) return;
+            if (Locked || sellMode) return;
             if (bombMode)
             {
                 bombMode = false;
@@ -271,7 +274,7 @@ namespace SB
 
         void ToggleX2()
         {
-            if (phase != RunPhase.Ready || spinning) return;
+            if (Locked) return;
             if (!run.x2Armed && run.gold < run.SpinCost + RunState.X2Cost) { UI.Toast("X2 needs " + RunState.X2Cost + " extra gold"); Sfx.Play("error"); return; }
             run.x2Armed = !run.x2Armed;
             Sfx.Play(run.x2Armed ? "ui_click" : "ui_back");
@@ -298,6 +301,7 @@ namespace SB
             bool hit = steps.Exists(s => s.hits.Count > 0);     // not the last step: a Double Ledger chain always ends on a miss
             if (!hit && slot.hintValid && !run.tutorial && run.nudgeCharges > 0) Tw.Punch(arrowBtn[slot.hintIndex].transform, 0.3f, 0.4f);
             TutorialAfterSpin(hit ? 1 : 0);
+            TutorialCheckMask();
         }
 
         /// Play what the slot machine did: the spin, then every card that reacted, each with its own hits.
@@ -306,6 +310,7 @@ namespace SB
             foreach (var st in steps)
             {
                 LineBeam[] previews = null;
+                if (st.kind != StepKind.Joker) SeatJoker(st.held);
                 if (st.card != null)
                 {
                     yield return Tw.Wait(0.25f);
@@ -317,7 +322,7 @@ namespace SB
                 {
                     case StepKind.Spin:
                     {
-                        if (steps.Count == 1 && SpotlightSpin(st))
+                        if (steps.Count == 1 && !st.held && SpotlightSpin(st))
                         {
                             previews = new LineBeam[2];
                             yield return SpotlightReels(st, previews);
@@ -326,20 +331,24 @@ namespace SB
                         }
                         float[] stop = { Db.FirstReelStop, Db.FirstReelStop + Db.ReelStopInterval, Db.FirstReelStop + 2 * Db.ReelStopInterval };
                         if (SlotMachine.Anticipation(st.board)) stop[2] += Db.AnticipationDelay;
-                        yield return ReelAnim(stop, new bool[9], st.board);
+                        var stay = new bool[9]; stay[SlotMachine.Center] = st.held;
+                        yield return ReelAnim(stop, stay, st.board);
                         leverImg.sprite = FieldSkin.Panel("slot_lever_up");
                         break;
                     }
                     case StepKind.Respin:
                     {
                         var held = new bool[9];
-                        for (int i = 0; i < 9; i++) { held[i] = !st.changed[i]; cellBg[i].sprite = FieldSkin.Panel("slot_cell"); }
+                        for (int i = 0; i < 9; i++) { held[i] = !st.changed[i] || st.held && i == SlotMachine.Center; cellBg[i].sprite = FieldSkin.Panel("slot_cell"); }
                         Sfx.Play("spin_start", 0.7f);
                         JoltMachine();
                         float s = Db.FirstReelStop + 0.1f;
                         yield return ReelAnim(new[] { s, s + 0.06f, s + 0.12f }, held, st.board);
                         break;
                     }
+                    case StepKind.Joker:
+                        yield return JokerShowCo(st);
+                        break;
                     case StepKind.Nudge:
                     {
                         // the column slides down, its bottom symbol comes back in from the top
@@ -391,6 +400,7 @@ namespace SB
                     }
                 }
                 ShowBoard(st.board);
+                CollectMasks(st);
                 yield return ProcessHits(st.hits, previews);
             }
             // the callers unlock the buttons after this: the card names, explosions and beams must be gone first
@@ -479,7 +489,7 @@ namespace SB
                 if (line[0] % 3 == line[2] % 3) continue;
                 int left = line[0] % 3 == 0 ? line[0] : line[2], mid = line[1];
                 int a = st.board[left], b = st.board[mid];
-                if (a == b || a == SlotMachine.Joker || b == SlotMachine.Joker)
+                if (a != SlotMachine.Mask && b != SlotMachine.Mask && (a == b || a == SlotMachine.Joker || b == SlotMachine.Joker))
                     waiting[left] = waiting[mid] = true;
             }
 
@@ -489,7 +499,7 @@ namespace SB
             for (int c = 0; c < 3; c++)
             {
                 for (int i = 0; i < 27; i++)
-                    strip[c,i] = i < 3 ? st.board[i * 3 + c] : reelRandom.Next(6);
+                    strip[c,i] = i < 3 ? st.board[i * 3 + c] : Blur(reelRandom.Next(BlurKinds));
                 edge[c] = UI.Img(cellRT[c + 6], null, false, "rolling");
                 edge[c].C(0, 0, 144, 144);
             }
@@ -591,7 +601,7 @@ namespace SB
                         {
                             int cell = r * 3 + c;
                             if (held[cell]) continue;
-                            if (swap) SetSymbol(cell, Random.Range(0, 6), false, -off);
+                            if (swap) SetSymbol(cell, Blur(Random.Range(0, BlurKinds)), false, -off);
                             else sym[cell].RT().anchoredPosition = new Vector2(0, -off);
                         }
                     }
@@ -781,7 +791,7 @@ namespace SB
         // ------------------------------------------------------------------ nudge
         void OnNudge(int col)
         {
-            if (phase != RunPhase.Ready || spinning || !run.slot.hasBoard) return;
+            if (Locked || !run.slot.hasBoard) return;
             if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: you get a new one each wave"); Sfx.Play("error"); return; }
             StartCoroutine(NudgeCo(col));
         }
@@ -805,7 +815,7 @@ namespace SB
         void ToggleBomb()
         {
             if (!run.BombUnlocked) { UI.Toast("The Bomb unlocks at Camp " + Db.BombUnlockCamp); Sfx.Play("error"); return; }
-            if (phase != RunPhase.Ready || spinning || !BombReady) return;
+            if (Locked || !BombReady) return;
             bombMode = !bombMode;
             if (!bombMode) Sfx.Play("ui_back");
             RefreshSlotUI(true);
@@ -830,8 +840,10 @@ namespace SB
         // ------------------------------------------------------------------ taps on the reels
         void OnCell(int cell)
         {
-            if (phase != RunPhase.Ready || spinning || sellMode || !run.slot.hasBoard) return;
-            if (bombMode) StartCoroutine(BombCo(run.slot.board[cell]));
+            if (Locked || sellMode || !run.slot.hasBoard) return;
+            if (!bombMode) return;
+            if (!run.slot.CanBomb(run.slot.board[cell])) { UI.Toast("The Joker holds this cell"); Sfx.Play("error"); return; }
+            StartCoroutine(BombCo(run.slot.board[cell]));
         }
 
         // ------------------------------------------------------------------ field
@@ -875,7 +887,7 @@ namespace SB
         public void BoardDown(Vector2 screen)
         {
             downPiece = null; dragging = false;
-            if (phase != RunPhase.Ready || spinning || EvolveDue) return;
+            if (Locked) return;
             downPiece = PieceAt(Game.I.ScreenToWorld(screen));
             downScreen = screen;
         }
@@ -977,7 +989,6 @@ namespace SB
                 spinGem.enabled = true;
                 spinCost.text = "+" + Db.SellPrice(dragPiece.level);
                 spinCost.color = Color.white;
-                infoLabel.text = "Drop on a hero to SACRIFICE - drop here to SELL";
             }
             else RefreshSlotUI();
         }

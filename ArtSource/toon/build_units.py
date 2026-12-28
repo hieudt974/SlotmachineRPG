@@ -27,7 +27,7 @@ def clips(u, name):
     if name.startswith("hero_axe") and name[-1] != "1": c["whirl"] = rig.whirl()
     if name == "hero_knight_f4": c["sunCall"] = rig.sun_call()
     if name == "hero_bow_f4": c["skyShot"] = rig.sky_shot()
-    if name == "hero_blade_f4": c["dance"] = rig.shadow_dance()
+    if name == "hero_blade_f4": c["dance"] = rig.shadow_dance(u)
     if name.startswith("hero_mage") and name[-1] != "1": c["cast"] = rig.cast_loop(u)
     if name == "hero_hook_f4": c["seaCall"] = bo.sea_call()
     return c

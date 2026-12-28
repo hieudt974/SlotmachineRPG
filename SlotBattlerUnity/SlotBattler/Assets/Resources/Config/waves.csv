@@ -11,7 +11,7 @@ camp,wave,turn,units
 1,4,3,mon_thorn_goblin*3 + mon_thorn_archer*2 + mon_thorn_briar
 1,5,1,mon_thorn_goblin*4 + mon_thorn_archer*4
 1,5,2,mon_thorn_shroom + mon_thorn_briar*4
-1,5,3,mon_thorn_archer*4 + mon_thorn_sentry*3
+1,5,3,mon_thorn_archer*3 + mon_thorn_sentry*2
 1,6,1,mon_thorn_goblin*3 + mon_thorn_archer*3
 1,6,2,mon_thorn_sentry*3 + mon_thorn_goblin*3 + mon_thorn_archer*2
 1,6,3,mon_thorn_briar*3 + mon_thorn_sentry*2 + mon_thorn_archer*3
@@ -32,29 +32,29 @@ camp,wave,turn,units
 1,10,4,mon_thorn_sentry + mon_thorn_goblin*3 + mon_thorn_archer
 1,10,5,mon_thorn_briar*5
 2,1,1,mon_mire_eel*2
-2,1,2,mon_mire_eel*3
-2,2,1,mon_mire_eel*4
-2,2,2,mon_mire_eel*5
+2,1,2,mon_mire_eel*2
+2,2,1,mon_mire_eel*3
+2,2,2,mon_mire_eel*3
 2,3,1,mon_mire_eel*3 + mon_mire_dartfly*2
 2,3,2,mon_mire_eel*4
 2,3,3,mon_mire_eel*3 + mon_mire_dartfly
-2,4,1,mon_mire_tadling*12
-2,4,2,mon_mire_eel*5 + mon_mire_dartfly*3
-2,4,3,mon_mire_tadling*8 + mon_mire_eel*3
+2,4,1,mon_mire_tadling*8
+2,4,2,mon_mire_eel*4 + mon_mire_dartfly*3
+2,4,3,mon_mire_tadling*5 + mon_mire_eel*3
 2,5,1,mon_mire_eel*4
-2,5,2,mon_mire_hexer + mon_mire_tadling*8
+2,5,2,mon_mire_hexer + mon_mire_tadling*7
 2,5,3,mon_mire_eel*3 + mon_mire_dartfly
 2,6,1,mon_mire_eel*3 + mon_mire_dartfly*3
 2,6,2,mon_mire_shellback*2 + mon_mire_eel*3
 2,6,3,mon_mire_tadling*6 + mon_mire_eel*2
-2,7,1,mon_mire_tadling*12
+2,7,1,mon_mire_tadling*10
 2,7,2,mon_mire_eel*5 + mon_mire_dartfly*3
 2,7,3,mon_mire_shellback*2 + mon_mire_eel*3 + mon_mire_dartfly*3
 2,8,1,mon_mire_eel*4 + mon_mire_shellback*3 + mon_mire_dartfly*2
 2,8,2,mon_mire_tadling*10 + mon_mire_eel*3
 2,8,3,mon_mire_eel*5 + mon_mire_dartfly*5
 2,8,4,mon_mire_shellback + mon_mire_eel*3
-2,9,1,mon_mire_tadling*7 + mon_mire_eel*3
+2,9,1,mon_mire_tadling*6 + mon_mire_eel*3
 2,9,2,mon_mire_eel*3 + mon_mire_shellback*2 + mon_mire_dartfly
 2,9,3,mon_mire_shellback*2 + mon_mire_eel*3 + mon_mire_dartfly*3
 2,9,4,mon_mire_tadling*6 + mon_mire_eel*2

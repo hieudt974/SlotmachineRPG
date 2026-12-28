@@ -739,7 +739,7 @@ namespace SB
         const float HitMerge = 0.25f, FxMerge = 0.08f, FxAlpha = 0.75f;      // effects let the units behind them show through
         struct RecentFx { public string key; public Vector2 pos; public float scale, t; }
         readonly List<RecentFx> recentFx = new List<RecentFx>();
-        public System.Action<float> onWallHit;
+        public System.Action<bool> onWallHit;
 
         internal bool suppressSpawnIntro;
 
@@ -895,7 +895,7 @@ namespace SB
                 }
                 if (go) { go.transform.position = ZonePos(z); zoneViews[z] = go; }
             };
-            sim.onWallHit = d => onWallHit?.Invoke(d);
+            sim.onWallHit = heart => onWallHit?.Invoke(heart);
             sim.onDeath = u =>
             {
                 if (FromWater(u)) Fx.Play("water_splash", u.pos, 0.7f);

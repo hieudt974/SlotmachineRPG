@@ -1,7 +1,7 @@
 #!/bin/bash
-# New accounts that play camp 1 to 7 in order: a lost run pays its rewards, the heroes are ranked up, and they try again (about 5 s).
+# New accounts that play camp 1 to 7 in order: a lost run pays its rewards, the heroes are ranked up and starred up, and they try again (about 5 s).
 # Shows tries per camp, the rank they arrive and win at, and the waves reached by try, for a new, an average and a good player.
-# Usage: bash Tools/dev/journey.sh [accounts=60] [upgrade=0 = never upgrades a hero] [Balance fields, mult=...]
+# Usage: bash Tools/dev/journey.sh [accounts=60] [upgrade=0 = never upgrades a hero] [stars=0 = ranks only] [Balance fields, mult=...]
 HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 M="${UNITY_DATA:-C:/Program Files/Unity/Hub/Editor/6000.0.85f2/Editor/Data}/MonoBleedingEdge/bin/mono.exe"
 R=${1:-60}; shift

@@ -198,7 +198,7 @@ namespace SB
             }
             Test("slow motion", took[1] > took[0] * 3.4f && took[1] < took[0] * 4.6f, ", " + took[0].ToString("0.0") + "s and " + took[1].ToString("0.0") + "s");
             // freeze in the middle of a bomb, then go on
-            I.speedIdx = 0; I.Play(8);
+            I.speedIdx = 0; I.Play(list.FindIndex(c => c.title == "Bomb"));
             while (!Game.I.run.LabAiming) yield return null;
             while (Game.I.run.LabAiming) yield return null;
             for (float t = 0; t < 0.4f; t += Time.unscaledDeltaTime) yield return null;
@@ -274,14 +274,14 @@ namespace SB
                     case LabDo.X2: ToggleX2(); break;
                     case LabDo.Wave:
                         NextWave();
-                        if (run.Has("slot_ban_stamp")) yield return LabPick(h => run.bannedHero = h);
+                        if (run.Has("slot_ban_stamp")) yield return LabPick(h => run.stampedHero = h);
                         yield return Tw.Wait(1.3f);
                         break;
                     case LabDo.Win:
                         int stored = run.chalice, essence = run.WinBattle(30f);
                         RefreshPurse();
                         Sfx.Play("wave_clear");
-                        WaveClearBanner(false, essence, stored);
+                        WaveEndBanner(false, essence, stored);
                         yield return Tw.Wait(1.3f);
                         break;
                     case LabDo.Crown:

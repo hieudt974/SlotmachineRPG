@@ -426,6 +426,14 @@ namespace SB
             return true;
         }
 
+        /// Shown once, after the first spin with a mask, when no other lesson is on the screen.
+        void TutorialCheckMask()
+        {
+            if (lab || phase != RunPhase.Ready || Tutorial.Active || Save.HasFlag("tut_mask") || System.Array.IndexOf(run.slot.board, SlotMachine.Mask) < 0) return;
+            Save.SetFlag("tut_mask");
+            Tutorial.Hint("MASKS make no line,\nthey fill the bar of the JOKER.\nFull bar = he holds the center for " + Db.Slot.jokerSpins + " spins!", -1f, 7f);
+        }
+
         void TutorialOnBombMode()
         {
             if (tutStep != TutBomb) return;
@@ -480,7 +488,7 @@ namespace SB
         void TutorialOnBattle()
         {
             if (!run.tutorial || run.wave != 1) return;
-            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nDo not let enemies reach the wall!", 210f + Game.I.SafeBottom, 6f);
+            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nA lost wave costs 1 heart!", 210f + Game.I.SafeBottom, 6f);
         }
     }
 }

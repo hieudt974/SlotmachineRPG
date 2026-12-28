@@ -10,7 +10,7 @@ const STATS = [['hp', 'HP'], ['atk', 'ATK'], ['armor', 'Giáp'], ['atk_speed', '
   ['cc_taken', 'Chịu khống chế', '1 = choáng, chậm, đẩy lùi đủ tác dụng. 0.66 = bớt 34%'], ['splash', 'Bán kính nổ', 'Ô. 0 = đạn chỉ trúng 1 mục tiêu']];
 const MULTS = [['enemy_hp', 'HP quái'], ['enemy_atk', 'ATK quái'], ['enemy_armor', 'Giáp quái'], ['hero_hp', 'HP hero'], ['hero_atk', 'ATK hero'], ['hero_armor', 'Giáp hero']];
 const SCALES = ['HP quái', 'ATK quái', 'HP elite, boss', 'ATK elite, boss'];      // the four numbers of a wave, in the order of wave_scale.csv
-const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Sudden Death'], ['level', 'Level hero'], ['asset', 'Asset'], ['card', 'Thẻ']];
+const PAGES = [['wave', 'Wave'], ['mon', 'Quái'], ['rule', 'Luật trận'], ['level', 'Level hero'], ['asset', 'Asset'], ['card', 'Thẻ']];
 
 let S, art = {}, foe = {};                       // server state, sprite sheets, enemies by id
 let wave = 1, view = 0, turn = 1, sel = null;    // view: 0 = the whole wave, n = turn n; turn: where new monsters go; sel: monster id
@@ -354,11 +354,12 @@ function renderMonsters() {
   redraw(p, h + '</table>'); p.scrollTop = y; p.scrollLeft = x;
 }
 
-// ---------------- Sudden Death ----------------
+// ---------------- hearts and Sudden Death ----------------
 function renderRules() {
   const R = S.rules, off = S.locks.battle_rules ? 'disabled' : '', pct = v => +(v * 100).toFixed(1) + '%';
   const row = (k, name, unit) => `<tr><th>${name}</th><td><input inputmode="decimal" data-battle="${k}" aria-label="${name}" value="${R[k]}" ${off}></td><td class="unit">${unit}</td></tr>`;
-  redraw($('#rules'), `<section><h2>Sudden Death</h2><p class="note">Chống câu giờ. Khi trận kéo quá lâu, luật này áp dụng cho cả hai phe, ở mọi camp và mọi wave.</p><table><tbody>` +
+  redraw($('#rules'), `<section><h2>Heart</h2><p class="note">Thua một wave, quái lao vào tường thì mất 1 heart, bao nhiêu con cũng vậy. Hết heart là thua trận. Thua wave cuối cũng là thua trận, dù còn heart.</p><table><tbody>` + row('hearts', 'Số heart mỗi trận', 'heart') + `</tbody></table></section>` +
+    `<section><h2>Sudden Death</h2><p class="note">Chống câu giờ. Khi trận kéo quá lâu, luật này áp dụng cho cả hai phe, ở mọi camp và mọi wave.</p><table><tbody>` +
     row('suddenDeathTime', 'Bắt đầu sau', 'giây') + row('suddenDeathDmgMult', 'Nhân sát thương', 'lần') + row('suddenDeathShieldCut', 'Giảm hiệu quả khiên', '−' + pct(R.suddenDeathShieldCut)) + row('suddenDeathHealCut', 'Giảm hiệu quả hồi máu', '−' + pct(R.suddenDeathHealCut)) +
     `<tr><th><label for="ignorecc">Bỏ qua khống chế</label></th><td><input type="checkbox" id="ignorecc" data-battle="suddenDeathIgnoreCC" ${R.suddenDeathIgnoreCC ? 'checked' : ''} ${off}></td><td class="unit">${R.suddenDeathIgnoreCC ? 'bật' : 'tắt'}</td></tr>` +
     row('suddenDeathRushAfter', 'Quái tràn xuống tường sau thêm', 'giây') + `</tbody></table><p class="note">Giây ${R.suddenDeathTime}: sát thương ×${R.suddenDeathDmgMult}. Khiên đang có và khiên mới còn ${pct(1 - R.suddenDeathShieldCut)}, hồi máu còn ${pct(1 - R.suddenDeathHealCut)}. ` +
@@ -366,36 +367,68 @@ function renderRules() {
 }
 
 // ---------------- hero levels ----------------
+/// The average team at the start of every battle, counted in heroes of level 1: a hero is worth what its HP and ATK are multiplied with.
+/// The counts come from the server; the worth is multiplied here, so it follows the growth and evolution numbers at once.
+function teamWaves() {
+  const L = S.levels;
+  return L.team.map((n, w) => {
+    const forms = [0, 0, 0, 0], heads = [0, 0, 0, 0];
+    n.forEach((k, i) => { forms[L.forms[i] - 1] += k * L.stats[i]; heads[L.forms[i] - 1] += k; });
+    return { n, forms, heads, type: S.camp.waves[w].type, count: sum(n, k => k), power: sum(forms, v => v) };
+  });
+}
+const worth = v => v < 100 ? v.toFixed(1) : String(Math.round(v)), times = v => '×' + (v < 10 ? v.toFixed(1) : Math.round(v));
+function teamSection() {
+  const L = S.levels, head = `<section class="team"><header><h2>Đội hình trung bình theo wave</h2><select data-camp="1" aria-label="Camp">${S.camps.map(c => `<option value="${c.i}" ${c.i === S.camp.i ? 'selected' : ''}>Camp ${c.i}: ${esc(c.name)}</option>`).join('')}</select></header>`;
+  if (!L.team) return head + '<p class="note">Dashboard đang chạy bản cũ, chưa có phần này. <button data-act="restart">Nạp lại code</button></p></section>';
+  const W = teamWaves(), a = W[0], z = W[W.length - 1], top = Math.max(...W.map(w => w.power)), n = W.length;
+  const row = (name, f, cls = '') => `<tr class="${cls}"><th>${name}</th>${W.map((w, i) => `<td data-tip="team:${i}">${f(w)}</td>`).join('')}</tr>`;
+  let h = head + `<div class="ends"><div>Wave 1<b>${worth(a.power)}</b>${worth(a.count)} hero trên sân</div><div>Wave ${n}<b>${worth(z.power)}</b>${worth(z.count)} hero trên sân</div><div class="ratio">Cuối mạnh gấp<b>${times(z.power / a.power)}</b>so với đầu camp</div></div>` +
+    `<div class="key"><span>Sức mạnh, tính bằng số hero cấp 1:</span>${[1, 2, 3, 4].map(f => `<span class="f${f}"><i></i>Dạng ${f}</span>`).join('')}</div><table><thead>` +
+    row('', w => `<div class="col">${w.forms.map((v, f) => v > 0 ? `<i class="f${f + 1}" style="height:${100 * v / top}%"></i>` : '').join('')}</div>`, 'bars') +
+    `<tr class="wn"><th>Wave</th>${W.map((w, i) => `<th scope="col" class="${w.type}" title="Wave ${WAVE[w.type]}">${i + 1}</th>`).join('')}</tr></thead><tbody>` +
+    row('Quy ra cấp 1', w => worth(w.power), 'sum') + row('So với wave 1', w => times(w.power / a.power)) + row('Số hero', w => worth(w.count), 'gap');
+  for (let i = L.xp.length - 1; i >= 0; i--)
+    if (W.some(w => w.n[i] >= 0.05)) h += row(`<b>Cấp ${i + 1}</b> = ${+L.stats[i].toFixed(1)}`, w => w.n[i] >= 0.05 ? `<span style="--a:${Math.round(12 + 50 * Math.min(1, w.n[i] / 2))}%">${w.n[i].toFixed(1)}</span>` : '', 'f' + L.forms[i]);
+  return h + `</tbody></table><p class="note">Các dòng cấp: số hero trung bình ở cấp đó lúc vào trận. "Cấp 10 = 3.1" nghĩa là 1 con cấp 10 có HP và ATK bằng 3.1 con cấp 1.<br>` +
+    `Ước lượng từ 300 lượt chơi thử của người chơi trung bình: quay slot, absorb, mua thẻ theo luật thật, coi như wave nào cũng thắng. Chưa tính sức mạnh từ skill, thẻ và rank hero.</p></section>`;
+}
+function teamTip(i) {
+  const w = teamWaves()[i];
+  return `<h2>Wave ${i + 1}</h2><span class="${w.type}-t">${WAVE[w.type]}</span><dl>` + w.forms.map((v, f) => v > 0 ? `<dt>Dạng ${f + 1}</dt><dd>${worth(v)}<span>${w.heads[f].toFixed(1)} hero, ${Math.round(100 * v / w.power)}%</span></dd>` : '').reverse().join('') +
+    `<dt>Quy ra cấp 1</dt><dd>${worth(w.power)}<span>${worth(w.count)} hero</span></dd></dl>`;
+}
 function renderLevels() {
   const L = S.levels, p = $('#levels');
   if (!L) { p.innerHTML = '<p>Dashboard đang chạy bản cũ, chưa có trang này. <button data-act="restart">Nạp lại code</button></p>'; return; }
   const n = L.xp.length, R = L.rules, step = L.xp.map((x, i) => i ? x - L.xp[i - 1] : 0), max = Math.max(...step), off = S.locks.levels ? 'disabled' : '', offR = S.locks.level_rules ? 'disabled' : '';
   const box = (attr, name, v, o) => `<input inputmode="decimal" ${attr} aria-label="${name}" value="${v}" ${o}>`;
   const rule = (k, name) => box(`data-rule="${k}"`, name, R[k], offR);
-  let h = `<section><h2>XP từng level</h2><table class="lv"><thead><tr><th>Level</th><th title="XP cần thêm so với level trước. Sửa ở đây thì các level sau dời theo.">XP thêm</th><th></th><th title="Tổng XP để đạt level này. Sửa ở đây thì các level khác giữ nguyên.">Tổng XP</th>` +
+  let h = '<div class="left">' + teamSection() + `<section><h2>XP từng level</h2><table class="lv"><thead><tr><th>Level</th><th title="XP cần thêm so với level trước. Sửa ở đây thì các level sau dời theo.">XP thêm</th><th></th><th title="Tổng XP để đạt level này. Sửa ở đây thì các level khác giữ nguyên.">Tổng XP</th>` +
     `<th title="Số hero mới cùng loại phải absorb để lên từ level 1">Hero trùng</th><th title="Số hero mới khác loại phải absorb để lên từ level 1">Hero khác</th><th title="So với level 1">HP, ATK</th></tr></thead><tbody>`;
   L.xp.forEach((x, i) => {
     const l = i + 1, f = L.forms[i], evolves = i && f > L.forms[i - 1];
     h += `<tr class="f${f}${evolves ? ' evolves' : ''}"><th><b>${l}</b>${evolves ? `<em>Dạng ${f}</em>` : i ? '' : '<em>Hero mới</em>'}</th><td>${i ? box(`data-step="${i}"`, 'XP thêm để lên level ' + l, step[i], off) : ''}</td>` +
       `<td class="bar"><i style="width:${100 * step[i] / max}%"></i></td><td>${box(`data-xp="${i}"`, 'Tổng XP của level ' + l, x, off)}</td><td class="val">${i ? L.same[i] : ''}</td><td class="val">${i ? L.other[i] : ''}</td><td class="val">×${+L.stats[i].toFixed(2)}</td></tr>`;
   });
-  h += `</tbody></table><div class="acts"><button data-act="levelNew" ${off || (n < L.most ? '' : 'disabled')}>+ Level</button><button data-act="levelDel" ${off || (n > R.evolve_level_4 ? '' : 'disabled')} title="Không bớt được qua level tiến hóa cuối">Bỏ level ${n}</button></div></section><section>`;
+  h += `</tbody></table><div class="acts"><button data-act="levelNew" ${off || (n < L.most ? '' : 'disabled')}>+ Level</button><button data-act="levelDel" ${off || (n > R.evolve_level_4 ? '' : 'disabled')} title="Không bớt được qua level tiến hóa cuối">Bỏ level ${n}</button></div></section></div><section class="tune">`;
+  h += `<h2>Tiến hóa</h2><table><thead><tr><th></th><th>Từ level</th><th>Nhân HP, ATK</th></tr></thead><tbody>` +
+    [2, 3, 4].map(f => `<tr class="f${f}"><th><i></i>Dạng ${f}</th><td>${rule('evolve_level_' + f, `Level lên dạng ${f}`)}</td><td>${rule('evolve_stat_' + f, `Hệ số HP và ATK của dạng ${f}`)}</td></tr>`).join('') +
+    '</tbody></table><p class="note">Mỗi lần tiến hóa hero được chọn 1 trong 2 skill.</p>';
+  h += `<h2>HP và ATK</h2><table><tbody><tr><th title="0.1 = +10% so với level trước">Tăng mỗi level</th><td>${rule('stat_per_level', 'HP và ATK tăng mỗi level')}</td></tr></tbody></table><p class="note">0.1 = +10% so với level trước, cộng dồn: level thấp tăng ít, level cao tăng nhiều.</p>`;
   h += `<h2>Tốc độ chung</h2><div class="scale"><label>Nhân XP cần với ${box('data-scale="1"', 'Hệ số nhân XP cần', scale, off)}</label><button data-act="scale" ${off}>Áp dụng</button></div>` +
     `<p class="note">Dưới 1 thì lên level nhanh hơn, trên 1 thì chậm hơn. XP làm tròn, mỗi level cách nhau ít nhất 1 XP.</p>`;
   h += `<h2>Absorb</h2><table><tbody><tr><th>XP thưởng khi trùng loại</th><td>${rule('same_hero_bonus', 'XP thưởng khi absorb hero trùng loại')}</td></tr></tbody></table>` +
     `<p class="note">Hero giữ lại nhận hết XP của hero bị absorb. Nếu trùng loại thì được cộng thêm XP thưởng ở trên.</p><table class="gain"><thead><tr><th>Absorb 1 con</th><th>Khác loại</th><th>Trùng loại</th></tr></thead><tbody>` +
     [1, R.evolve_level_2].map(l => [l, L.xp[l - 1]]).map(([l, x]) => `<tr><th>${l === 1 ? 'Hero mới' : 'Hero level ' + l}</th><td class="val">${x} XP</td><td class="val">${x} + <b>${R.same_hero_bonus}</b> = ${x + R.same_hero_bonus} XP</td></tr>`).join('') + '</tbody></table>';
-  h += `<h2>HP và ATK</h2><table><tbody><tr><th title="0.1 = +10% so với level trước">Tăng mỗi level</th><td>${rule('stat_per_level', 'HP và ATK tăng mỗi level')}</td></tr></tbody></table><p class="note">0.1 = +10% so với level trước, cộng dồn: level thấp tăng ít, level cao tăng nhiều.</p>`;
-  h += `<h2>Tiến hóa</h2><table><thead><tr><th></th><th>Từ level</th><th>Nhân HP, ATK</th></tr></thead><tbody>` +
-    [2, 3, 4].map(f => `<tr class="f${f}"><th><i></i>Dạng ${f}</th><td>${rule('evolve_level_' + f, `Level lên dạng ${f}`)}</td><td>${rule('evolve_stat_' + f, `Hệ số HP và ATK của dạng ${f}`)}</td></tr>`).join('') +
-    '</tbody></table><p class="note">Mỗi lần tiến hóa hero được chọn 1 trong 2 skill.</p></section>';
+  h += '</section>';
   redraw(p, h);
 }
 function renderStatus() {
   const [c, text] = { ok: ['--green', 'Unity đã nạp'], play: ['--green', page === 'level' ? 'Unity đang Play: đã áp dụng' : 'Unity đang Play: áp dụng từ wave sau'], wait: ['--yellow', 'Đã lưu, chờ Unity nạp'], old: ['--orange', 'Đã lưu. Bấm vào cửa sổ Unity để bật tự nạp'], off: ['--steel', 'Đã lưu. Unity chưa mở'] }[S.unity];
   const y = $('#sync'); y.style.setProperty('--c', `var(${c})`); y.textContent = text;
   $('#undo').disabled = !past.length; $('#redo').disabled = !future.length;
-  const LOCKED = { enemies: 'sửa chỉ số quái', waves: 'xếp wave', campaigns: 'sửa hệ số camp', wave_scale: 'sửa scale theo wave', battle_rules: 'sửa luật Sudden Death', levels: 'sửa XP từng level', level_rules: 'sửa luật absorb, chỉ số và tiến hóa' };
+  const LOCKED = { enemies: 'sửa chỉ số quái', waves: 'xếp wave', campaigns: 'sửa hệ số camp', wave_scale: 'sửa scale theo wave', battle_rules: 'sửa luật trận', levels: 'sửa XP từng level', level_rules: 'sửa luật absorb, chỉ số và tiến hóa' };
   $('#notes').innerHTML = Object.keys(LOCKED).filter(f => S.locks[f]).map(f => `<div><span><b>${f}.csv</b> đang mở trong ${esc(S.locks[f])}. Đóng file đó thì mới ${LOCKED[f]} ở đây được.</span></div>`).join('') + (!S.rules ? '<div>Dashboard đang chạy bản cũ. <button data-act="restart">Nạp lại code</button></div>' : S.stale ? '<div>Code game vừa đổi, số ở đây đang tính theo code cũ. <button data-act="restart">Nạp lại code</button></div>' : '') + S.problems.map(p => `<div class="bad">${esc(p)}</div>`).join('');
 }
 function render() {
@@ -415,13 +448,14 @@ const renderPage = () => ({ wave: renderPanel, mon: renderMonsters, rule: render
 function tip(id, x, y) {
   const t = $('#tip');
   if (!id || !S) { t.hidden = true; t.dataset.id = ''; return; }
-  if (t.dataset.id !== id) {
-    const e = foe[id], r = real(id), w = wave - 1, b = e.base, wall = cur().wall[id], [sh, sa] = scaleOf(id), by = s => s === 1 ? '' : ', wave ×' + s;
+  if (t.dataset.id !== id && id.startsWith('team:')) { t.innerHTML = teamTip(+id.slice(5)); t.dataset.id = id; }
+  else if (t.dataset.id !== id) {
+    const e = foe[id], r = real(id), w = wave - 1, b = e.base, [sh, sa] = scaleOf(id), by = s => s === 1 ? '' : ', wave ×' + s;
     const line = (k, v, s) => `<dt>${k}</dt><dd>${v}${s ? `<span>${s}</span>` : ''}</dd>`;
     t.innerHTML = `<h2>${esc(e.name)}</h2><span class="${e.type}-t">${TYPE[e.type]}</span> · ${e.melee ? 'cận chiến' : 'đánh xa'} · wave ${wave}<dl>` +
       line('HP', Math.round(r.hp[w]), 'gốc ' + b.hp + by(sh)) + (r.shield[w] ? line('Khiên', Math.round(r.shield[w])) : '') + line('ATK', atkText(r.atk[w]), 'gốc ' + b.atk + by(sa)) + line('DPS', num(r.atk[w] / r.interval, 1), '1 đòn / ' + r.interval.toFixed(2) + 's') +
       line('Giáp', num(r.armor), '−' + +(r.cut * 100).toFixed(1) + '% sát thương') + line('Tầm đánh', num(r.range, 2) + ' ô') + line('Tốc chạy', num(r.move, 2) + ' ô/s') +
-      (r.cd ? line('Hồi chiêu', num(r.cd, 1) + 's') : '') + (b.knockback ? line('Đẩy lùi', Math.round(b.knockback * 100) + '%') : '') + (wall ? line('Đánh tường', num(wall), 'trên 1000') : '') + '</dl>' +
+      (r.cd ? line('Hồi chiêu', num(r.cd, 1) + 's') : '') + (b.knockback ? line('Đẩy lùi', Math.round(b.knockback * 100) + '%') : '') + '</dl>' +
       (e.traits.length ? '<ul>' + e.traits.map(([, n, d]) => `<li><b>${esc(n)}</b> ${esc(d)}</li>`).join('') + '</ul>' : '');
     t.dataset.id = id;
   }
@@ -443,7 +477,8 @@ document.addEventListener('change', e => {
   if (d.word) { setCell('enemies', id, d.word, i.value.trim(), foe[id][d.word]); return; }
   if (d.ramp && i.value.trim() === '') { ramp[d.ramp] = ''; return; }
   if (!isFinite(v)) { toast('Cần nhập một con số.'); render(); return; }
-  if (d.scale) scale = v;
+  if (d.camp) acts.camp({ n: v });
+  else if (d.scale) scale = v;
   else if (d.ramp) ramp[d.ramp] = v;
   else if (d.ws) edit(ws => { ws[d.ws].scale[d.k] = v; });
   else if (d.battle) setCell('battle_rules', d.battle, 'value', v, S.rules[d.battle]);

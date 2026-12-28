@@ -6,7 +6,7 @@ mod, out = sys.argv[1], sys.argv[2]; flt = sys.argv[3] if len(sys.argv) > 3 else
 H = importlib.import_module(mod).H; cells, names = [], []
 for n, u in H.items():
     if flt and not any(f in n for f in flt.split(",")): continue
-    ps = {"rest": lambda: [Pose()], "back": lambda: [Pose(back=True)], "idle": lambda: rig.idle(u), "walk": lambda: rig.walk(u), "attack": lambda: rig.attack(u), "bash": rig.bash, "whirl": rig.whirl, "sun": rig.sun_call, "sky": rig.sky_shot, "dance": rig.shadow_dance, "sea": lambda: importlib.import_module("bo").sea_call(), "cast": lambda: rig.cast_loop(u), "skill": lambda: importlib.import_module("foes").skill_clip(u), "power": rig.power}[cl]()
+    ps = {"rest": lambda: [Pose()], "back": lambda: [Pose(back=True)], "idle": lambda: rig.idle(u), "walk": lambda: rig.walk(u), "attack": lambda: rig.attack(u), "bash": rig.bash, "whirl": rig.whirl, "sun": rig.sun_call, "sky": rig.sky_shot, "dance": lambda: rig.shadow_dance(u), "sea": lambda: importlib.import_module("bo").sea_call(), "cast": lambda: rig.cast_loop(u), "skill": lambda: importlib.import_module("foes").skill_clip(u), "power": rig.power}[cl]()
     k = u.get("pv", .8)
     for i, p in enumerate(ps):
         cells.append((kit.g(draw(u, p), 150, 235, k), 300, 270)); names.append(n if i == 0 else "")

@@ -27,8 +27,8 @@ namespace SB
             d.loginLastClaim = Save.Today;
             d.heroes.Clear(); d.deck.Clear();
             void H(string id, int lv, int star, int souls) => d.heroes.Add(new HeroSave { id = id, level = lv, star = star, souls = souls });
-            H("H_KNIGHT", 14, 3, 1); H("H_AXE", 13, 2, 0); H("H_BLADE", 14, 4, 2); H("H_BOW", 12, 2, 0); H("H_MAGE", 13, 3, 1);
-            H("H_HOOK", 15, 3, 1); H("H_NECRO", 9, 0, 1); H("H_TINK", 8, 0, 0); H("H_HEAL", 10, 1, 2);
+            H("H_KNIGHT", 14, 3, 2); H("H_AXE", 13, 2, 0); H("H_BLADE", 14, 4, 9); H("H_BOW", 12, 2, 4); H("H_MAGE", 13, 3, 6);
+            H("H_HOOK", 15, 3, 5); H("H_NECRO", 9, 0, 3); H("H_TINK", 8, 0, 0); H("H_HEAL", 10, 1, 4);
             foreach (var id in new[] { "H_KNIGHT", "H_AXE", "H_BLADE", "H_BOW", "H_MAGE" }) d.deck.Add(id);
         }
 
@@ -151,6 +151,8 @@ namespace SB
             Check("rank up", nyx.level == lv + 1 && Save.D.gold == gold - Db.LevelGold(lv) && Save.D.tokenUp == books - Db.LevelToken(lv), "rank " + nyx.level + ", gold " + Save.D.gold);
             yield return Wait(1.6f);
             int souls = nyx.souls, medals = Save.D.medalAttacker;
+            string ShardText() { foreach (var l in Top.root.GetComponentsInChildren<PixelLabel>()) if (l.transform.parent.name == "shard_bar") return l.text; return ""; }
+            Check("the star button shows the Shards", ShardText() == souls + "/" + Db.EvolveSoul(star + 1), ShardText());
             Tap("STAR UP", Find("STAR UP"));
             yield return Wait(0.62f); bot.Shot("detail_star_flying"); yield return Wait(0.6f); bot.Shot("detail_star_up");
             var show = Top.root.GetComponentInChildren<StarUpShow>(); Check("star up show", show);

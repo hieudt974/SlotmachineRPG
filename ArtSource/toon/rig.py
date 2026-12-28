@@ -237,11 +237,11 @@ def sky_shot():
     a = dict(clip="attack", fL=(-6, 0, 0), fR=(6, 0, 0))
     return [Pose(t=0, sx=1.05, sy=.95, lean=-8, R=(4, -74, -54), L=(106, -46, 0), lag=4, eye="mad", **a), Pose(t=1 / 6, sx=1.09, sy=.92, lean=-12, R=(4, -76, -54), L=(99, -34, 0), lag=9, eye="mad", mouth=.4, **a),
             Pose(t=2 / 6, y=-5, sx=.93, sy=1.1, lean=-9, R=(8, -92, -60), L=(-12, -34, 0), lag=-10, eye="wow", mouth=1, smear=1, **a)]
-def shadow_dance(n=8):
+def shadow_dance(u, n=8):
     """Phantom Legion, a loop: she floats on the spot and whirls the scythe above her head while her shadows fight"""
     out = []
     for i in range(n):
-        a = i / n * 2 * math.pi; out.append(Pose(clip="dance", t=i / n, y=-15 - 4 * math.sin(a), sx=1 - .025 * math.sin(a), sy=1 + .025 * math.sin(a), lean=3.5 * math.cos(a), R=(-46, -132, 0), L=(-12 - 3 * math.cos(a), -34 + 4 * math.sin(a), 0), lag=10 + 6 * math.sin(a), eye="mad", mouth=1, wing=math.sin(a), fL=(-3, 3, 14), fR=(3, 3, -14)))
+        a = i / n * 2 * math.pi; out.append(Pose(clip="dance", t=i / n, y=-15 - 4 * math.sin(a), sx=1 - .025 * math.sin(a), sy=1 + .025 * math.sin(a), lean=3.5 * math.cos(a), R=(*u.get("danceR", (-46, -132)), 0), L=(-12 - 3 * math.cos(a), -34 + 4 * math.sin(a), 0), lag=10 + 6 * math.sin(a), eye="mad", mouth=1, wing=math.sin(a), fL=(-3, 3, 14), fR=(3, 3, -14)))
     return out
 def cast_loop(u, n=8):
     """Pip keeps a spell going (Meteor Storm, Chain Spark, Astral Beam), a loop: staff held up and forward, book hand raised, robe and hat in the wind.

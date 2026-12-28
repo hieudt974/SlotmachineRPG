@@ -1,4 +1,5 @@
 key,value,note
+hearts,3,hearts of a run: a lost wave costs one however many monsters reach the wall; 0 left or the last wave lost = defeat
 suddenDeathTime,70,seconds of battle after which Sudden Death starts
 suddenDeathDmgMult,3,all damage of both sides x this
 suddenDeathShieldCut,0.95,shields lose this share (0.95 = -95%)

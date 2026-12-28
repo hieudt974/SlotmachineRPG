@@ -135,7 +135,7 @@ select { width: 100%; background: var(--ink); border: 1px solid var(--line); bor
 
 #levels { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 780px) 320px; justify-content: center; align-items: start; gap: 20px 44px; padding: 18px 20px 28px; }
 #levels .f1 { --f: var(--steel); } #levels .f2 { --f: var(--cyan); } #levels .f3 { --f: var(--yellow); } #levels .f4 { --f: var(--orange); }
-#levels section + section h2 { margin: 26px 0 8px; } #levels section + section h2:first-child { margin-top: 0; }
+#levels .tune h2 { margin: 26px 0 8px; } #levels .tune h2:first-child { margin-top: 0; }
 #levels .note { margin-top: 6px; }
 #levels thead th { text-align: right; padding-left: 8px; } #levels thead th:first-child { text-align: left; padding-left: 0; }
 #levels thead th[title] { cursor: help; }
@@ -146,8 +146,18 @@ select { width: 100%; background: var(--ink); border: 1px solid var(--line); bor
 .gain { margin-top: 8px; } #levels .gain td { width: auto; padding-right: 0; white-space: nowrap; } .gain b { color: var(--yellow); }
 .acts { display: flex; gap: 6px; margin-top: 12px; }
 .scale { display: flex; gap: 8px; align-items: center; } .scale label { flex: 1; display: flex; align-items: center; gap: 10px; color: var(--grey); white-space: nowrap; }
+#levels .left { display: grid; gap: 30px; min-width: 0; } #levels .tune { position: sticky; top: 0; }
+.team header { height: auto; padding: 0; gap: 14px; background: none; border: 0; } .team header h2 { flex: 1; } .team select { width: 230px; }
+.team .ends { display: flex; flex-wrap: wrap; gap: 8px 44px; margin: 12px 0 14px; color: var(--grey); } .team .ends b { display: block; font: 700 25px/1.25 Game, serif; color: #fff; } .team .ends .ratio b { color: var(--yellow); }
+.team .key { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--light); font-size: 12px; } .team .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--f); margin-right: 6px; }
+.team table { table-layout: fixed; margin-top: 8px; } #levels .team th { width: 104px; white-space: nowrap; padding: 2px 0; } #levels .team th b { font-weight: 600; color: var(--light); }
+.team td { width: auto; padding: 1px; text-align: center; color: var(--light); font-size: 12px; } .team td span { display: block; border-radius: 3px; color: #fff; background: color-mix(in srgb, var(--f) var(--a), transparent); }
+.team .bars td { padding: 0 3px; border-bottom: 1px solid var(--line); } .team .col { height: 170px; display: flex; flex-direction: column-reverse; gap: 2px; max-width: 30px; margin: 0 auto; } .team .col i { background: var(--f); min-height: 1px; flex: none; } .team .col i:last-child { border-radius: 4px 4px 0 0; }
+.team .bars td:hover { background: rgba(255, 255, 255, .05); }
+#levels .team .wn th { text-align: center; padding: 4px 0; width: auto; color: var(--light); } #levels .team .wn th:first-child { text-align: left; width: 104px; color: var(--grey); } #levels .team .wn .Elite { color: var(--orange); } #levels .team .wn .Boss { color: var(--red); }
+.team .sum td { color: #fff; font-weight: 600; } .team .gap > * { padding-bottom: 9px !important; }
 @media (max-width: 1000px) { #levels { grid-template-columns: minmax(0, 1fr) 270px; gap: 20px 24px; padding: 14px 12px 24px; } .lv td { width: 66px; } .lv tbody th { width: 92px; } }
-@media (max-width: 760px) { #levels { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { #levels { grid-template-columns: minmax(0, 1fr); } #levels .tune { position: static; } }
 
 #tip { position: fixed; z-index: 9000; width: 292px; pointer-events: none; background: #0e1020; border: 1px solid var(--steel); border-radius: 7px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 #tip h2 { font-size: 15px; } #tip dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 0; } #tip dt { color: var(--grey); } #tip dd { margin: 0; text-align: right; color: #fff; } #tip dd span { color: var(--grey); margin-left: 5px; }

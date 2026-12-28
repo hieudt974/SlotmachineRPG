@@ -26,7 +26,7 @@ namespace SB
     /// One campaign run: Ready (slot machine) -> Battle -> Card pick, wave after wave.
     public partial class RunController : MonoBehaviour
     {
-        public const float PanelH = 860f;
+        public const float PanelH = 836f;
         const float BarH = 150f;             // top bar and battle bar, without the safe area
         public RunState run;
         public RunPhase phase = RunPhase.Busy;
@@ -44,8 +44,8 @@ namespace SB
 
         // hud
         RectTransform hud, topBar, battleBar, slotPanel;
-        PixelLabel waveLabel, wallLabel, gemLabel, essenceLabel, battleInfo, infoLabel;
-        Image wallFill;
+        PixelLabel waveLabel, gemLabel, essenceLabel, battleInfo;
+        readonly List<Image> hearts = new List<Image>();
         readonly List<Image> pips = new List<Image>();
         RectTransform cardStrip;
         Button speedBtn;
@@ -190,10 +190,10 @@ namespace SB
                 else { im = UI.Icon(pipRow, t == WaveType.Boss ? "skull_boss" : "skull_elite", step + 6); im.C((w - (n + 1) / 2f) * step, 0, step + 6, step + 6); }
                 pips.Add(im);
             }
-            UI.Icon(row, "wall", 60).TR(248, 12, 60, 60);
-            var wf = UI.Bar(row, Pal.Green, out var barRoot);
-            wallFill = wf; barRoot.TR(18, 18, 222, 48);
-            wallLabel = UI.Label(barRoot, "", 2, Color.white, TextAnchor.MiddleCenter, true, true).Fill();
+            // the hearts of the run, lost from the right
+            float beat = Mathf.Min(76f, 290f / run.maxHearts);
+            for (int i = 0; i < run.maxHearts; i++)
+                hearts.Add(UI.Icon(row, "heart", 64).TR(18 + (run.maxHearts - 1 - i) * beat, 8, 64, 64));
             // the two purses of the run: gold for spins, Essence for card rerolls
             UI.Icon(row, "gold", 48).TR(254, 77, 48, 48);
             gemLabel = UI.Label(row, "0", 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TR(250 - GoldW, 76, GoldW, 50);
@@ -230,15 +230,28 @@ namespace SB
                 pips[i].color = c;
                 pips[i].transform.localScale = Vector3.one * (w == run.wave ? 1.25f : 1f);
             }
-            UI.SetBar(wallFill, run.wallHp / (float)Db.WallHp);
-            wallFill.color = run.wallHp > 500 ? Pal.Green : run.wallHp > 250 ? Pal.Gold : Pal.Red;
-            wallLabel.text = run.wallHp + "/" + Db.WallHp;
+            for (int i = 0; i < hearts.Count; i++) hearts[i].color = i < run.hearts ? Color.white : LostHeart;
             RefreshPurse();
             if (speedBtn)
             {
                 bool unlocked = Meta.Unlocked("speed2");
                 speedBtn.SetText(!unlocked ? "LOCKED" : Save.D.speed2 ? "x2" : "x1");
             }
+        }
+
+        static readonly Color LostHeart = new Color(0.22f, 0.2f, 0.32f, 0.9f);
+
+        /// The heart that was just lost jumps once and goes dark.
+        void LoseHeart()
+        {
+            RefreshHud();
+            if (run.hearts >= hearts.Count) return;
+            var im = hearts[run.hearts];
+            Tw.To(im, 0.6f, k =>
+            {
+                im.transform.localScale = Vector3.one * (1f + 0.7f * Mathf.Sin(k * Mathf.PI));
+                im.color = Color.Lerp(Color.white, LostHeart, Mathf.Clamp01(k * 2f - 1f));
+            });
         }
 
         const float GoldW = 106f, EssenceW = 70f;      // room for the numbers of the two purses
@@ -298,19 +311,19 @@ namespace SB
             bombMode = false;
             RefreshHud(); RefreshCardStrip(); RefreshBoard(); RefreshSlotUI(true);
             string income = "+" + run.lastIncome + " gold";
-            bool ban = run.Has("slot_ban_stamp");
+            bool stamp = run.Has("slot_ban_stamp");
             // at once, before the player can spin
             void Go()
             {
-                if (ban) PickHeroPopup("BAN STAMP", "Ban 1 hero from the reels this wave", h => run.bannedHero = h, TutorialOnReady);
+                if (stamp) PickHeroPopup("ROYAL STAMP", "Its symbol shows up 10% more often this wave", h => run.stampedHero = h, TutorialOnReady);
                 else TutorialOnReady();
             }
             if (run.WaveKind == WaveType.Boss) { BossWarning(Go); return; }
-            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red, ban ? 430 : 260);      // above the Ban Stamp popup
+            Banner("WAVE " + run.wave, run.WaveKind == WaveType.Elite ? "ELITE enemy  " + income : income, run.WaveKind == WaveType.Normal ? Pal.Cream : Pal.Red, stamp ? 430 : 260);      // above the Royal Stamp popup
             Go();
         }
 
-        /// Pick one of the 5 deck heroes (Ban Stamp, Old Crown). onClose without a pick = no hero.
+        /// Pick one of the 5 deck heroes (Royal Stamp, Old Crown, Royal Contract). onClose without a pick = no hero.
         void PickHeroPopup(string title, string text, System.Action<int> onPick, System.Action onDone = null)
         {
             var p = new Popup(title, 980, 500, true);
@@ -355,11 +368,12 @@ namespace SB
             float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - (BarH + Game.I.SafeTop) * Game.I.TilesPerUnit - Db.ViewTop);
             sim = new BattleSim(run, false, entry);
             bview = new BattleView(sim);
-            bview.onWallHit = d =>
+            bview.onWallHit = heart =>
             {
                 shakeT = 0.25f;
-                Fx.Text(new Vector2(0, Db.WallY + 2.6f), "-" + Mathf.RoundToInt(d), Pal.Red, 4);
-                RefreshHud();
+                if (!heart) return;
+                Fx.Text(new Vector2(0, Db.WallY + 2.6f), "-1 HEART", Pal.Red, 5);
+                LoseHeart();
             };
             sim.onBossBlow = u => shakeT = Mathf.Max(shakeT, 0.14f);
             sim.onRush = () => Banner("HEROES DOWN!", "Enemies rush the wall", Pal.Red);
@@ -377,7 +391,7 @@ namespace SB
         {
             if (disposed) return;
             float dt = Time.deltaTime;
-            TickEvolve();
+            TickEvolve(); StepMasks();
             // slot markers fade
             float glow = dragging ? 1f : 0f;
             if (!Mathf.Approximately(marksAlpha, marksTarget) || !Mathf.Approximately(marksGlow, glow))
@@ -416,7 +430,7 @@ namespace SB
         {
             phase = RunPhase.WaveEnd;
             Time.timeScale = 1f;
-            bool lost = run.wallHp <= 0;
+            bool overrun = sim.overrun, lost = run.Lost(overrun);
             bool heroesDown = sim.AliveHeroes == 0;
             sim.ApplyEndOfWave();
             Meta.Track("kill", sim.killed);
@@ -424,7 +438,7 @@ namespace SB
             // the battle view keeps ticking (death fades, idle heroes) while the last effects play out
             bview.EndBattle();
             bool last = !lost && run.wave >= run.camp.waves;
-            float cheer = lost || heroesDown ? 0f : last ? LastCheerTime : CheerTime;
+            float cheer = lost || overrun || heroesDown ? 0f : last ? LastCheerTime : CheerTime;
             if (cheer > 0f) bview.Cheer();
             cheering = last;
             var oldView = bview;
@@ -436,19 +450,18 @@ namespace SB
                 Tw.Delay(0.9f, () => { if (!disposed) ShowResult(false); });
                 return;
             }
-            int gold = Db.WaveGold(run.camp, run.wave);
-            run.goldEarned += gold;                 // camp reward, paid out on the result screen
+            run.goldEarned += Db.WaveGold(run.camp, run.wave);      // camp reward, paid out on the result screen
             int stored = run.chalice;
             int ess = run.WinBattle(sim.time);
             Meta.Track("wave");
-            Sfx.Play("wave_clear");
+            if (!overrun) Sfx.Play("wave_clear");
             if (last)
             {   // the run ends where the heroes stand
                 RefreshPurse();
                 Tw.Delay(Mathf.Max(cheer, WaveEndWait), () => { if (!disposed && phase == RunPhase.WaveEnd) ShowResult(true); });
                 return;
             }
-            void Clear() { RefreshPurse(); WaveClearBanner(heroesDown, ess, stored); }
+            void Clear() { RefreshPurse(); WaveEndBanner(overrun, ess, stored); }
             if (cheer <= 0f) Clear();
             else Tw.Delay(cheer, () => { if (!disposed && phase == RunPhase.WaveEnd) Clear(); });
             // wait for the banner, then heroes teleport home, revived and healed
@@ -475,13 +488,16 @@ namespace SB
             });
         }
 
-        void WaveClearBanner(bool heroesDown, int ess, int stored) =>
-            Banner(heroesDown ? "THE WALL HOLDS" : "WAVE CLEAR!", (ess > 0 ? "+" + ess + " Essence" : "") + (stored > 0 ? "   Chalice +" + stored + " gold" : ""), Pal.Gold);
+        void WaveEndBanner(bool overrun, int ess, int stored)
+        {
+            string sub = (ess > 0 ? "+" + ess + " Essence" : "") + (stored > 0 ? "   Chalice +" + stored + " gold" : "");
+            if (overrun) sub = run.hearts + (run.hearts == 1 ? " heart left" : " hearts left") + "   " + sub;
+            Banner(overrun ? "WAVE LOST" : "WAVE CLEAR!", sub, overrun ? Pal.Red : Pal.Gold);
+        }
 
         void NextWave()
         {
-            run.wave++;
-            run.BeginWave();
+            run.NextWave();
             EnterReady(false);
         }
 

@@ -41,6 +41,17 @@ if "ui" in part:
     both("ring_white", 48, 48, L(R(3, 3, 42, 42, 9), INK, 5.6) + L(R(3, 3, 42, 42, 9), "#ffffff", 3.2), ("UI/",))
     both("round_white", 24, 24, rr(0, 0, 24, 24, 6, "#ffffff"), ("UI/",))
     both("badge_red", 16, 16, F(E(8, 8, 7.8), INK) + F(E(8, 8, 6.4), "#ff3b3b") + L("M8,5 V8.6", "#fff", 2.3) + F(E(8, 11.6, 1.25), "#fff"))
+    # level bar of the hero popup in a run (RunUnitUI.LevelBar), in canvas units: line of 848 x 36, stops with a radius of 46, tag with the XP
+    lv = lambda n, w, h, svg: add(f"UI/level_{n}.png", w, h, svg, 1)
+    lv("track", 864, 52, rr(0, 0, 864, 52, 26, INK) + rr(8, 8, 848, 36, 18, WELL)); lv("fill", 848, 36, clip(R(0, 0, 848, 36, 18), rr(0, 0, 848, 36, 0, "#5bc93f") + rr(0, 26.5, 848, 9.5, 0, "#3a9a30") + rr(8, 6, 832, 6.5, 3, "#a5f07a")))
+    lv("mask", 140, 140, F(R(1, 2, 138, 92, 0), "#fff") + F(E(70, 94, 43), "#fff"))                 # a face is free above the middle of its stop and inside the ring below
+    crn = lambda on: g(S(P((-40, 26), (-46, -22), (-20, 0), (0, -36), (20, 0), (46, -22), (40, 26)), GOLD if on else "#7c86ab", GOLD_D if on else INK, 9, (-4, -6)), 54, 56, .64)
+    for n, c, b in (("done", "#ffc23d", "#7a4fd0"), ("next", "#ffffff", "#3f9bf5"), ("later", "#7c86ab", "#39418a")):
+        d = F(E(54, 57, 53), INK) + F(E(54, 54, 47), c); q = d + F(E(54, 54, 40), b); lv("stop_" + n, 108, 112, q)
+        lv("rim_" + n, 108, 112, f'<clipPath id="lvrim{n}"><path d="M0,54 H14 A40,40 0 0 0 94,54 H108 V112 H0Z"/></clipPath><g clip-path="url(#lvrim{n})">{d}</g>')      # the lower half of the ring once more, over the face
+        if n != "next": lv("max_" + n, 108, 112, q + crn(n == "done"))
+    for n, c in (("tag", "#fff4dc"), ("tagmax", "#ffb52e")):
+        lv(n, 48, 52, rr(0, 0, 48, 52, 16, INK) + rr(6, 6, 36, 40, 11, c)); lv(n + "_tail", 40, 32, F(P((4, 8), (36, 8), (20, 31)), INK) + F(P((10, 0), (30, 0), (30, 4), (20, 19), (10, 4)), c))
     for n in ("common", "rare", "epic", "legendary"):
         c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#3f4990"))
     for n in ("common", "uncommon", "rare", "legendary"):

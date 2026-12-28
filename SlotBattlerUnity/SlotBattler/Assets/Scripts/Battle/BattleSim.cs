@@ -28,6 +28,8 @@ namespace SB
         int spawnIdx, uidSeq;
         public float time;
         public bool finished, won, rush, suddenDeath;
+        /// The monsters stormed the wall with nobody left to stop them: the wave is lost. That costs one heart, however many they are.
+        public bool overrun;
         public int totalEnemies, killed, leaked;
         readonly System.Random rng;
 
@@ -47,10 +49,8 @@ namespace SB
         public Action<string> onSfx;
         public Action<Projectile> onProjectile;
         public Action<Zone> onZone;
-        public Action<float> onWallHit;
+        public Action<bool> onWallHit;      // true = this one cost a heart
         public Action onRush, onSuddenDeath;
-
-        int normalCount;
 
         /// Battle test scene: no wave spawns, no Sudden Death / rush / end of battle; enemies come from SpawnTest.
         public readonly bool sandbox;
@@ -141,7 +141,6 @@ namespace SB
                         var d = order[i + j];
                         float x = k == 1 ? 0f : (j / (k - 1f) - 0.5f) * Mathf.Min(width, 2.6f * (k - 1));
                         var e = new SpawnEvent { time = t + Rand(0f, 0.15f), def = d, pos = new Vector2(x + (d.type == EnemyType.Normal ? Rand(-0.35f, 0.35f) : 0f), Db.SpawnY(d) + (d.type == EnemyType.Object ? 0f : entry)), row = row, slotX = x };
-                        if (d.type == EnemyType.Normal) normalCount++;
                         if (camp.rule == "ambush" && n % 3 == 2 && !d.runner && d.type == EnemyType.Normal) { e.pos = new Vector2(n % 2 == 0 ? -4.9f : 4.9f, 7f + Rand(-0.6f, 0.6f)); e.slotX = e.pos.x; e.ambush = true; }
                         g.Add(e);
                     }
@@ -201,10 +200,6 @@ namespace SB
             u.atkTimer = u.AttackInterval * Rand(0.3f, 0.6f);
             u.skillTimer = u.skillCdBase * 0.4f;
             if (d.spawnShieldPct > 0) AddShield(u, u.maxHp * d.spawnShieldPct * 0.5f, -1);
-            if (d.type == EnemyType.Normal) u.wallDamage = Mathf.Max(1f, Mathf.Round((100f + 70f * wave) / Mathf.Max(1, normalCount)));
-            else if (d.type == EnemyType.Elite) u.wallDamage = wave <= 5 ? 300 : 500;
-            else if (d.IsBoss) u.wallDamage = 5000;
-            if (d.runner) u.wallDamage = Mathf.Round(u.wallDamage * 0.5f);
             enemies.Add(u);
             onSpawn?.Invoke(u);
             return u;
@@ -234,12 +229,12 @@ namespace SB
             TickProjectiles(dt);
             TickZones(dt);
 
-            if (sandbox) { run.wallHp = Db.WallHp; return; }
+            if (sandbox) return;
             if (AllSpawned && AliveEnemies == 0 && later.Count == 0)
             {
-                finished = true; won = run.wallHp > 0;
+                finished = true; won = !overrun;
             }
-            else if (run.wallHp <= 0) { finished = true; won = false; }
+            else if (run.Lost(overrun)) { finished = true; won = false; }
         }
 
         /// Cheat: the wave is won on the spot. Everything on the field falls, what falls out of it too, and no group follows.
@@ -248,7 +243,7 @@ namespace SB
             GroupsOut = groups.Count; spawnIdx = spawns.Count;
             for (int i = 0; i < enemies.Count; i++) Kill(enemies[i], null);
             later.Clear();
-            finished = won = true;
+            overrun = false; finished = won = true;
         }
 
         /// The wave took too long: more damage, hardly any shields and heals, no crowd control, for everybody on the field (battle_rules.csv).
@@ -384,6 +379,11 @@ namespace SB
                     u.state = UState.Move; u.pos.y -= March(u) * dt;
                     if (u.pos.y < Db.WallY + 2.4f) u.pos.y = Db.WallY + 2.4f;
                 }
+                else if (Appearing(u) is Unit next && u.moveSpd > 0 && !AtLine(u))
+                {   // the next monsters are just appearing: off he goes
+                    u.charging = true; u.state = UState.Move; u.facing = next.pos.x < u.pos.x ? -1f : 1f;
+                    ChargeTo(u, next.pos, dt);
+                }
                 return;
             }
             var t = u.target;
@@ -398,11 +398,13 @@ namespace SB
             bool inRange = dist <= u.range + t.radius + (u.foe == t ? Leash : 0f);
             // enemies first walk into the field, only then they may stop and shoot
             if (!u.isHero && !u.entered) { if (u.pos.y > Mathf.Min(Db.FieldTop - 1.2f, TopY(u))) { inRange = false; t = null; } else u.entered = true; }
-            // heroes hold their ground until the enemy is well inside the field (or starts attacking),
-            // so the fight happens in the middle of the screen instead of at the spawn line
-            // (one that has set out keeps going: the target stops attacking now and then, but the hero does not stop and start with it)
-            if (u.isHero && !inRange && u.goesFor != t && t.pos.y > Db.EngageY && t.state != UState.Attack) { u.state = UState.Idle; u.foe = null; return; }
-            u.goesFor = t;
+            // heroes charge as soon as monsters appear, but only up to a line: they wait there until the enemy has come below it (or starts attacking),
+            // so the fight does not happen on top of the spawn line
+            // (one that has gone past the line keeps going: the target stops attacking now and then, but the hero does not stop and start with it)
+            bool coming = u.isHero && !inRange && u.goesFor != t && t.pos.y > Db.EngageY && t.state != UState.Attack;
+            if (coming) { u.charging = true; if (AtLine(u)) { u.state = UState.Idle; u.foe = null; return; } }
+            else u.goesFor = t;
+            if (inRange) u.charging = false;
             if (inRange && u.foe != t) { if (u.melee && !TakeStand(u, t)) inRange = false; else u.foe = t; }
             if (!inRange) u.foe = null;
             if (inRange)
@@ -411,17 +413,43 @@ namespace SB
                 if (u.atkTimer <= 0 && ready) { u.atkTimer = u.AttackInterval; BasicAttack(u, t); }
             }
             // out of reach with everything on cooldown: wait on the spot. Only enemies on their way into the field keep walking.
-            else if (t != null && !(ready && u.CanAct)) u.state = UState.Idle;
+            else if (t != null && !(ready && u.CanAct) && !u.charging) u.state = UState.Idle;
             // the places around the target are all taken: stand behind the others until one is free
             else if (t != null && u.melee && !HasPlace(u, t, dt) && Queued(u, t, dist)) { u.state = UState.Idle; u.waits = true; }
             else
             {
                 u.state = u.moveSpd > 0 ? UState.Move : UState.Idle;
                 float step = (u.isHero ? u.MoveSpeed : March(u)) * dt;
-                Vector2 way = t == null ? Vector2.down * 99f : (u.melee && u.placeOf == t ? WayTo(u, t) : t.pos) - u.pos;
+                Vector2 to = t == null ? u.pos + Vector2.down * 99f : u.melee && u.placeOf == t ? WayTo(u, t) : t.pos, way = to - u.pos;
+                if (coming) { if (u.moveSpd > 0) ChargeTo(u, to, dt); return; }
                 u.pos += Vector2.ClampMagnitude(way.normalized * step, way.magnitude);
                 ClampToField(u);
             }
+        }
+
+        /// The hero has reached the line where it waits for monsters that are still marching in. A small shove does not make it walk again.
+        static bool AtLine(Unit u) => u.pos.y >= Db.EngageY - (u.state == UState.Move ? 0.02f : 0.4f);
+
+        /// One step towards a monster above the line, never past the line itself.
+        void ChargeTo(Unit u, Vector2 to, float dt)
+        {
+            float top = Mathf.Max(u.pos.y, Db.EngageY);
+            u.pos += Vector2.ClampMagnitude(to - u.pos, u.MoveSpeed * dt);
+            u.pos.y = Mathf.Min(u.pos.y, top);
+            ClampToField(u);
+        }
+
+        /// The closest monster that is on the field but cannot be fought yet, out of u's reach: still in its spawn effect or above the edge.
+        Unit Appearing(Unit u)
+        {
+            Unit best = null; float bd = float.MaxValue;
+            foreach (var e in enemies)
+            {
+                if (e.dead || e.away || e.IsObject || e.stealthT > 0) continue;
+                float d = (e.pos - u.pos).sqrMagnitude;
+                if (d < bd) { bd = d; best = e; }
+            }
+            return bd > u.range * u.range ? best : null;
         }
 
         /// How far from the middle a unit may stand: big bodies stay further in, so they are never cut off by the side of the screen.
@@ -645,7 +673,7 @@ namespace SB
                 if (!o.Targetable) continue;
                 float d = Pull(u, o);
                 if (d >= bd) continue;
-                if (withRoom && (o.IsObject || (o.pos - u.pos).sqrMagnitude > within * within || u.isHero && o.pos.y > Db.EngageY && o.state != UState.Attack || !FindPlace(u, o, out _))) continue;
+                if (withRoom && (o.IsObject || (o.pos - u.pos).sqrMagnitude > within * within || !FindPlace(u, o, out _))) continue;
                 bd = d; best = o;
             }
             return best;
@@ -662,10 +690,11 @@ namespace SB
 
         void HitWall(Unit u)
         {
-            run.wallHp = Mathf.Max(0, run.wallHp - Mathf.RoundToInt(u.wallDamage));
+            bool costs = rush && !overrun;      // a runner that slips past heroes who still fight costs nothing
+            if (costs) { overrun = true; run.hearts = Mathf.Max(0, run.hearts - 1); }
             leaked++;
             u.dead = true; u.hp = 0; u.state = UState.Dead;
-            onWallHit?.Invoke(u.wallDamage);
+            onWallHit?.Invoke(costs);
             onVfx?.Invoke("explosion_small", u.pos, 1f);
             onSfx?.Invoke("wall_hit");
             onDeath?.Invoke(u);

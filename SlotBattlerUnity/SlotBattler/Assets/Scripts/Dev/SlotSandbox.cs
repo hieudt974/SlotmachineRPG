@@ -7,7 +7,7 @@ namespace SB
     /// Every kind of spin the reels present in their own way. Each result of the slot machine is exactly one of them.
     public enum SlotCase
     {
-        NearMiss, JokerTease,                                   // no line, but reels 1-2 promise one
+        NearMiss,                                               // no line, but reels 1-2 promise one
         LateRow, LateDiagonal, LastColumn,                      // one line, completed by the last reel
         TwoLines, ManyLines, LockedColumn,                      // big wins; locked: a column of reel 1-2 already paid
         FastHit, PlainMiss,                                     // never a slow last reel
@@ -29,7 +29,7 @@ namespace SB
 
         static readonly string[] Names =
         {
-            "NEAR MISS", "JOKER TEASE", "LAST REEL ROW", "LAST REEL DIAG", "LAST COLUMN",
+            "NEAR MISS", "LAST REEL ROW", "LAST REEL DIAG", "LAST COLUMN",
             "2 LINES", "3+ LINES", "LOCKED COLUMN", "FAST HIT", "PLAIN MISS",
         };
 
@@ -52,7 +52,7 @@ namespace SB
         {
             I = this;
             Save.persist = false;                               // the player's team is on the reels, but nothing is saved
-            foreach (var f in new[] { "ftue_done", "tut_bomb", "tut_sacrifice" }) Save.SetFlag(f);
+            foreach (var f in new[] { "ftue_done", "tut_bomb", "tut_sacrifice", "tut_mask" }) Save.SetFlag(f);
             run = Game.I.run = new GameObject("Run").AddComponent<RunController>();
             run.Begin(Db.BombUnlockCamp);
             run.TestSetup(Spin, () => { auto = !auto; Refresh(); });
@@ -101,7 +101,7 @@ namespace SB
             for (int i = 0; i < Cases; i++)
             {
                 n += seen[i]; slows += slow[i];
-                if ((SlotCase)i != SlotCase.NearMiss && (SlotCase)i != SlotCase.JokerTease && (SlotCase)i != SlotCase.PlainMiss) hits += seen[i];
+                if ((SlotCase)i != SlotCase.NearMiss && (SlotCase)i != SlotCase.PlainMiss) hits += seen[i];
                 if (slow[i] > 0) slowOf += "   " + Names[i].ToLowerInvariant() + " " + slow[i] + "/" + seen[i];
             }
             stats.text = n == 0 ? "Tap a case to play it. SPIN repeats it, AUTO keeps going. % = chance of the slow reel in a real run."
@@ -125,11 +125,7 @@ namespace SB
         {
             int n = st.hits.Count;
             if (RunController.SpotlightChance(st) == 0) return n == 0 ? SlotCase.PlainMiss : SlotCase.FastHit;
-            if (n == 0)
-            {
-                for (int i = 0; i < 9; i++) if (i % 3 < 2 && st.board[i] == SlotMachine.Joker) return SlotCase.JokerTease;
-                return SlotCase.NearMiss;
-            }
+            if (n == 0) return SlotCase.NearMiss;
             if (st.hits.Exists(h => h.line < 2)) return SlotCase.LockedColumn;
             if (n > 1) return n == 2 ? SlotCase.TwoLines : SlotCase.ManyLines;
             int line = st.hits[0].line;
@@ -228,7 +224,7 @@ namespace SB
     /// What the slot test scene needs from the run: the same spin as in a run, with a purse and a field that never fill up.
     public partial class RunController
     {
-        public bool TestIdle => phase == RunPhase.Ready && !spinning && !sellMode && !bombMode && !dragging && downPiece == null && Popup.open.Count == 0 && !CutIn.On;
+        public bool TestIdle => !Locked && !sellMode && !bombMode && !dragging && downPiece == null && Popup.open.Count == 0 && !CutIn.On;
         /// The last spin had the slow last reel.
         public bool TestWasSlow => lastSpotlight == run.slot.spinsThisRun;
 
@@ -255,6 +251,7 @@ namespace SB
         /// The nudge and the bomb come back after every use.
         public void TestRefill()
         {
+            run.masks = run.slot.jokerSpins = 0;      // this scene is about the reels: the Joker's bar never fills
             bool broke = !run.CanAffordSpin, full = run.OverLimit;
             if (full)
                 while (run.units.Count > run.unitLimit / 2)

@@ -13,7 +13,7 @@ namespace SB.EditorTools
     [InitializeOnLoad]
     public static class ConfigWatch
     {
-        static readonly string[] Files = { "campaigns", "enemies", "heroes", "hitboxes", "levels", "level_rules", "waves", "wave_scale", "battle_rules" };
+        static readonly string[] Files = { "campaigns", "enemies", "heroes", "hitboxes", "levels", "level_rules", "stars", "waves", "wave_scale", "battle_rules", "slot_rules", "spin_rules" };
         const string Dir = "Assets/Resources/Config/", Note = "Temp/sb_config_loaded.txt", Key = "sb_config_";
         static double next;
         static string written;

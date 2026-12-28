@@ -129,6 +129,8 @@ namespace SB
         public List<List<List<EnemyDef>>> plan;
         /// What the base stats are multiplied with in every wave (wave_scale.csv).
         public List<WaveScale> scales = new List<WaveScale>();
+        /// Waves whose first spins are helped (spin_rules.csv), by wave.
+        public Dictionary<int, SpinRule> spinRules = new Dictionary<int, SpinRule>();
         public WaveScale ScaleOf(int wave) => wave >= 1 && wave <= scales.Count ? scales[wave - 1] : WaveScale.None;
     }
 
@@ -141,11 +143,22 @@ namespace SB
         public float Atk(EnemyDef d) => d.IsBig ? atkScaleBoss : atkScaleMon;
     }
 
-    /// battle_rules.csv: Sudden Death, against battles that drag on. The code has no numbers for it: these are neutral and only make sure that a battle ends.
+    /// A row of spin_rules.csv: at least minHits of the first spins of the wave hit, and a hit summons at most maxUnits heroes (0 = no limit).
+    public class SpinRule { public int spins = 1, minHits, maxUnits; }
+
+    /// slot_rules.csv: how often masks show up, what fills the Joker's bar and how long he stays. Neutral here: no mask.
+    public class SlotRules
+    {
+        public float maskChance;                        // per cell
+        public int maskNeed = 10, jokerSpins = 3, jokerSeedLess, tornNoteMasks, blackNoteSpins, wildcardMasks;
+    }
+
+    /// battle_rules.csv: the hearts of a run and Sudden Death, against battles that drag on. The code has no numbers for it: these are neutral and only make sure that a battle ends.
     public class BattleRules
     {
         public float suddenDeathTime = 60f, suddenDeathDmgMult = 1f, suddenDeathShieldCut, suddenDeathHealCut, suddenDeathRushAfter = 30f;
         public bool suddenDeathIgnoreCC;
+        public int hearts = 1;                          // lost waves a run can take
     }
 
     public class CardDef
@@ -187,8 +200,8 @@ namespace SB
         public const int SpinCostBase = 100, SpinCostStep = 50, SpinCostLateStep = 100, SpinCostLateFrom = 6;
         public static int SpinCostAt(int paidSpinsThisWave) =>
             SpinCostBase + SpinCostStep * paidSpinsThisWave + (SpinCostLateStep - SpinCostStep) * Mathf.Max(0, paidSpinsThisWave + 2 - SpinCostLateFrom);
-        /// Every cell shows one of the 5 heroes with the same chance (20% each), then turns into a Joker with this chance.
-        public const float JokerChance = 0.015f;
+        /// Jokers, masks and the Joker's bar: slot_rules.csv. Every other cell shows one of the 5 heroes with the same chance.
+        public static SlotRules Slot = new SlotRules();
         /// Free tools: every wave comes with one Nudge (a column one step down) and one Bomb (blows up a symbol).
         public const int NudgePerWave = 1, BombPerWave = 1;
         /// The Bomb (and the card that needs it) is locked in the camps before this one.
@@ -216,17 +229,17 @@ namespace SB
         public const float FirstReelStop = 0.2f, ReelStopInterval = 0.1f, AnticipationDelay = 0.25f;
 
         // ---------------- Battle config (Battle Logic) ----------------
-        public const float WallY = -6.5f, FieldTop = 11.2f, FieldHalfW = 5.5f, EliteHalfW = 4.8f, BossHalfW = 3.1f;
+        public const float WallY = -6.5f, FieldTop = 10f, FieldHalfW = 5.5f, EliteHalfW = 4.8f, BossHalfW = 3.1f;
         /// The lowest line the top bar covers on a 9:16 screen in battle.
         public const float ViewTop = 13.5f;
         /// Where an enemy enters. The camera shows 24 tiles on a 9:16 screen and the HUD covers the top two, so the feet are
         /// placed low enough for the whole body and its bar to be seen: the drawn bosses are up to 5 tiles tall.
         public static float SpawnY(EnemyDef d) => d.IsBoss ? FieldTop - 2.8f : d.IsBig ? FieldTop - 0.6f : d.type == EnemyType.Object ? ObjectY : FieldTop;
-        /// Objects stand here from the start, deep enough for the heroes to walk up to them (EngageY).
+        /// Objects stand here from the start, well below the line of EngageY.
         public const float ObjectY = 6f;
         public const float DiveY = 5f;         // Shadowstep waits until an enemy is this deep (or has stopped to fight)
-        public const float EngageY = 8.5f;     // heroes only walk up to enemies that came below this line (higher = they charge sooner)
-        public const float MarchY = 7.5f;      // a turret does not count enemies above this line as out of its reach: they are still marching in
+        public const float EngageY = FieldTop - 2.7f;     // heroes charge as soon as monsters appear, but stop at this line and let those still above it come (higher = the fight is closer to the spawn line)
+        public const float MarchY = EngageY - 1f;      // a turret does not count enemies above this line as out of its reach: they are still marching in
         /// Heroes stand anywhere inside this zone (free drag and drop). New heroes land on the row of their role.
         public const float ZoneXMin = -4.7f, ZoneXMax = 4.7f, ZoneYMin = -4.4f, ZoneYMax = 3.2f;
         public static readonly float[] RowY = { 2.3f, -0.65f, -3.6f }; // Tanker, Attacker, Support
@@ -246,7 +259,6 @@ namespace SB
         public static float GroupNextAt(int wave) => 0.3f + 0.02f * wave;
         public const float SpawnEffectTime = 0.2f;
         public const float DrPerArmor = 0.001f, DrCap = 0.5f, CdrCap = 0.5f;
-        public const int WallHp = 1000;
         public const int EnergyPerRun = 5, EnergyMax = 30, EnergyRegenSec = 300;
         public const int MaxCampAvailable = 7;
         /// Hero rank a camp is made for: shown as its recommended power, and what the balance is checked with.
@@ -400,7 +412,9 @@ namespace SB
 
         // ---------------- Hero upgrade (Hero Design) ----------------
         public static float LevelMult(int level) => 1f + 0.32f * (level - 1);
-        public static float StarMult(int star) => 1f + 0.2f * star;
+        /// ATK, HP and armour of 0, 1, 2 and so on stars: stars.csv (StatConfig.ApplyStars).
+        public static float StarMult(int star) => StarMults[Mathf.Clamp(star, 0, MaxStar)];
+        public static float[] StarMults { get; internal set; }
         public static int LevelGold(int level) => Mathf.Max(200, 1000 * (level - 10));
         public static int LevelToken(int level) => Mathf.Max(1, Mathf.RoundToInt(level * level / 28f));
         public static bool NeedsBreakthrough(int level) => level % 10 == 9;
@@ -412,7 +426,8 @@ namespace SB
         }
         public const int MaxStar = 16;
         static readonly int[] StarCap = { 40, 50, 50, 50, 50, 50, 60, 60, 70, 70, 70, 80, 80, 90, 90, 90, 100 };
-        static readonly int[] StarSoul = { 0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10 };
+        /// Shards that lead to each star (index 0 is not used): stars.csv.
+        public static int[] StarSoul { get; internal set; }
         // every star costs Shards; the sheet asks for medals only at stars 2, 4, 7 and 9 (10, 15, 30, 60), here they start at 11
         static readonly int[] StarMedal = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 120, 150, 180, 200, 250 };
         public static int LevelCap(int star) => StarCap[Mathf.Clamp(star, 0, 16)];
@@ -601,6 +616,7 @@ namespace SB
 
             StatConfig.ApplyUnits();
             StatConfig.ApplyLevels();
+            StatConfig.ApplyStars();
 
             // Campaign (Enemies Campaign Arrange + Campaign Design).
             // The recommended power on screen is what the balance is tuned for: a team of rank RecRank.
@@ -625,6 +641,7 @@ namespace SB
             StatConfig.ApplyWaves();
             StatConfig.ApplyScales();
             StatConfig.ApplyRules();
+            StatConfig.ApplySlot(); StatConfig.ApplySpins();
             CampGold();
             Rule(1, null, null, null, "A good place to learn. Any team works.");
             Rule(2, "bog", "Deep Mud", "Everyone walks 25% slower.", "Ranged heroes shine. Fern and Bo handle the flying Dartflies.");
@@ -637,29 +654,29 @@ namespace SB
             // Roguelike cards: every card acts on the slot machine, the run economy or the XP and room of the heroes, none buffs their stats directly.
             C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free");
             C("slot_double_ledger", "Double Ledger", Rarity.Common, "The first winning spin of a wave clears its lines and drops new symbols in, until no line wins");
-            C("slot_ban_stamp", "Ban Stamp", Rarity.Rare, "Each wave, ban 1 hero from the reels");
+            C("slot_ban_stamp", "Royal Stamp", Rarity.Rare, "Each wave, pick a hero: its symbol shows up 10% more often");
             C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 100 extra gold: every line of that spin summons twice");
-            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "+100 gold each wave");
+            C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "+50 gold each wave");
             C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times");
             C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often");
             C("slot_spare_battery", "Spare Battery", Rarity.Common, "Each wave pays 20% interest on the gold you did not spend");
             C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one");
-            C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "Every cell has +1.5% chance to be a Joker");
-            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "Every 6th spin shows at least 1 Joker");
+            C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "The Joker bar needs 3 fewer masks");
+            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "The first miss of each wave adds 1 mask to the Joker bar");
             C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less");
             C("slot_copycap", "Copycap", Rarity.Uncommon, "Once per wave, after a miss: if a row starts and ends with the same symbol, its middle cell changes to match");
             C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Once per wave, hitting the same hero as your previous hit summons 1 more");
-            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (Jokers stay)");
+            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (the Joker stays)");
             C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won");
             C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
-            C("slot_black_note", "Black Note", Rarity.Rare, "The first spin of each wave shows at least 1 Joker");
+            C("slot_black_note", "Black Note", Rarity.Rare, "When the Joker bar is full, the Joker holds the center for 2 more spins");
             C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Once per wave, hitting a hero that shows on 4 or more cells summons 1 more");
             C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss: if swapping a cell with the center makes a line, it happens by itself");
             C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
             C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover. When it is hit, every line through it summons 2 more, then it is gone");
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 free spin each wave");
             C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, after a miss, an extra Bomb blows up the most common symbol by itself");
-            C("slot_wildcard", "Wildcard", Rarity.Legendary, "Every cell has +2% chance to be a Joker. Lines made with a Joker summon 1 more");
+            C("slot_wildcard", "Wildcard", Rarity.Legendary, "The first spin of each wave adds 1 mask to the Joker bar. Lines made with a Joker summon 1 more");
             C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive at level 3");
             C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "+2 free spins each wave");
             // cards that steer the build: which hero grows, many heroes or a few strong ones

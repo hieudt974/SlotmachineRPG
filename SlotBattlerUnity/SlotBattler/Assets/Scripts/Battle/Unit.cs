@@ -51,6 +51,8 @@ namespace SB
         public Unit foe;
         /// The target a hero has set out for (see Db.EngageY).
         public Unit goesFor;
+        /// The hero ran off at monsters that were still marching in. Until one is in reach it does not stop, not even with everything on cooldown.
+        public bool charging;
         /// A monster that has come down from the edge of the field once.
         public bool entered;
         /// All places around its target are taken: it stands behind the others.
@@ -114,7 +116,7 @@ namespace SB
         public Unit cursedBy; public float curseT;
 
         // enemy only
-        public float wallDamage; public bool sieger; public float rushT;
+        public bool sieger; public float rushT;
 
         // presentation hooks (set by the view, ignored in headless mode)
         public UnitView view;

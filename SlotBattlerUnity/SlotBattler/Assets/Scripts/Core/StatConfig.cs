@@ -6,9 +6,9 @@ using UnityEngine;
 
 namespace SB
 {
-    /// Stats of heroes and monsters, hero levels, the waves of the camps with their scaling and the battle rules, read from the CSV files in
+    /// Stats of heroes and monsters, hero levels and stars, the waves of the camps with their scaling and the battle rules, read from the CSV files in
     /// Assets/Resources/Config (guide: STATS_CONFIG.md next to Assets).
-    /// Heroes and camps have fallback numbers in Db.cs for a missing row or an empty / broken cell. Monsters, scales, levels and battle rules have none:
+    /// Heroes and camps have fallback numbers in Db.cs for a missing row or an empty / broken cell. Monsters, scales, levels, stars and battle rules have none:
     /// what is missing is reported and gets a neutral value, so that the game still runs.
     public static class StatConfig
     {
@@ -109,6 +109,27 @@ namespace SB
             rules.Done();
         }
 
+        /// stars.csv: what each star of a hero adds to ATK, HP and armour (0.1 = +10% of the stats without stars) and the Shards it costs.
+        internal static void ApplyStars()
+        {
+            var up = new float[Db.MaxStar + 1]; var shards = new int[Db.MaxStar + 1]; var seen = new HashSet<int>();
+            foreach (var r in Read("stars"))
+            {
+                if (!int.TryParse(r.Text("star"), out int s) || s < 1 || s > Db.MaxStar) { r.Problem("star '" + r.Text("star") + "' must be 1 to " + Db.MaxStar); continue; }
+                if (!seen.Add(s)) r.Problem("star " + s + " is listed twice, the last row counts");
+                shards[s] = 1;
+                r.Need("stat_up", ref up[s], 0f, MaxGrowth); r.Whole("shards", ref shards[s], 1, MaxShards);
+            }
+            var mult = new float[Db.MaxStar + 1]; mult[0] = 1f;
+            for (int s = 1; s <= Db.MaxStar; s++)
+            {
+                if (!seen.Contains(s)) { Report("stars.csv: no row for star " + s); shards[s] = 1; }
+                mult[s] = mult[s - 1] + up[s];
+            }
+            Db.StarMults = mult; Db.StarSoul = shards;
+        }
+        public const int MaxShards = 10000;
+
         /// A file with one number per row: key, value, note.
         class Rules
         {
@@ -131,10 +152,11 @@ namespace SB
             public void Done() { foreach (var r in rows) r.Value.Problem("unknown key '" + r.Key + "'"); }
         }
 
-        /// battle_rules.csv: Sudden Death. A battle that is running keeps the rules it began with.
+        /// battle_rules.csv: the hearts of a run and Sudden Death. A run keeps the hearts and a battle that is running keeps the rules it began with.
         internal static void ApplyRules()
         {
             var b = new BattleRules(); var rules = new Rules("battle_rules"); int cc = 0;
+            rules.Take("hearts")?.Whole("value", ref b.hearts, 1, MaxHearts);
             rules.Take("suddenDeathTime")?.Need("value", ref b.suddenDeathTime, 0f, MaxRuleTime);
             rules.Take("suddenDeathDmgMult")?.Need("value", ref b.suddenDeathDmgMult, 0f, MaxMult);
             rules.Take("suddenDeathShieldCut")?.Need("value", ref b.suddenDeathShieldCut, 0f, 1f);
@@ -144,6 +166,37 @@ namespace SB
             rules.Done();
             Db.Rules = b;
         }
+        /// slot_rules.csv: Jokers, masks and the cards that work on the Joker's bar.
+        internal static void ApplySlot()
+        {
+            var s = new SlotRules(); var rules = new Rules("slot_rules");
+            rules.Take("maskChance")?.Need("value", ref s.maskChance, 0f, 0.5f);
+            rules.Take("maskNeed")?.Whole("value", ref s.maskNeed, 1, MaxMasks);
+            rules.Take("jokerSpins")?.Whole("value", ref s.jokerSpins, 1, 20);
+            rules.Take("jokerSeedLess")?.Whole("value", ref s.jokerSeedLess, 0, MaxMasks);
+            rules.Take("tornNoteMasks")?.Whole("value", ref s.tornNoteMasks, 0, MaxMasks);
+            rules.Take("blackNoteSpins")?.Whole("value", ref s.blackNoteSpins, 0, 20);
+            rules.Take("wildcardMasks")?.Whole("value", ref s.wildcardMasks, 0, MaxMasks);
+            rules.Done();
+            Db.Slot = s;
+        }
+        /// spin_rules.csv: one row per wave whose first spins are helped. All other waves are left to chance and pity.
+        internal static void ApplySpins()
+        {
+            foreach (var c in Db.Camps) c.spinRules = new Dictionary<int, SpinRule>();
+            foreach (var r in Read("spin_rules"))
+            {
+                if (!int.TryParse(r.Text("camp"), out int c) || c < 1 || c > Db.Camps.Count) { r.Problem("unknown camp '" + r.Text("camp") + "'"); continue; }
+                var camp = Db.Camps[c - 1];
+                if (!int.TryParse(r.Text("wave"), out int w) || w < 1 || w > camp.waves) { r.Problem("camp " + c + " has no wave '" + r.Text("wave") + "'"); continue; }
+                if (camp.spinRules.ContainsKey(w)) r.Problem("camp " + c + " wave " + w + " is listed twice, the last row counts");
+                var s = new SpinRule();
+                r.Whole("spins", ref s.spins, 1, 20); r.Whole("min_hits", ref s.minHits, 0, s.spins); r.Whole("max_units", ref s.maxUnits, 0, 8);
+                camp.spinRules[w] = s;
+            }
+        }
+        public const int MaxMasks = 20;
+        public const int MaxHearts = 5;      // as many as the top bar has room for
         public const float MaxRuleTime = 600f;
         public const int MaxXp = 100000;
         public const float MaxMult = 1000f;
@@ -221,7 +274,7 @@ namespace SB
         public const float MinHpScale = 0.01f;
 
         /// Editor, while the game runs: put the numbers of the changed files into the loaded definitions. Units on the field keep theirs, the next wave has the new ones.
-        public static void Reapply() { ApplyUnits(); ApplyLevels(); ApplyCamps(); ApplyWaves(); ApplyScales(); ApplyRules(); Db.CampGold(); }
+        public static void Reapply() { ApplyUnits(); ApplyLevels(); ApplyStars(); ApplyCamps(); ApplyWaves(); ApplyScales(); ApplyRules(); ApplySlot(); ApplySpins(); Db.CampGold(); }
 
         static void Report(string s)
         {

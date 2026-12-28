@@ -15,7 +15,7 @@ public static class BotMain
     {
         StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";
         Save.persist = false; Sfx.mute = true;
-        int runs = 30; string tune = null; bool journey = false, upgrade = true; string levels = null; string camps = null; float skill = 1f; System.Collections.Generic.List<string> deck;
+        int runs = 30; string tune = null; bool journey = false, upgrade = true, stars = true; int star = 0; string levels = null; string camps = null; float skill = 1f; System.Collections.Generic.List<string> deck;
         foreach (var s in a)
         {
             int eq = s.IndexOf('=');
@@ -23,6 +23,8 @@ public static class BotMain
             string k = s.Substring(0, eq), v = s.Substring(eq + 1);
             if (k == "journey") { journey = v == "1"; continue; }
             if (k == "upgrade") { upgrade = v == "1"; continue; }
+            if (k == "stars") { stars = v == "1"; continue; }
+            if (k == "star") { star = int.Parse(v); continue; }
             if (k == "levels") { levels = v; continue; }
             if (k == "camps") { camps = v; continue; }
             if (k == "skill") { skill = float.Parse(v, CultureInfo.InvariantCulture); continue; }
@@ -42,7 +44,7 @@ public static class BotMain
         }
         int[] lv = Db.RecRank;
         if (levels != null) { var p = levels.Split(','); lv = new int[p.Length]; for (int i = 0; i < p.Length; i++) lv[i] = int.Parse(p[i]); }
-        if (journey) { Console.Write(BalanceBot.JourneyReport(runs, skill, upgrade)); return 0; }
+        if (journey) { Console.Write(BalanceBot.JourneyReport(runs, skill, upgrade, stars)); return 0; }
         if (tune != null)
         {
             var tg = tune.Split(',');
@@ -55,7 +57,7 @@ public static class BotMain
                 {
                     float mid = (lo + hi) / 2f; Mult(c, mid);
                     int wins = 0;
-                    for (int i = 0; i < runs; i++) if (BalanceBot.Play(c, lv[Math.Min(c - 1, lv.Length - 1)], 0, 5000 + i * 7919 + c * 31 + it * 101, null, skill).won) wins++;
+                    for (int i = 0; i < runs; i++) if (BalanceBot.Play(c, lv[Math.Min(c - 1, lv.Length - 1)], star, 5000 + i * 7919 + c * 31 + it * 101, null, skill).won) wins++;
                     if (wins / (float)runs > target) lo = mid; else hi = mid;
                 }
                 float best = (float)Math.Round((lo + hi) / 2f, 2); Mult(c, best);
@@ -65,7 +67,7 @@ public static class BotMain
         for (int c = 1; c <= 7; c++)
         {
             if (camps != null && camps.IndexOf((char)('0' + c)) < 0) continue;
-            Console.Write(BalanceBot.Line(c, lv[Math.Min(c - 1, lv.Length - 1)], 0, runs, skill));
+            Console.Write(BalanceBot.Line(c, lv[Math.Min(c - 1, lv.Length - 1)], star, runs, skill));
         }
         return 0;
     }

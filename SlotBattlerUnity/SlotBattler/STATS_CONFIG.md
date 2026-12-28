@@ -5,7 +5,7 @@
 |---|---|---|
 | A. Chỉ số gốc | `enemies.csv` | Mỗi `id` một dòng: phe, loại và bộ chỉ số gốc. Quái không có level |
 | B. Scale theo wave | `wave_scale.csv` | Mỗi wave của mỗi camp một dòng, 4 hệ số nhân |
-| C. Luật trận | `battle_rules.csv` | Sudden Death, dùng chung cho mọi camp và mọi wave |
+| C. Luật trận | `battle_rules.csv` | Số heart, Sudden Death, dùng chung cho mọi camp và mọi wave |
 
 HP trong trận = `hp` × `enemy_hp` của camp × `hpScale` của wave. ATK tương tự với `atk`, `enemy_atk` và `atkScale`. Giáp chỉ nhân `enemy_armor` của camp. Code không có hệ số nào khác. Cùng một con quái đứng ở wave nào thì tự nhận scale của wave đó, kể cả quái được gọi thêm giữa trận.
 
@@ -15,7 +15,7 @@ Bấm đúp `Tools/balance/start.cmd`, hoặc menu Unity **SlotBattler > Balance
 - HP và ATK (số trong trận) gõ thẳng được ở từng dòng quái trong tab Đội hình. Bấm vào quái trên map để sửa đủ các chỉ số. Cả hai chỗ đều sửa chỉ số gốc, nên đổi ở mọi wave.
 - Tab **Hệ số** của trang Wave: bảng scale của mọi wave trong camp. Hàng `+% / wave` điền cả cột tăng dần từ wave 1. Đổi chỗ, nhân đôi hoặc xóa wave thì scale đi theo wave đó.
 - Trang **Quái**: bảng chỉ số gốc của toàn bộ quái, xếp theo phe, sửa được cả loại và phe.
-- Trang **Sudden Death**: luật chống câu giờ.
+- Trang **Luật trận**: số heart mỗi trận và Sudden Death, luật chống câu giờ.
 - Trang **Level hero** (nút trên thanh đầu trang) chỉnh tốc độ lên level khi absorb: XP từng level, nhân cả bảng, XP thưởng khi trùng loại, chỉ số mỗi level và các mốc tiến hóa. Bảng cho biết cần bao nhiêu hero trùng hoặc hero khác để tới từng level.
 - Mỗi lần sửa được ghi ngay vào các file CSV bên dưới. Unity đang mở sẽ tự nạp (`Assets/Editor/ConfigWatch.cs`); nếu đang Play thì số mới tính từ wave sau. Ctrl+Z để hoàn tác.
 - File đang mở trong LibreOffice hoặc Excel thì dashboard chưa ghi được, đóng file là sửa được ngay.
@@ -32,8 +32,11 @@ File nằm trong `Assets/Resources/Config/`, cũng sửa được bằng Excel h
 | `hitboxes.csv` | Vòng tròn va chạm của từng unit, tính bằng ô: `center_y` là độ cao của tâm so với chân, `radius` là bán kính. `staff_x`, `staff_y` (chỉ Pip) là đầu gậy khi đang giữ phép, nơi tia sét và beam bắn ra. `ArtSource/toon/build_units.py` đo từ hình vẽ và ghi đè mỗi khi vẽ lại unit đó |
 | `waves.csv` | Quái của từng wave, mỗi dòng là một lượt spawn |
 | `wave_scale.csv` | 4 hệ số nhân HP và ATK của từng wave |
-| `battle_rules.csv` | Sudden Death |
+| `battle_rules.csv` | Số heart, Sudden Death |
+| `slot_rules.csv` | Tỷ lệ mặt nạ Joker trên vòng quay, thanh Joker, các thẻ liên quan |
+| `spin_rules.csv` | Đảm bảo trúng cho các lượt quay đầu của một wave |
 | `levels.csv` | Tổng XP để đạt từng level trong trận. Có bao nhiêu dòng thì hero lên được bấy nhiêu level |
+| `stars.csv` | Chỉ số tăng và số Shard cần của từng sao |
 | `level_rules.csv` | XP thưởng khi absorb hero trùng, chỉ số mỗi level, level và hệ số chỉ số của các lần tiến hóa |
 
 ## Các cột
@@ -61,7 +64,27 @@ File nằm trong `Assets/Resources/Config/`, cũng sửa được bằng Excel h
 - `hpScaleBoss`, `atkScaleBoss`: cho `ELITE`, `BOSS` và `RAID_BOSS`.
 - 1 = giữ nguyên, 1.2 = +20%. HP nhỏ nhất là 0.01.
 
+## slot_rules.csv
+Chưa sửa được trên dashboard, mở thẳng file. Mặt nạ Joker không tạo đường trúng nhưng bay vào thanh Joker. Thanh đầy thì Joker nhảy vào ô giữa, đường nào có Joker trúng thì trả lính ngay, rồi Joker giữ ô đó thêm `jokerSpins` lượt quay. Vòng quay không bao giờ tự ra Joker, và không ra mặt nạ khi Joker đang ở ô giữa. Mặt nạ trong thanh giữ nguyên qua các wave.
+- `maskChance`: tỷ lệ mỗi ô ra mặt nạ, 0.08 = 8%. Càng nhiều mặt nạ thì lượt quay thường càng khó trúng.
+- `maskNeed`: số mặt nạ để đầy thanh, từ 1 đến 20.
+- `jokerSpins`: số lượt quay Joker giữ ô giữa, từ 1 đến 20.
+- `jokerSeedLess`: thẻ Joker Seed, bớt số mặt nạ cần.
+- `tornNoteMasks`: thẻ Torn Note, số mặt nạ cộng khi trượt lần đầu trong wave.
+- `blackNoteSpins`: thẻ Black Note, số lượt Joker giữ ô giữa thêm.
+- `wildcardMasks`: thẻ Wildcard, số mặt nạ cộng ở lượt quay đầu wave.
+
+## spin_rules.csv
+Chưa sửa được trên dashboard, mở thẳng file. Mỗi dòng là một wave được can thiệp kết quả quay, wave không có dòng thì quay ngẫu nhiên như thường.
+- `camp`, `wave`: đánh số từ 1.
+- `spins`: áp dụng cho bao nhiêu lượt quay đầu của wave, từ 1 đến 20.
+- `min_hits`: ít nhất bao nhiêu lượt trong số đó phải trúng. Lượt nào còn trượt được thì vẫn quay ngẫu nhiên, chỉ ép trúng khi không ép thì không đủ.
+- `max_units`: mỗi lượt trúng ra tối đa bao nhiêu hero, 0 = không giới hạn. Chưa tính hero mà thẻ cộng thêm.
+- Nudge và Bomb không tính là lượt quay, người chơi vẫn có thể dùng để kiếm thêm hero.
+
 ## battle_rules.csv
+- `hearts`: số heart mỗi trận, từ 1 đến 5. Thua một wave (hero chết hết hoặc hết giờ, quái lao vào tường) thì mất 1 heart, bao nhiêu con cũng vậy, kể cả boss. Looter chạy lọt khi hero vẫn đang đánh thì không mất heart. Còn heart thì đi tiếp wave sau. Riêng wave cuối phải thắng: thua wave này là thua luôn trận, dù còn heart. Hết heart là thua trận.
+
 Khi trận dài hơn `suddenDeathTime` giây, luật này áp dụng cho cả hai phe:
 - `suddenDeathDmgMult`: nhân mọi sát thương.
 - `suddenDeathShieldCut`, `suddenDeathHealCut`: phần khiên và hồi máu bị mất, 0.95 = -95%. Khiên đang có trên sân cũng giảm.
@@ -74,6 +97,11 @@ Khi trận dài hơn `suddenDeathTime` giây, luật này áp dụng cho cả ha
 - `stat_per_level`: HP và ATK tăng mỗi level so với level trước, cộng dồn, 0.1 = +10%. Từ 0 đến 1.
 - `evolve_level_2` đến `evolve_level_4`: level bắt đầu dạng 2, 3, 4, phải tăng dần và không quá level cao nhất. `evolve_stat_2` đến `evolve_stat_4`: hệ số nhân HP và ATK của dạng đó.
 - HP hoặc ATK theo level = gốc × (1 + `stat_per_level`)^(level − 1) × `evolve_stat` của dạng.
+
+## stars.csv
+Chưa sửa được trên dashboard, mở thẳng file. Mỗi dòng là một sao, từ 1 đến 16.
+- `stat_up`: phần HP, ATK và giáp mà sao đó cộng thêm, tính trên chỉ số khi chưa có sao, 0.1 = +10%. Các sao cộng lại với nhau: 5 sao × 0.1 = ×1.5. Từ 0 đến 1.
+- `shards`: số Shard của chính hero đó để lên sao này, số nguyên từ 1.
 
 ## Lưu ý khi chỉnh cân bằng
 - `campaigns.csv`: tăng `hero_*` và `enemy_*` bằng nhau thì độ khó không đổi, chỉ số hiển thị to hơn. Muốn camp khó hơn, chỉ tăng `enemy_hp` và `enemy_atk`.

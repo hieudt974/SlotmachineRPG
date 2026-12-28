@@ -29,7 +29,9 @@ namespace SB
         public CampDef camp;
         public int wave = 1;
         public int gold, essence, essenceEarned;
-        public int wallHp = Db.WallHp;
+        /// A lost wave (its monsters storm the wall) costs one heart, however many reach it. The run is lost with the last one.
+        public int hearts = Db.Rules.hearts;
+        public readonly int maxHearts = Db.Rules.hearts;
         public HeroDef[] deck = new HeroDef[5];
         public HeroSave[] deckSave = new HeroSave[5];
         public readonly List<HeroPiece> units = new List<HeroPiece>();
@@ -41,16 +43,18 @@ namespace SB
 
         public int goldEarned, wavesCleared;            // goldEarned = camp reward (meta gold), not the run gold
         public int freeSpins, paidSpinsThisWave, spinsThisWave, hitsThisWave;
+        public int spinHitsThisWave;                    // spins that hit, without the lines of a Nudge or Bomb (spin_rules.csv)
         public int nudgeCharges, bombCharges, bombsUsed;
-        public int bannedHero = -1, favoredHero = -1, contractHero = -1;   // Ban Stamp (this wave) / Old Crown, Royal Contract (whole camp)
+        public int stampedHero = -1, favoredHero = -1, contractHero = -1;   // Royal Stamp (this wave) / Old Crown, Royal Contract (whole camp)
         public int lastIncome, speedBonus;              // gold of the wave that just began / bonus earned by the last battle
         public int pickGold;                            // Jinx: gold picked up in the current battle
         public int blankWaves;                          // waves in a row with spins but no hit
         public bool rescuedThisWave;
         // card state
+        public int masks;                               // Joker masks in the bar, kept from wave to wave
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
         public bool x2Armed;
-        public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, lampUsed, kegUsed, contractUsed, bountyUsed;      // cards that act once per wave
+        public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, lampUsed, kegUsed, contractUsed, bountyUsed, noteUsed;      // cards that act once per wave
         public int ledgerSpin;                          // Double Ledger: the spin of this wave that won first, 0 = none yet
         public int interest;                            // Spare Battery: earned by the gold that was not spent, paid with the next income
         public int legendaryMiss;
@@ -82,7 +86,7 @@ namespace SB
 
         // ---------------- wave economy ----------------
         public WaveType WaveKind => Db.TypeOfWave(camp, wave);
-        public const int X2Cost = 100, EchoMirrorGold = 100, BloodOathXp = 1;
+        public const int X2Cost = 100, EchoMirrorGold = 50, BloodOathXp = 1;
         public const float Interest = 0.2f;
 
         /// Last hope: with no hero on the field and not enough gold, the spin is free (and always hits).
@@ -114,17 +118,18 @@ namespace SB
             lastIncome += interest; interest = 0;
             gold += lastIncome;
             speedBonus = 0;
-            paidSpinsThisWave = spinsThisWave = hitsThisWave = 0;
+            paidSpinsThisWave = spinsThisWave = hitsThisWave = spinHitsThisWave = 0;
             freeSpins = (Has("slot_rebound_axis") ? 1 : 0) + (Has("slot_golden_crest") ? 2 : 0); spinDiscount = 0;
             nudgeCharges = Db.NudgePerWave;
             bombCharges = BombUnlocked ? Db.BombPerWave : 0;
-            bannedHero = -1; pickGold = 0;
+            stampedHero = -1; pickGold = 0;
             rescuedThisWave = false; x2Armed = false; ledgerSpin = 0;
-            copycapUsed = lanternUsed = anvilUsed = fangUsed = lampUsed = kegUsed = contractUsed = bountyUsed = false;
+            copycapUsed = lanternUsed = anvilUsed = fangUsed = lampUsed = kegUsed = contractUsed = bountyUsed = noteUsed = false;
             cloverCell = Has("slot_clover") ? Rand(9) : -1;
         }
 
         /// A won battle: speed bonus and interest for the next wave, Essence, the Chalice and Jinx's gold pay out.
+        /// So does a lost one that did not lose the run (see Lost): it goes on with the next wave.
         /// Returns the Essence gained.
         public int WinBattle(float battleTime)
         {
@@ -137,6 +142,11 @@ namespace SB
             wavesCleared = wave;
             return e;
         }
+
+        /// The run is lost with its last heart. The last wave has to be won: losing it (overrun) loses the run, however many hearts are left.
+        public bool Lost(bool overrun) => hearts <= 0 || overrun && wave >= camp.waves;
+
+        public void NextWave() { wave++; BeginWave(); }
 
         public void GainEssence(int n) { essence += n; essenceEarned += n; }
 

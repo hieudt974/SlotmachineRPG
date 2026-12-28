@@ -289,6 +289,54 @@ namespace SB
                 }
         }
 
+        // ---------------- soft shapes: the opacity runs from corner to corner. Not cut by a clip ----------------
+        PxLayer Solid => (object)cur != null && cur.quads ? cur : Next(Art.White, false);
+        void Vert(PxLayer l, float x, float y, Color c, float a)
+        {
+            var v = UIVertex.simpleVert; c.a = Veil(c, a * st.a); v.color = c; v.uv1 = ModeSolid;
+            v.position = new Vector3((st.tx + x * st.s) * Px, -(st.ty + y * st.s) * Px); l.verts.Add(v);
+        }
+
+        public void Tri(Vector2 p, Vector2 q, Vector2 r, Color c, float ap, float aq, float ar)
+        {
+            var l = Solid; int b = l.verts.Count;
+            Vert(l, p.x, p.y, c, ap); Vert(l, q.x, q.y, c, aq); Vert(l, r.x, r.y, c, ar);
+            l.tris.Add(b); l.tris.Add(b + 1); l.tris.Add(b + 2);
+        }
+
+        /// A round light (a0 in the middle, a1 = 0 outside) or a round hole in the dark (r0 = its edge, far = how far the dark reaches).
+        public void Halo(float cx, float cy, Color c, float r0, float a0, float r1, float a1, float far = 0f)
+        {
+            if (r1 <= 0f || a0 <= 0f && a1 <= 0f) return;
+            var l = Solid; int b = l.verts.Count; const int Steps = 6;
+            int rings = Steps + 1 + (far > 0f ? 1 : 0);
+            for (int k = 0; k < rings; k++)      // several rings: between two corners the opacity is linear, but Veil is not
+            {
+                float q = Mathf.Min(1f, k / (float)Steps), r = k > Steps ? far : Mathf.Lerp(r0, r1, q);
+                for (int i = 0; i < EllN; i++) Vert(l, cx + circle[i].x * r, cy + circle[i].y * r, c, Mathf.Lerp(a0, a1, q));
+            }
+            for (int k = 0; k < rings - 1; k++)
+                for (int i = 0; i < EllN; i++)
+                {
+                    int p = b + k * EllN + i, q = b + k * EllN + (i + 1) % EllN;
+                    l.tris.Add(p); l.tris.Add(p + EllN); l.tris.Add(q); l.tris.Add(q); l.tris.Add(p + EllN); l.tris.Add(q + EllN);
+                }
+        }
+
+        /// A bent band between two rows of points, with soft edges.
+        public void Band(Color c, float a, List<Vector2> left, List<Vector2> right)
+        {
+            var l = Solid; int b = l.verts.Count, n = left.Count; float soft = 0.7f / (st.s * Px);
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 d = (left[i] - right[i]).normalized * soft;
+                Vert(l, left[i].x + d.x, left[i].y + d.y, c, 0f); Vert(l, left[i].x - d.x, left[i].y - d.y, c, a);
+                Vert(l, right[i].x + d.x, right[i].y + d.y, c, a); Vert(l, right[i].x - d.x, right[i].y - d.y, c, 0f);
+            }
+            for (int i = 0; i < n - 1; i++)
+                for (int k = 0; k < 3; k++) { int p = b + i * 4 + k, q = p + 4; l.tris.Add(p); l.tris.Add(q); l.tris.Add(p + 1); l.tris.Add(p + 1); l.tris.Add(q); l.tris.Add(q + 1); }
+        }
+
         /// Convex shape in one colour, clockwise on screen.
         public void Poly(Color c, float a, params Vector2[] pts)
         {

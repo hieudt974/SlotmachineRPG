@@ -14,7 +14,7 @@ using UnityEngine;
 public static class BalanceServer
 {
     const int RestartCode = 42;      // start.ps1 compiles again and starts over
-    static readonly string[] Files = { "campaigns", "enemies", "heroes", "levels", "level_rules", "waves", "wave_scale", "battle_rules" };
+    static readonly string[] Files = { "campaigns", "enemies", "heroes", "levels", "level_rules", "stars", "waves", "wave_scale", "battle_rules", "slot_rules", "spin_rules" };
     static string ui, art, config, scripts, unityTemp, feedback;
     /// Folders the asset page may show, by the first part of the address.
     static readonly Dictionary<string, string> shown = new Dictionary<string, string>();
@@ -212,7 +212,7 @@ public static class BalanceServer
         s["waves"] = Stamp("waves"); s["scales"] = Stamp("wave_scale");
         var b = Db.Rules;
         s["rules"] = new Dictionary<string, object> { { "suddenDeathTime", b.suddenDeathTime }, { "suddenDeathDmgMult", b.suddenDeathDmgMult }, { "suddenDeathShieldCut", b.suddenDeathShieldCut },
-            { "suddenDeathHealCut", b.suddenDeathHealCut }, { "suddenDeathIgnoreCC", b.suddenDeathIgnoreCC ? 1 : 0 }, { "suddenDeathRushAfter", b.suddenDeathRushAfter } };
+            { "suddenDeathHealCut", b.suddenDeathHealCut }, { "suddenDeathIgnoreCC", b.suddenDeathIgnoreCC ? 1 : 0 }, { "suddenDeathRushAfter", b.suddenDeathRushAfter }, { "hearts", b.hearts } };
         s["field"] = new Dictionary<string, object> { { "wall", Db.WallY }, { "bottom", -8.6f }, { "top", Db.ViewTop }, { "spawn", Db.FieldTop } };
         var camps = new List<object>();
         foreach (var k in Db.Camps) camps.Add(new Dictionary<string, object> { { "i", k.index }, { "name", k.name }, { "theme", k.theme }, { "waves", k.waves } });
@@ -227,12 +227,12 @@ public static class BalanceServer
             });
         s["enemies"] = enemies;
         s["camp"] = Camp(c);
-        s["levels"] = Levels();
+        s["levels"] = Levels(c);
         return s;
     }
 
     /// What every level costs in fresh heroes and what it gives, counted with the game's own absorb rule.
-    static object Levels()
+    static object Levels(CampDef camp)
     {
         var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1);
         List<int> Fed(int deckIdx)
@@ -247,10 +247,24 @@ public static class BalanceServer
         for (int f = 2; f <= Db.MaxForm; f++) { rules["evolve_level_" + f] = Db.EvolveLevel[f - 2]; rules["evolve_stat_" + f] = Db.FormMult[f]; }
         return new Dictionary<string, object>
         {
-            { "stamp", Stamp("levels") }, { "xp", Db.LevelXp }, { "same", Fed(0) }, { "other", Fed(1) }, { "stats", stats }, { "forms", forms }, { "rules", rules }, { "most", MaxLevels },
+            { "stamp", Stamp("levels") }, { "xp", Db.LevelXp }, { "same", Fed(0) }, { "other", Fed(1) }, { "stats", stats }, { "forms", forms }, { "rules", rules }, { "most", MaxLevels }, { "team", Team(camp) },
         };
     }
     const int MaxLevels = 50;
+
+    /// The average player of Tools/dev/profiles.sh.
+    const int TeamRuns = 300; const float TeamSkill = 0.5f, TeamFocus = 0.6f;
+    static readonly Dictionary<string, float[][]> teams = new Dictionary<string, float[][]>();
+    /// Heroes per wave and level (BalanceBot.TeamByWave). Played again only when something changed that decides who levels up; the stat multipliers do not.
+    static float[][] Team(CampDef c)
+    {
+        var key = new StringBuilder().Append(c.index).Append('|').Append(string.Join(",", Db.LevelXp)).Append('|').Append(string.Join(",", Db.EvolveLevel)).Append('|').Append(Db.SameHeroBonus).Append('|').Append(Stamp("slot_rules")).Append('|').Append(Stamp("spin_rules")).Append('|');
+        for (int w = 1; w <= c.waves; w++) key.Append((int)Db.TypeOfWave(c, w));      // an elite wave pays more Essence and better cards
+        string k = key.ToString();
+        if (teams.TryGetValue(k, out var t)) return t;
+        if (teams.Count > 200) teams.Clear();
+        return teams[k] = BalanceBot.TeamByWave(c.index, TeamRuns, TeamSkill, TeamFocus);
+    }
 
     static object Camp(CampDef c)
     {
@@ -267,23 +281,19 @@ public static class BalanceServer
                 foreach (var e in g) l.Add(new Dictionary<string, object> { { "id", e.def.id }, { "row", e.row }, { "x", e.slotX }, { "ambush", e.ambush } });
                 spawns.Add(l);
             }
-            var turns = new List<object>(); var wall = new Dictionary<string, object>();
+            var turns = new List<object>();
             foreach (var g in Db.WaveGroups(c, w))
-            {
                 turns.Add(Runs(g).ConvertAll(r => (object)new object[] { r.Key, r.Value }));
-                foreach (var d in g) wall[d.id] = 0f;
-            }
             foreach (var d in Db.Enemies.Values)
             {
                 var u = sim.SpawnTest(d, Vector2.zero); var r = real[d.id];
                 ((List<float>)r["hp"]).Add(u.maxHp); ((List<float>)r["atk"]).Add(u.Atk); ((List<float>)r["shield"]).Add(u.ShieldTotal);
-                if (wall.ContainsKey(d.id)) wall[d.id] = u.wallDamage;
                 if (w > 1) continue;
                 r["armor"] = Mathf.Round(u.Amr); r["cut"] = Mathf.Min(Db.DrCap, u.Amr * Db.DrPerArmor); r["interval"] = u.AttackInterval; r["move"] = u.MoveSpeed; r["range"] = u.range; r["cd"] = u.HasSkill ? u.SkillCd : 0f;
             }
             waves.Add(new Dictionary<string, object>
             {
-                { "type", Db.TypeOfWave(c, w).ToString() }, { "scale", Four(c.ScaleOf(w)) }, { "turns", turns }, { "spawns", spawns }, { "wall", wall },
+                { "type", Db.TypeOfWave(c, w).ToString() }, { "scale", Four(c.ScaleOf(w)) }, { "turns", turns }, { "spawns", spawns },
                 { "gap", Db.GroupInterval(w) }, { "nextAt", Db.GroupNextAt(w) }, { "minGap", Db.GroupMinGap }, { "gold", Db.WaveGold(c, w) }, { "essence", Db.EssenceOf(c, w) },
             });
         }
@@ -443,6 +453,7 @@ public static class BalanceServer
             keyCol = "key";
             switch (id)
             {
+                case "hearts": name = "Số heart mỗi trận"; min = 1f; max = StatConfig.MaxHearts; whole = true; break;
                 case "suddenDeathTime": name = "Thời điểm bắt đầu Sudden Death"; max = StatConfig.MaxRuleTime; break;
                 case "suddenDeathRushAfter": name = "Thời gian tới lúc quái tràn xuống tường"; max = StatConfig.MaxRuleTime; break;
                 case "suddenDeathDmgMult": name = "Hệ số sát thương"; max = StatConfig.MaxMult; break;

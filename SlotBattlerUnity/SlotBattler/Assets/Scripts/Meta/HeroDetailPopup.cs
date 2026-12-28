@@ -190,10 +190,16 @@ namespace SB
             if (hs.star < Db.MaxStar)
             {
                 int ns = Db.EvolveSoul(hs.star + 1), nm = Db.EvolveMedal(hs.star + 1), have = Meta.Medals(def.role);
-                cost = new List<RectTransform>();
-                if (ns > 0) cost.Add(MetaArt.ShardChip(evBtn.transform, def, hs.souls + "/" + ns, hs.souls >= ns ? Color.white : Pal.Pink, ShardSize));
-                if (nm > 0) cost.Add(MetaArt.Chip(evBtn.transform, MetaUi.MedalIcon(def.role), have + "/" + nm, have >= nm ? Color.white : Pal.Pink));
-                MetaUi.Row(cost, 14f, 0.5f, 0f, 0f, CostY);
+                // the bar fills with the Shards of this hero; the Medals of the high stars stand to its right
+                float barW = 144f;
+                if (nm > 0)
+                {
+                    var medals = MetaArt.Chip(evBtn.transform, MetaUi.MedalIcon(def.role), have + "/" + nm, have >= nm ? Color.white : Pal.Pink);
+                    float w = Mathf.Ceil(medals.sizeDelta.x / 3f);
+                    MetaUi.Row(new List<RectTransform> { medals }, 0f, 0f, 0f, (168f - w / 2f) * 3f, CostY);
+                    barW -= w + 2f;
+                }
+                ShardBar(evBtn.transform, def, 22f, barW, hs.souls, ns);
             }
             else UI.Label(evBtn.transform, evBlock ?? "", 2, Pal.Cream, TextAnchor.MiddleCenter, true, true).Px(4, 32, 168, 24);
 
@@ -307,6 +313,16 @@ namespace SB
             var b = UI.Btn(parent, sprite, null, onClick).Px(x, y, 176, BtnH);
             UI.Label(b.transform, text, 4, Color.white, TextAnchor.MiddleCenter, true, true).Px(4, 5, 168, 24);
             return b;
+        }
+
+        /// How many of the Shards for the next star are there: 2/5 on a bar, with the Shard over its left end.
+        static void ShardBar(Transform parent, HeroDef def, float x, float w, int have, int need)
+        {
+            var fill = UI.Bar(parent, have >= need ? Pal.Green : Pal.Blue, out var root);
+            root.name = "shard_bar"; root.Px(x, 32, w, 18);
+            MetaUi.SetBar(fill, have / (float)need);
+            UI.Label(root, have + "/" + need, 3, Color.white, TextAnchor.MiddleCenter, true, true).Px(8, 0, w - 10f, 18);
+            MetaArt.ShardIcon(parent, def, ShardSize).Px(x - 14f, 28, ShardSize / 3f, ShardSize / 3f);
         }
 
         // ---------------- the stage ----------------

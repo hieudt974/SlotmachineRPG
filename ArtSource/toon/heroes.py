@@ -1,7 +1,7 @@
 """10 heroes x 4 forms. Every entry is a unit dict for rig.draw. `backview` is the body seen from behind (home march)."""
 from rig import *
 from weapons import *
-import bo, crest, fern, nyx, pip_art
+import bo, crest, fern, nyx, nyx_battle, pip_art
 
 H = {}
 def hero(name, **k):
@@ -96,7 +96,7 @@ def jarl(p):
 hero("axe_f4", size=(1.26, 1.07), feet="#2c2340", hr=19, body=dwarf(cloth(-52, "#c7302f", GOLD) + S(P((-12, -50), (16, -50), (2, -28)), GOLD, GOLD_D, 5), "#5a5f8c", "#15172b", glow="#ffb02e", col="#fff1b8", sock=None), backview=egg("#474b70", cloth(-46, "#c7302f", GOLD)), hat=jarl, hatAt=(0, -110), behind=cape("#8a1f30", None, 68), cape=cape("#8a1f30", None, 68),
      R=axe("#ffb545", "#ff7a2b", "#7a1a0c", double=True, n=126, sc=1.02, collar="#ffe173", fire=True), Rrot=28, Rat=(70, -48), trail=(50, 176, "#ffb545"), atk="chop")
 
-# ================================================================== NYX, blade: all drawings in nyx.py, after the user's concept Concept/Nyx_v02
+# ================================================================== NYX, blade: in battle nyx_battle.py; march and icons (old_nyx, handed over as `ui`) nyx.py, after the user's concept Concept/Nyx_v02
 def nyx_form(front, back): return lambda p: back(p) if p.back else front(p)
 def nyx_tail(f, x, y): return lambda p: nyx.px(f(), x, y)
 # scale: the concept has her narrower than the egg of the others; this brings the whole sprite (not the march) to the size of the team
@@ -107,10 +107,17 @@ def nyx_whirl(p):
     a = 360 * p.t; n = 30; arc = lambda r, k: [(math.sin(math.radians(a + 14 - k * i / n)) * r(i / n), -math.cos(math.radians(a + 14 - k * i / n)) * r(i / n)) for i in range(n + 1)]
     tr = "".join(F(P(*arc(lambda q: 132, k), *arc(lambda q: 132 - w * (1 - q) ** .8, k)[::-1]), c, o) for k, w, c, o in ((230, 62, "#8a4be0", .5), (190, 40, "#e2b8ff", .8)))
     return g(tr + g(nyx.scythe(), 0, 0, 1, a), 0, 0, 1, -8, sy=.4)
-hero("blade_f1", **{**NYX, "scale": 1.2, "body": nyx.form1, "backview": nyx.back1, "tail": lambda p: "" if p.back else nyx.px(nyx.tail1(), 427, 768), "Rbehind": True, "Ratback": (54, -44), "Latback": (-51, -25), "trail": (44, 92, "#ffd1e2")})
-hero("blade_f2", **{**NYX, "scale": 1.15, "size": (1.02, 1.02), "body": nyx.form2, "backview": nyx.plain_back(2), "tail": nyx_tail(nyx.tail2, 1148, 768), "taillag": 1, "trail": (46, 98, "#ffb6dc")})
-hero("blade_f3", **{**NYX, "scale": 1.22, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
-hero("blade_f4", **{**NYX, "scale": 1.17, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": nyx_whirl, "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), "atk": "slash"})
+old_nyx = {}
+old_nyx[1] = dict(**{"atk": "slash", **NYX, "scale": 1.2, "body": nyx.form1, "backview": nyx.back1, "tail": lambda p: "" if p.back else nyx.px(nyx.tail1(), 427, 768), "Rbehind": True, "Ratback": (54, -44), "Latback": (-51, -25), "trail": (44, 92, "#ffd1e2")})
+old_nyx[2] = dict(**{"atk": "slash", **NYX, "scale": 1.15, "size": (1.02, 1.02), "body": nyx.form2, "backview": nyx.plain_back(2), "tail": nyx_tail(nyx.tail2, 1148, 768), "taillag": 1, "trail": (46, 98, "#ffb6dc")})
+old_nyx[3] = dict(**{"atk": "slash", **NYX, "scale": 1.22, "size": (1.04, 1.04), "hc": "#513f88", "feet": "#3c2163", "Rrot": 30, "Lat": (-42, -37), "Rat": (49, -37), "body": nyx.form3, "backview": nyx.plain_back(3), "tail": lambda p: g(nyx.px(nyx.tail1(), 427, 768), 2, -2, 1.07), "trail": (48, 106, "#ff9cc8")})
+old_nyx[4] = dict(**{"atk": "slash", **NYX, "scale": 1.17, "size": (1.06, 1.06), "Rsc": 1.06, "hc": "#5a398f", "feet": "#381c59", "Rrot": 8.5, "Lat": (-35, -40), "Rat": (48, -48), "R": nyx_whirl, "body": nyx.form4, "backview": nyx.plain_back(4), "hat": nyx.crown_hat, "hatAt": (2, -126), "tail": nyx_tail(nyx.tail4, 1032, 771), "tailAt": (-38, -60), "taillag": 1.4, "trail": (56, 142, "#e2b8ff"), })
+NYX_B = dict(hc=nyx.HAND, hr=15, feet="#381c59", size=(1.1, 1.03), Lat=(-60, -38), Rat=(61, -40), R=lambda p: nyx.dagger(), Rrot=32, tailAt=(-48, -60), atk="slash")
+def nyx_hero(n, **k): hero(f"blade_f{n}", **{**NYX_B, "ui": old_nyx[n], "body": getattr(nyx_battle, f"form{n}"), "tail": lambda p: getattr(nyx_battle, f"tail{n}")(), **k})
+nyx_hero(1, Rsc=1.08, trail=(48, 100, "#ffd1e2"))
+nyx_hero(2, Rsc=1.12, size=(1.12, 1.03), taillag=1, trail=(50, 106, "#ffb6dc"))
+nyx_hero(3, Rsc=1.14, size=(1.12, 1.05), hc="#513f88", feet="#3c2163", Rrot=30, trail=(54, 116, "#ff9cc8"))
+nyx_hero(4, Rsc=1.24, size=(1.14, 1.06), hc="#5a398f", Rrot=8.5, Lat=(-60, -40), Rat=(64, -56), R=nyx_whirl, under=nyx_battle.lining4, hat=nyx_battle.crown4, hatAt=(2, -147), taillag=1.4, trail=(66, 166, "#e2b8ff"), danceR=(-68, -154))
 
 # ================================================================== FERN, bow: all drawings in fern.py, after the user's concept Concept/Fern_v02
 def quiver(col="#8a4b2a", band=GOLD, f1c="#fff0cf", f2c="#ee4a4a", st=WOOD_D):

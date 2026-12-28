@@ -1,0 +1,8 @@
+key,value,note
+maskChance,0.08,chance of a cell to show a Joker mask: it makes no line but fills the bar
+maskNeed,10,masks that fill the bar and send the Joker into the centre cell
+jokerSpins,3,spins the Joker holds the centre cell for; no masks show up meanwhile
+jokerSeedLess,3,Joker Seed: the bar needs this many masks fewer
+tornNoteMasks,1,Torn Note: masks added by the first miss of a wave
+blackNoteSpins,2,Black Note: spins the Joker holds the centre longer
+wildcardMasks,1,Wildcard: masks added by the first spin of a wave

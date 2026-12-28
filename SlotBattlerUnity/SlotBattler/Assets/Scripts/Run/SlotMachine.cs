@@ -8,7 +8,7 @@ namespace SB
 
     public enum SlotForce { None, Hit, NudgeBoard, Miss }
 
-    public enum StepKind { Spin, Respin, Patch, Nudge, Cascade, Bomb }
+    public enum StepKind { Spin, Respin, Patch, Nudge, Cascade, Bomb, Joker }     // Joker: the bar is full, he jumps into the centre cell
 
     /// One thing that happened to the board during a spin: the spin itself, then whatever the cards did to it.
     /// The UI plays the steps in order; the board and the hits of each step are a snapshot.
@@ -23,6 +23,9 @@ namespace SB
         public int swapCell;                // Crooked Fang: the cell that changed places with the center
         public bool[] gone;                 // cells that were cleared before the drop (Cascade, Bomb)
         public int[] fall;                  // how many rows each symbol of the new board falls
+        public List<int> masks;             // cells where a new Joker mask landed
+        public int extra;                   // masks that cards put straight into the bar (Wildcard, Torn Note)
+        public bool held;                   // the Joker of the bar holds the centre cell in this picture
     }
 
     /// Fixed results for the slot test (SlotLab): the next boards, then the next single symbols (Witch's Torch, drops).
@@ -33,15 +36,17 @@ namespace SB
     }
 
     /// Slot machine rules (GDD update). Every cell shows one of the 5 deck heroes with the same chance, then turns
-    /// into a Joker with a small independent chance. 3 in a line (8 lines) summons the hero.
-    /// A missed spin can be rescued by the hidden pity rules, then by the player's cards.
+    /// into a Joker mask with a small independent chance. 3 in a line (8 lines) summons the hero.
+    /// Some cells show a Joker mask instead: it makes no line, but it fills the Joker's bar (RunState.masks). A full bar sends him into
+    /// the centre cell: he pays the lines he makes there at once and holds the cell while the reels spin the next time (slot_rules.csv).
+    /// The first spins of some waves are certain to hit (spin_rules.csv). A missed spin can be rescued by the hidden pity rules, then by the player's cards.
     /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom comes back on top.
     /// Once per wave a Bomb blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
     /// A line pays once; it pays again when another symbol moved into it, even one of the same hero.
     /// Cell index = row * 3 + reel.
     public class SlotMachine
     {
-        public const int Joker = 5;
+        public const int Joker = 5, Mask = 6, Symbols = 7;
         public static bool IsHero(int s) => s >= 0 && s < 5;
 
         /// Payline order = payout order: Column 1-3, Row 1-3, Diagonals.
@@ -58,7 +63,10 @@ namespace SB
         /// Which symbol lies in each cell: every symbol that lands on the board gets its own number and keeps it while it
         /// slides or falls, so two symbols of the same hero can be told apart.
         int[] ids = new int[9];
-        int nextId;
+        int nextId, seenId;                          // seenId: masks with a lower number are in the bar already
+        /// Spins the Joker of the bar still holds the centre cell for.
+        public int jokerSpins;
+        public bool JokerHeld => jokerSpins > 0;
         /// The three symbols (by number) each line has paid with: a line never pays twice with the same three.
         readonly HashSet<(int, int, int)>[] paid = new HashSet<(int, int, int)>[8];
         public bool hasBoard;
@@ -69,7 +77,7 @@ namespace SB
         public int[] forcedBoard;                    // slot test scene: the next spin lands on exactly this board
         public SlotScript script;                    // card test only: set = these results come up and nothing is rescued by pity
         // dev stats (balance bot): spins that hit on their own, by pity, by a card
-        public int statHitSpins, statNatural, statPity, statCard, statMaxMissStreak;
+        public int statHitSpins, statNatural, statPity, statCard, statBar, statJokers, statMaxMissStreak;
         /// A nudge that would make a new line on the current board (UI hint).
         public bool hintValid; public int hintIndex;
 
@@ -86,18 +94,21 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ rolling
-        public float JokerChance => Db.JokerChance + (run.Has("slot_joker_seed") ? 0.015f : 0f) + (run.Has("slot_wildcard") ? 0.02f : 0f);
+        /// No masks in the first lessons: the bar is explained when the first one shows up.
+        public float MaskChance => run.tutorial && run.wave < 3 ? 0f : Db.Slot.maskChance;
 
-        /// Chance of each hero on a non-Joker cell: equal shares, a banned hero gets none (the others share its part),
-        /// Old Crown gives its hero 5 percentage points taken evenly from the others.
+        /// Chance of each hero on a cell without a mask: equal shares, then Old Crown gives its hero 5 percentage points and
+        /// Royal Stamp the hero of this wave 10, taken evenly from the others. Both on one hero add up.
         public float[] HeroChances()
         {
-            var w = new float[5]; int n = 0;
-            for (int h = 0; h < 5; h++) if (h != run.bannedHero) n++;
-            for (int h = 0; h < 5; h++) w[h] = h == run.bannedHero ? 0f : 1f / n;
-            int f = run.favoredHero;
-            if (f >= 0 && f != run.bannedHero && n > 1 && run.Has("slot_old_crown"))
-                for (int h = 0; h < 5; h++) if (w[h] > 0) w[h] += h == f ? 0.05f : -0.05f / (n - 1);
+            var w = new[] { 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
+            void Favor(int hero, float more)
+            {
+                if (hero < 0) return;
+                for (int h = 0; h < 5; h++) w[h] += h == hero ? more : -more / 4f;
+            }
+            if (run.Has("slot_old_crown")) Favor(run.favoredHero, 0.05f);
+            if (run.Has("slot_ban_stamp")) Favor(run.stampedHero, 0.1f);
             return w;
         }
 
@@ -109,26 +120,35 @@ namespace SB
             return 0;
         }
 
-        int RollSymbol(float[] w) => script != null && script.symbols.Count > 0 ? script.symbols.Dequeue() : Rng.NextDouble() < JokerChance ? Joker : RollHero(w);
+        /// One new symbol: a hero or a mask, never the Joker (he only comes out of his bar). No masks as long as he sits in the centre.
+        int RollSymbol(float[] w) => RollSymbol(w, board[Center] != Joker);
+        int RollSymbol(float[] w, bool masks)
+        {
+            if (script != null && script.symbols.Count > 0) return script.symbols.Dequeue();
+            return Rng.NextDouble() < MaskChance && masks ? Mask : RollHero(w);
+        }
 
         public int[] RollBoard()
         {
-            if (script != null && script.boards.Count > 0) return (int[])script.boards.Dequeue().Clone();
+            if (script != null && script.boards.Count > 0) { var set = (int[])script.boards.Dequeue().Clone(); if (JokerHeld) set[Center] = Joker; return set; }
             var w = HeroChances();
             var b = new int[9];
-            for (int i = 0; i < 9; i++) b[i] = RollSymbol(w);
+            for (int i = 0; i < 9; i++) b[i] = Holds(i) ? Joker : RollSymbol(w, !JokerHeld);
             return b;
         }
 
+        /// The Joker of the bar sits in this cell: it does not spin, fall or explode.
+        bool Holds(int cell) => JokerHeld && cell == Center;
+
         // ------------------------------------------------------------------ evaluation
-        /// Hero of a line on board b, -1 = no line, Joker = three jokers.
+        /// Hero of a line on board b, -1 = no line (a mask never makes one), Joker = three jokers.
         public static int LineHero(int[] b, int line)
         {
             int hero = -1;
             foreach (int c in Lines[line])
             {
                 int s = b[c];
-                if (s < 0) return -1;
+                if (s < 0 || s == Mask) return -1;
                 if (s == Joker) continue;
                 if (hero == -1) hero = s; else if (hero != s) return -1;
             }
@@ -217,8 +237,14 @@ namespace SB
             return hits;
         }
 
-        SlotStep Snap(StepKind kind, string card, bool[] changed, List<LineHit> hits) =>
-            new SlotStep { kind = kind, card = card, board = (int[])board.Clone(), changed = changed, hits = hits };
+        /// The picture after a change. Masks that were not on the board before go into the bar.
+        SlotStep Snap(StepKind kind, string card, bool[] changed, List<LineHit> hits)
+        {
+            var masks = new List<int>();
+            for (int i = 0; i < 9; i++) if (board[i] == Mask && ids[i] >= seenId) masks.Add(i);
+            seenId = nextId; run.masks += masks.Count;
+            return new SlotStep { kind = kind, card = card, board = (int[])board.Clone(), changed = changed, hits = hits, masks = masks, held = JokerHeld };
+        }
 
         static bool[] All(bool v) { var a = new bool[9]; for (int i = 0; i < 9; i++) a[i] = v; return a; }
 
@@ -227,7 +253,7 @@ namespace SB
         {
             hintValid = false;
             for (int col = 0; col < 3 && hasBoard && !hintValid; col++)
-                if (NewLines(Shifted(board, col), Shifted(ids, col)) > 0) { hintValid = true; hintIndex = col; }
+                if (CanPush(col) && NewLines(Shifted(board, col), Shifted(ids, col)) > 0) { hintValid = true; hintIndex = col; }
         }
 
         /// The cells after pushing a column one cell down.
@@ -269,7 +295,31 @@ namespace SB
         void BuildHit(int[] b)
         {
             int hero = RollHero(HeroChances());
-            foreach (int c in Lines[Rng.Next(8)]) b[c] = hero;
+            foreach (int c in Lines[Rng.Next(8)]) if (!Holds(c)) b[c] = hero;
+        }
+
+        /// spin_rules.csv: the board of a spin that must hit and / or may summon only so many heroes. b is kept when it fits. Otherwise the
+        /// reels are rolled again until one does, so that heroes, lines and masks look like any other spin.
+        int[] RuledBoard(int[] b, bool mustHit, int maxUnits)
+        {
+            bool Fits(int[] t)
+            {
+                int lines = 0, masks = 0;
+                for (int l = 0; l < 8; l++) if (LineHero(t, l) >= 0) lines++;
+                if (mustHit && lines == 0) return false;
+                foreach (int s in t) if (s == Mask) masks++;
+                return maxUnits == 0 || lines <= maxUnits && (JokerHeld || run.masks + masks < MaskNeed);      // a full bar would send the Joker in, with lines of his own
+            }
+            for (int i = 0; i < 200; i++)
+            {
+                if (Fits(b)) return b;
+                b = RollBoard();
+                if (mustHit && !AnyLine(b)) BuildHit(b);
+            }
+            for (int i = 0; i < 9; i++) b[i] = Holds(i) ? Joker : -1;      // no luck: one line and nothing else
+            if (mustHit) BuildHit(b);
+            FillNoLine(b);
+            return b;
         }
 
         /// Tutorial board: two of a hero on a line, the third one nudge away.
@@ -300,8 +350,6 @@ namespace SB
             }
         }
 
-        static bool HasJoker(int[] b) { foreach (int s in b) if (s == Joker) return true; return false; }
-
         // ------------------------------------------------------------------ spin
         /// Spin all reels. Returns what happened, step by step: the spin, then the cards that reacted to it.
         public List<SlotStep> Spin()
@@ -318,22 +366,28 @@ namespace SB
 
             bool scripted = forcedBoard != null;
             var b = forcedBoard ?? RollBoard(); forcedBoard = null;
-            if (!scripted && !HasJoker(b) && ((n == 1 && run.Has("slot_black_note")) || (spinsThisRun % 6 == 0 && run.Has("slot_torn_note")))) b[Rng.Next(9)] = Joker;
+            if (JokerHeld) b[Center] = Joker;
             bool natural = AnyLine(b), pity = false;
+            bool ruled = run.camp.spinRules.TryGetValue(run.wave, out var rule) && n <= rule.spins;
+            bool due = ruled && rule.minHits - run.spinHitsThisWave > rule.spins - n;      // it only works out if this spin hits, and all that are left
             if (scripted) { }
             else if (force == SlotForce.Hit) { if (!natural) BuildHit(b); }
-            else if (force == SlotForce.Miss) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
+            else if (force == SlotForce.Miss) { jokerSpins = 0; for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
             else if (force == SlotForce.NudgeBoard)
             {
+                jokerSpins = 0;
                 bool ok = false;
                 for (int attempt = 0; attempt < 60 && !ok; attempt++) ok = BuildNudgeBoard(b);
                 if (!ok) { for (int i = 0; i < 9; i++) b[i] = -1; FillNoLine(b); }
             }
+            else if (script == null && due) { if (!natural) { BuildHit(b); pity = true; } }
             else if (script == null && !natural && Rng.NextDouble() < RescueChance(paidSpin, lastHope))
             {
                 BuildHit(b); pity = true;
                 run.rescuedThisWave = true;
             }
+            if (ruled && !scripted && script == null && (force == SlotForce.None || force == SlotForce.Hit))
+                b = RuledBoard(b, due || pity || force == SlotForce.Hit, rule.maxUnits);
 
             NewBoard(b);
             hasBoard = true;
@@ -342,13 +396,20 @@ namespace SB
             steps.Add(Snap(StepKind.Spin, null, All(true), hits));
             bool hit = hits.Count > 0, card = false;
             if (!hit) { MissCards(steps, n); hit = card = steps[steps.Count - 1].hits.Count > 0; }
+            if (JokerHeld) jokerSpins--;      // he has helped this spin; what the winning cards do now takes him along
             if (hit) HitCards(steps, firstHitOfWave);
+            int gift = n == 1 && run.Has("slot_wildcard") ? Db.Slot.wildcardMasks : 0;
+            if (!hit && !run.noteUsed && run.Has("slot_torn_note")) { run.noteUsed = true; gift += Db.Slot.tornNoteMasks; }
+            steps[steps.Count - 1].extra = gift; run.masks += gift;
+            bool bar = JokerArrives(steps), byBar = bar && !hit;
+            if (byBar) { hit = true; HitCards(steps, firstHitOfWave); }
+            else if (bar) Cascade(steps);
 
             // bookkeeping
             if (hit)
             {
-                statHitSpins++; hitsThisRun++; run.hitsThisWave++;
-                if (card) statCard++; else if (pity) statPity++; else statNatural++;
+                statHitSpins++; hitsThisRun++; run.hitsThisWave++; run.spinHitsThisWave++;
+                if (card) statCard++; else if (byBar) statBar++; else if (pity) statPity++; else statNatural++;
                 if (paidSpin) missStreak = 0;
                 if (run.Has("slot_chalice")) run.chalice = Mathf.Min(300, run.chalice + 100);
                 if (firstHitOfWave && run.Has("slot_gold_tooth")) run.freeSpins++;
@@ -385,7 +446,7 @@ namespace SB
                 for (int r = 0; r < 3; r++)
                 {
                     int a = board[r * 3], c = board[r * 3 + 2];
-                    if (a != c && a != Joker && c != Joker) continue;
+                    if (a == Mask || c == Mask || a != c && a != Joker && c != Joker) continue;
                     var ch = new bool[9]; ch[r * 3 + 1] = true;
                     Put(r * 3 + 1, a != Joker ? a : c); run.copycapUsed = true;
                     steps.Add(Snap(StepKind.Patch, "slot_copycap", ch, Collect()));
@@ -413,10 +474,10 @@ namespace SB
             }
         }
 
-        /// The hero with the most copies on the board, the first one on a tie. Jokers are never blown up by themselves.
-        int CommonSymbol()
+        /// The hero with the most copies on the board, the first one on a tie. Jokers and masks are never blown up by themselves.
+        public int CommonSymbol()
         {
-            var n = new int[6]; foreach (int s in board) if (s != Joker) n[s]++;
+            var n = new int[Symbols]; foreach (int s in board) if (IsHero(s)) n[s]++;
             int best = board[0]; foreach (int s in board) if (n[s] > n[best]) best = s;
             return best;
         }
@@ -447,31 +508,55 @@ namespace SB
             if (run.ledgerSpin == 0) run.ledgerSpin = run.spinsThisWave;
             bool grand = run.Has("slot_grand_ledger");
             if (!grand && !(run.ledgerSpin == run.spinsThisWave && run.Has("slot_double_ledger"))) return;
-            do steps.Add(Drop((bool[])marked.Clone(), StepKind.Cascade, grand ? "slot_grand_ledger" : "slot_double_ledger"));
+            do steps.Add(Drop(marked, StepKind.Cascade, grand ? "slot_grand_ledger" : "slot_double_ledger"));
             while (steps[steps.Count - 1].hits.Count > 0);
         }
 
         /// Clear some cells: what stays falls to the bottom of its column, new symbols enter from the top.
-        SlotStep Drop(bool[] gone, StepKind kind, string card)
+        /// A held Joker stays where he is, what falls passes behind him.
+        SlotStep Drop(bool[] clear, StepKind kind, string card)
         {
+            var gone = (bool[])clear.Clone(); if (JokerHeld) gone[Center] = false;
             var w = HeroChances();
             var ch = new bool[9]; var fall = new int[9];
             for (int c = 0; c < 3; c++)
             {
-                int dst = 2, missing = 0;
-                for (int r = 2; r >= 0; r--)
+                var rows = new List<int>(); for (int r = 0; r < 3; r++) if (!Holds(r * 3 + c)) rows.Add(r);
+                int dst = rows.Count - 1, missing = 0;
+                for (int k = dst; k >= 0; k--)
                 {
+                    int r = rows[k], to = rows[dst] * 3 + c;
                     if (gone[r * 3 + c]) { missing++; continue; }
-                    int to = dst * 3 + c;
-                    board[to] = board[r * 3 + c]; ids[to] = ids[r * 3 + c]; fall[to] = dst - r; if (dst != r) ch[to] = true;
+                    board[to] = board[r * 3 + c]; ids[to] = ids[r * 3 + c]; fall[to] = rows[dst] - r; if (dst != k) ch[to] = true;
                     dst--;
                 }
-                for (; dst >= 0; dst--) { int to = dst * 3 + c; Put(to, RollSymbol(w)); fall[to] = missing; ch[to] = true; }
+                for (; dst >= 0; dst--) { int to = rows[dst] * 3 + c; Put(to, RollSymbol(w)); fall[to] = rows[dst] - dst + missing; ch[to] = true; }
             }
             var st = Snap(kind, card, ch, Collect());
             st.gone = gone; st.fall = fall;
             return st;
         }
+
+        // ------------------------------------------------------------------ the Joker's bar
+        /// Masks that fill the bar.
+        public int MaskNeed => Mathf.Max(1, Db.Slot.maskNeed - (run.Has("slot_joker_seed") ? Db.Slot.jokerSeedLess : 0));
+
+        /// The bar is full and nobody holds the centre: he jumps in and pays the lines he makes. Returns true if there are any.
+        bool JokerArrives(List<SlotStep> steps)
+        {
+            if (JokerHeld || run.masks < MaskNeed || !hasBoard) return false;
+            run.masks -= MaskNeed; statJokers++;
+            jokerSpins = Db.Slot.jokerSpins + (run.Has("slot_black_note") ? Db.Slot.blackNoteSpins : 0);
+            var ch = new bool[9]; ch[Center] = true;
+            Put(Center, Joker);
+            steps.Add(Snap(StepKind.Joker, null, ch, Collect()));
+            return steps[steps.Count - 1].hits.Count > 0;
+        }
+
+        /// The middle column does not move while the Joker holds its centre.
+        public bool CanPush(int col) => !(JokerHeld && col == 1);
+        /// The held Joker cannot be blown up.
+        public bool CanBomb(int symbol) => !(JokerHeld && symbol == Joker);
 
         // ------------------------------------------------------------------ nudge, bomb, swap
         /// Push a column one cell down, the bottom symbol comes back on top.
@@ -490,8 +575,9 @@ namespace SB
         {
             var steps = new List<SlotStep> { Push(col) };
             bool hit = steps[0].hits.Count > 0;
-            run.NudgeDone(hit);
             if (hit) Cascade(steps);
+            if (JokerArrives(steps)) { hit = true; Cascade(steps); }
+            run.NudgeDone(hit);
             FindHint();
             return steps;
         }
@@ -508,8 +594,9 @@ namespace SB
         {
             var steps = new List<SlotStep> { Blast(symbol, null) };
             bool hit = steps[0].hits.Count > 0;
-            run.BombDone(hit);
             if (hit) Cascade(steps);
+            if (JokerArrives(steps)) { hit = true; Cascade(steps); }
+            run.BombDone(hit);
             FindHint();
             return steps;
         }
@@ -528,7 +615,7 @@ namespace SB
         /// The cell whose swap with the center makes a line, -1 = none.
         int FangCell()
         {
-            for (int c = 0; c < 9; c++)
+            for (int c = 0; c < 9 && !JokerHeld; c++)
             {
                 if (c == Center) continue;
                 var b = (int[])board.Clone(); var id = (int[])ids.Clone();
@@ -547,7 +634,7 @@ namespace SB
             foreach (var p in pairs)
             {
                 int a = b[p[0]], c = b[p[1]];
-                if (a == c || a == Joker || c == Joker) return true;
+                if (a != Mask && c != Mask && (a == c || a == Joker || c == Joker)) return true;
             }
             return false;
         }

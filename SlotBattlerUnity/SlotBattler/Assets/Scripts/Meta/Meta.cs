@@ -490,6 +490,8 @@ namespace SB
         }
         // ---------------- summon ----------------
         public const int SummonDiamondCost = 300;
+        /// The luck of the summons. The balance bot puts one with a seed here.
+        public static System.Random SummonRng = new System.Random();
         public static bool CanSummon(int n) => Save.D.keySummon >= n || Save.D.diamond >= (long)SummonDiamondCost * (n - Mathf.Min(n, Save.D.keySummon));
         public static List<SummonResult> Summon(int n)
         {
@@ -502,8 +504,8 @@ namespace SB
             {
                 // heroes join by clearing camps: a summon brings Souls for one of yours, every 10th a big bundle
                 d.summonCount++; d.summonSinceRare++;
-                var pick = Db.Hero(d.heroes[UnityEngine.Random.Range(0, d.heroes.Count)].id);
-                int souls = UnityEngine.Random.value < 0.15f ? 2 : 1;
+                var pick = Db.Hero(d.heroes[SummonRng.Next(d.heroes.Count)].id);
+                int souls = SummonRng.NextDouble() < 0.15 ? 2 : 1;
                 if (d.summonSinceRare >= 10) { souls = 4; d.summonSinceRare = 0; }
                 bool isNew = Save.GetHero(pick.id) == null;     // never today: only owned heroes are in the pool
                 Grant(new Reward("soul", souls, pick.id), false);

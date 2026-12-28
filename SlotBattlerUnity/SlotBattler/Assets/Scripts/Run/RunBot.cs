@@ -95,6 +95,10 @@ namespace SB
                     for (int i = 0; i < run.units.Count - 4; i++) run.units[i].pos = new Vector2(-4f + i * 2f, -3.5f);
                     RefreshBoard();
                     BotDrag(BotScreen(b.pos), BotScreen(a.pos), null);
+                    // quick fingers on the slot panel before the cut-in: nothing may start
+                    int spins = run.spinsThisWave, gold = run.gold, nudges = run.nudgeCharges;
+                    spinBtn.onClick.Invoke(); arrowBtn[0].onClick.Invoke(); x2Tool.onClick.Invoke(); if (run.BombUnlocked) bombTool.onClick.Invoke();
+                    Check("no spin, Nudge, X2 or Bomb while an evolution is due", EvolveDue && !spinning && !bombMode && !run.x2Armed && run.spinsThisWave == spins && run.gold == gold && run.nudgeCharges == nudges);
                     Vector2 at = BotScreen(botVictim.pos);
                     BoardDown(at); BoardDrag(at + new Vector2(60, 60)); BoardDrag(BotScreen(botTarget.pos));
                     bool held = dragging || downPiece != null;
@@ -165,8 +169,8 @@ namespace SB
                 if (bombMode || bombTool.interactable) { ap.Log("wave " + run.wave + ": the bomb works before the first spin FAILED"); AutoPlay.Errors++; bombMode = false; }
                 else if (run.bombCharges > 0) ap.Log("wave " + run.wave + ": the bomb waits for the first spin ok");
             }
-            foreach (var im in sym)
-                if ((im.material == Art.GreyUI) != want) { ap.Log("wave " + run.wave + ", spins " + run.spinsThisWave + ": reels " + (want ? "not grey" : "still grey") + " FAILED"); AutoPlay.Errors++; return; }
+            for (int i = 0; i < 9; i++)      // a spent mask is always grey, the held Joker never
+                if (run.slot.board[i] != SlotMachine.Mask && (sym[i].material == Art.GreyUI) != (want && !(run.slot.JokerHeld && i == SlotMachine.Center))) { ap.Log("wave " + run.wave + ", spins " + run.spinsThisWave + ": reels " + (want ? "not grey" : "still grey") + " FAILED"); AutoPlay.Errors++; return; }
         }
 
         RectTransform botWarn; float botWarnT; int botWarnShots;
@@ -198,7 +202,7 @@ namespace SB
         int BotBombCell()
         {
             int best = 0, bn = 0;
-            for (int i = 0; i < 9; i++) { int n = 0; foreach (int s in run.slot.board) if (s == run.slot.board[i]) n++; if (n > bn) { bn = n; best = i; } }
+            for (int i = 0; i < 9; i++) { int n = 0; foreach (int s in run.slot.board) if (s == run.slot.board[i]) n++; if (n > bn && run.slot.CanBomb(run.slot.board[i])) { bn = n; best = i; } }
             return best;
         }
 
@@ -209,7 +213,7 @@ namespace SB
             {
                 case RunPhase.Ready:
                 {
-                    if (spinning) return;
+                    if (spinning || EvolveDue) return;
                     if (warning) { BotWarning(ap); return; }
                     string tag = "run" + run.camp.index;
                     if (!run.tutorial && !botFastDone && BotFastAbsorb(ap)) return;
@@ -298,6 +302,7 @@ namespace SB
                 }
                 case RunPhase.Battle:
                 {
+                    if (sim != null && sim.overrun) ap.ShotOnce("run" + run.camp.index + "_w" + run.wave + "_heart_lost" + run.hearts);
                     bool key = run.wave == 1 || run.wave % 5 == 0 || run.wave == run.camp.waves;
                     float el = Time.realtimeSinceStartup - botBattleT;
                     if (key && botBattleShots < 5 && el > 0.7f + botBattleShots * 1.2f)
@@ -309,7 +314,7 @@ namespace SB
                 }
                 case RunPhase.WaveEnd:
                 {
-                    if (run.wave != 1 && run.wave != 5 && run.wave != run.camp.waves) break;
+                    if (!sim.overrun && run.wave != 1 && run.wave != 5 && run.wave != run.camp.waves) break;
                     // the team celebrates, then the banner, then everybody is back at the start
                     if (botBattleShots < 10) { botBattleShots = 10; botBattleT = Time.realtimeSinceStartup; }
                     float[] when = { 0.35f, 0.6f, 0.85f, 1.1f, CheerTime + 0.4f, CheerTime + WaveEndWait + 0.25f };
@@ -324,7 +329,7 @@ namespace SB
                     var btns = overlay.GetComponentsInChildren<Button>();
                     if (btns.Length > 0)
                     {
-                        ap.Log("camp " + run.camp.index + " wave " + run.wave + " cleared, wall " + run.wallHp + ", gold " + run.gold + ", heroes " + run.units.Count);
+                        ap.Log("camp " + run.camp.index + " wave " + run.wave + " cleared, hearts " + run.hearts + ", gold " + run.gold + ", heroes " + run.units.Count);
                         // the first card it can pay for, else SKIP (the last button)
                         int buy = -1;
                         for (int i = 0; i < botOffer.Count && buy < 0; i++) if (run.CanBuy(botOffer[i])) buy = i;
@@ -335,7 +340,7 @@ namespace SB
                 case RunPhase.Result:
                 {
                     if (!OverlayReady(1f)) return;
-                    if (ap.ShotOnce("run" + run.camp.index + "_result_" + run.wavesCleared)) { ap.Log("camp " + run.camp.index + " result: waves " + run.wavesCleared + "/" + run.camp.waves + " wall " + run.wallHp + " gold " + run.goldEarned); return; }
+                    if (ap.ShotOnce("run" + run.camp.index + "_result_" + run.wavesCleared)) { ap.Log("camp " + run.camp.index + " result: waves " + run.wavesCleared + "/" + run.camp.waves + " hearts " + run.hearts + " gold " + run.goldEarned); return; }
                     var btns = overlay.GetComponentsInChildren<Button>();
                     if (btns.Length > 0) btns[btns.Length - 1].onClick.Invoke();
                     break;

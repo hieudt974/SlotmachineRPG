@@ -11,8 +11,10 @@ namespace SB
         const float EvolveDelay = 0.45f;      // lets the absorb effect play before the popup comes up
         float evolveAt = -1f;                 // unscaled time to ask for the open skill picks, < 0 = nothing to ask
 
-        /// A hero just evolved and its cut-in is about to start: the field takes no fingers until then.
+        /// A hero just evolved and its cut-in is about to start: the field and the slot panel take no fingers until then.
         bool EvolveDue => evolveAt >= 0f;
+        /// The reels, their tools and the heroes take no taps right now.
+        bool Locked => phase != RunPhase.Ready || spinning || EvolveDue;
 
         /// The next hero that still has to choose a skill, first the given one. Null = none.
         HeroPiece NextPick(HeroPiece first = null)
@@ -96,21 +98,66 @@ namespace SB
             UI.Label(t, sk.desc, 3, Color.white, TextAnchor.UpperLeft, false, true).TL(x + 184, y + 92, w - 184, 150);
         }
 
-        /// Tap on a hero: stats, chosen skills and what the next evolution offers.
+        /// Level 1 to the cap on one line, 940 x 220. The big stops are the evolutions with the face of each form (reached: gold, next: white, later: dark)
+        /// and the crown of the cap. The tag over the tip counts the XP to the next level. Art: UI/level_*, drawn by ArtSource/toon/build_ui.py.
+        static void LevelBar(Transform body, HeroPiece p, HeroDef def, float y)
+        {
+            const float x0 = 28f, len = 848f, mid = 124f;
+            float At(float level) => x0 + len * level / Db.MaxLevel;
+            int lv = p.level; bool max = lv >= Db.MaxLevel;
+            float tip = At(max ? lv : lv + Db.LevelProgress(p.xp));
+            Transform bar = UI.Rect(body, "levelbar").TL(0, y, 940, 220);
+            Image Piece(Transform t, string name) => UI.Img(t, Art.UI("level_" + name, 0), false, name);
+
+            Piece(bar, "track").TL(x0 - 8, mid - 26, 864, 52);
+            var fill = Piece(bar, "fill").TL(x0, mid - 18, len, 36);
+            fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal; fill.fillAmount = (tip - x0) / len;
+            for (int l = 1; l < Db.MaxLevel; l++)
+                if (System.Array.IndexOf(Db.EvolveLevel, l) < 0) UI.Solid(bar, new Color(0.11f, 0.08f, 0.13f, 0.42f), false, "tick").TL(At(l) - 2, mid - 18, 4, 36);
+            if (!max) UI.Solid(bar, Art.Hex("efffdc"), false, "tip").TL(tip - 6, mid - 18, 6, 36);
+
+            for (int i = 0; i <= Db.EvolveLevel.Length; i++)
+            {
+                bool cap = i == Db.EvolveLevel.Length;
+                int at = cap ? Db.MaxLevel : Db.EvolveLevel[i];
+                string st = lv >= at ? "done" : !cap && i == p.Form - 1 ? "next" : "later";
+                float x = At(at);
+                Piece(bar, (cap ? "max_" : "stop_") + st).TL(x - 54, mid - 54, 108, 112);
+                if (!cap)
+                {
+                    var mask = Piece(bar, "mask").TL(x - 70, mid - 94, 140, 140);
+                    mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+                    var face = UI.Img(mask.transform, Art.Face(def.Sprite(i + 2)), false, "face").TL(21, 36, 98, 98);
+                    if (st == "later") face.color = new Color(0.32f, 0.32f, 0.38f);
+                    Piece(bar, "rim_" + st).TL(x - 54, mid - 54, 108, 112);
+                }
+                var n = UI.Label(bar, "Lv " + at, 3, st == "done" ? Pal.Yellow : st == "next" ? Color.white : Pal.Grey, TextAnchor.MiddleCenter, true, true);
+                n.size = 29f; n.wrap = false; n.TL(x - 60, mid + 54, 120, 40);
+            }
+
+            float w = max ? 226f : 160f, left = Mathf.Clamp(tip - w / 2f, 0f, 940f - w);
+            string tag = max ? "tagmax" : "tag";
+            var box = UI.Img(bar, Art.UI("level_" + tag, 6), false, "tag").TL(left, 0, w, 52);
+            box.type = Image.Type.Sliced;
+            Piece(bar, tag + "_tail").TL(Mathf.Clamp(tip, left + 28f, left + w - 28f) - 20f, 40, 40, 32);
+            int from = Db.XpFor(lv);
+            var xp = UI.Label(box.transform, max ? "MAX LEVEL" : (p.xp - from) + "/" + (Db.XpFor(lv + 1) - from) + " XP", 3, Art.Hex("3a2a3c"), TextAnchor.MiddleCenter, true);
+            xp.size = 29f; xp.wrap = false; xp.Fill(0, 0, 0, 0);
+        }
+
+        /// Tap on a hero: stats, chosen skills and the bar of its levels.
         void ShowUnit(HeroPiece p)
         {
             var def = run.deck[p.deckIdx]; var sv = run.deckSave[p.deckIdx];
             float m = Db.LevelMult(Mathf.Max(1, sv.level)) * Db.StarMult(sv.star) * Db.UnitMult(p.level);
             var chosen = run.SkillsOf(p);
-            int next = p.Form <= 3 ? Db.EvolveLevel[p.Form - 1] : 0;
-            float h = 420 + chosen.Count * 262 + (next > 0 ? 150 : 0) + 130;
+            float h = 90 + 372 + chosen.Count * 262 + 10 + 220 + 40;
             var pop = new Popup(def.name + " " + def.title, 1000, h);
             MetaUi.FitTitle(pop);
             var body = pop.body;
             var well = UI.Panel(body, "panel_inset", false, "well").TL(0, 10, 340, 340);
             string spr = def.Sprite(p.Form);
             MetaUi.Portrait(well.transform, spr, 320f, true).Pin(0.5f, 0f, 0f, 14f);
-            int need = p.level < Db.MaxLevel ? Db.XpFor(p.level + 1) - p.xp : 0;
             UI.Label(body, "Lv " + p.level + "  " + def.forms[p.Form - 1], 4, Pal.Yellow, TextAnchor.MiddleLeft, true, true).TL(364, 14, 570, 60);
             UI.Label(body, "<#7fd0f0>" + def.traitName + ":</> " + def.traitDesc, 2, Pal.Light, TextAnchor.UpperLeft, false, true).TL(364, 78, 570, 86);
             string[] sn = { "ATK", "HP", "Range" };
@@ -127,11 +174,7 @@ namespace SB
                 SkillRow(row.transform, sk, 26, 22, 890);
                 y += 262;
             }
-            if (next > 0)
-            {
-                var o = run.PickOptions(p);
-                UI.Label(body, "Next level: " + need + " XP.  Evolves at Lv " + next + ":  " + o[0].name + "  or  " + o[1].name, 3, Pal.Green, TextAnchor.MiddleCenter, true, true).TL(0, y, 940, 110);
-            }
+            LevelBar(body, p, def, y + 10);
         }
     }
 }
