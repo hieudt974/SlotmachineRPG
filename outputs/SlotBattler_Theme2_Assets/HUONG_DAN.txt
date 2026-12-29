@@ -1,0 +1,51 @@
+﻿SLOT BATTLER - THEME 2 (FANTASY) - BỘ ASSET CHO 2 VIDEO
+
+Tên file: T2_Mã_Trạng thái. Mã trùng với file template và ảnh review.
+Mọi scale và tọa độ dưới đây tính trên khung 1080 x 1920, gốc ở góc trên bên trái.
+Xem 0_Canh_mau: hai cảnh này ghép từ đúng các file trong bộ, theo đúng số liệu dưới đây.
+
+1. NHÂN VẬT
+idle và attack của một nhân vật cùng canvas, chân cùng một điểm. Đặt anchor vào điểm chân rồi đổi ảnh là không giật hình.
+
+Mã   Tên                   Canvas       Điểm chân (x, y)   Scale
+H1   Rowan                 512 x 512    153, 371           70%
+H2   Brunn                 512 x 512    136, 348           65%
+H3   Fern                  512 x 512    238, 425           52%
+H4   Pip                   512 x 512    121, 390           76%
+H5   Nyx                   512 x 512    227, 347           71%
+U1   Rowan tiến hóa        512 x 512    183, 359           98%
+U2   Pip tiến hóa          512 x 512    162, 406           84%
+M1   Thorn Goblin          512 x 512    179, 388           56%
+M2   Briarling             512 x 512    191, 418           40%
+M3   Elder Shroom          512 x 512    158, 415           79%
+B1   Boss Redthorn Boar    1024 x 1024  514, 934           47%
+
+Bóng dưới chân, chữ, số, thanh máu không có trong hình. Bóng trong cảnh mẫu là hình elip đen 26%.
+U1 và U2 đang để to hơn H1 và H4 khoảng 16% để pha lật kèo nổi hơn.
+
+2. NỀN (scale 100%)
+E1_bg       đặt ở 0, 0
+E2_wall     đặt ở 0, 936, nằm trên E1 và che dải đá ở mép dưới
+E3_slot_bg  đặt ở 0, 1152
+
+3. MÁY SLOT, xếp từ dưới lên
+S1_back       scale 55%, góc trái trên ở 125, 1204
+S2_cell       scale 32%, tâm ô: x = 266, 442, 618; y = 1384, 1560, 1736
+S3_cell_hit   thay S2_cell ở ô trúng line
+H1-H5_icon, S6_wild   scale 28%, cùng tâm với ô
+S1_frame      scale 55%, cùng vị trí với S1_back
+S4_lever_up, S4_lever_down   scale 38%, cùng canvas, cạnh trên ở y = 1370, giữa x = 901
+S5_btn        để trống chữ, dùng thay cần gạt nếu cần
+Dải icon trượt: đặt giữa S1_back và S1_frame, mask theo ruột khung.
+
+4. VFX
+V1_projectile  scale 19%, đầu hướng sang phải
+V2_skill       scale 33%, tâm nổ ở giữa canvas
+V2_skill_sequence  12 khung của cùng vụ nổ, 20 fps, đặt giống V2_skill
+V3_slash       cùng canvas với H1_attack: đặt trùng vị trí và scale là khớp. Dùng cho nhân vật khác thì chỉnh lại scale
+V3_impact      cùng canvas với B1_attack: đặt trùng vị trí và scale là khớp
+Kem_theo       V1_projectile_2 cầu phép 20%, V1_hit khi trúng 27%, V2_fly cầu lửa đang bay 23%
+
+5. PSD
+U1, U2, B1. Mỗi file có 2 nhóm: idle (đang bật) và attack (đang tắt). Tay, vũ khí, đầu, thân là layer riêng, phần bị che vẫn vẽ đủ.
+Canvas 1024 x 1024. U1 và U2 gấp đôi PNG, B1 bằng PNG.

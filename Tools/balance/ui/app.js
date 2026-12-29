@@ -316,10 +316,40 @@ function unitPanel() {
 }
 const typeBox = (e, off) => `<select title="Vật thể: đứng yên giữa sân, không đánh, không cần phá để thắng" aria-label="Loại của ${esc(e.name)}" data-word="type" data-id="${e.id}" ${off}>${Object.keys(TYPE).map(t => `<option value="${t}" ${t === e.type ? 'selected' : ''}>${TYPE[t]}</option>`).join('')}</select>`;
 const groupBox = (e, off) => `<input aria-label="Phe của ${esc(e.name)}" data-word="group" data-id="${e.id}" value="${esc(e.group)}" ${off}>`;
+/// What the scales of every wave are multiplied with against wave 1, in the order of SCALES. The camp's multipliers cancel out.
+const growth = () => S.camp.waves.map(w => w.scale.map((v, j) => v / S.camp.waves[0].scale[j]));
+const growText = v => isFinite(v) ? '×' + +v.toFixed(v < 10 ? 2 : 1) : '–';
+const hasBig = w => w.turns.some(t => t.some(([id]) => isBig(id)));
+/// HP and ATK from wave 1 to the last one, on the same axis so that the two can be compared.
+function growSection() {
+  const G = growth(), n = G.length, W = 344, H = 158, L = 30, R = 44, T = 10, B = 20, most = Math.max(1, ...G.flat().filter(isFinite));
+  const gap = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => most / s <= 5) || most / 4, top = Math.ceil(most / gap - 1e-6) * gap;
+  const step = (W - L - R) / Math.max(1, n - 1), X = i => +(L + i * step).toFixed(1), Y = v => +(H - B - v / top * (H - B - T)).toFixed(1);
+  const chart = (name, k) => {
+    const lines = [[k, 'g-mon'], [k + 2, 'g-big']].map(([j, cls]) => ({ cls, v: G.map(g => isFinite(g[j]) ? g[j] : 0), end: G[n - 1][j] }));
+    let h = `<h3>${name}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${name} so với wave 1. Wave ${n}: quái thường ${growText(lines[0].end)}, elite và boss ${growText(lines[1].end)}">`;
+    for (let t = 0; t <= top + 1e-6; t += gap) h += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 7}" y="${Y(t) + 4}" text-anchor="end">×${+t.toFixed(1)}</text>`;
+    h += `<line class="one" x1="${L}" x2="${W - R}" y1="${Y(1)}" y2="${Y(1)}"/>`;
+    S.camp.waves.forEach((w, i) => h += `<text class="${w.type}${i + 1 === wave ? ' on' : ''}" x="${X(i)}" y="${H - 5}" text-anchor="middle">${i + 1}</text>`);
+    for (const l of lines) h += `<polyline class="${l.cls}" points="${l.v.map((v, i) => X(i) + ',' + Y(v)).join(' ')}"/>`;
+    S.camp.waves.forEach((w, i) => { if (hasBig(w)) h += `<circle class="g-big" cx="${X(i)}" cy="${Y(lines[1].v[i])}" r="4"/>`; });
+    // the two numbers at the end keep a line of text between them
+    const [a, b] = lines.map(l => Y(l.v[n - 1])), mid = Math.min(H - B - 7, Math.max(T + 5, (a + b) / 2)), near = Math.abs(a - b) < 14, up = a <= b ? -7 : 7;
+    lines.forEach((l, i) => h += `<text class="end" x="${X(n - 1) + 9}" y="${(near ? mid + (i ? -up : up) : [a, b][i]) + 4}">${growText(l.end)}</text>`);
+    S.camp.waves.forEach((_, i) => h += `<rect data-act="wave" data-n="${i + 1}" data-tip="grow:${i}" x="${X(i) - step / 2}" y="0" width="${step}" height="${H}"/>`);
+    return h + '</svg>';
+  };
+  return `<section class="grow"><h2>Mức tăng so với wave 1</h2><div class="key"><span class="g-mon"><i></i>Quái thường</span><span class="g-big"><i></i>Elite, boss</span></div>${chart('HP', 0)}${chart('ATK', 1)}` +
+    '<p class="note">Wave 1 = ×1. Chấm tròn: wave có elite hoặc boss ra sân. Bấm vào một wave để mở wave đó.</p></section>';
+}
+function growTip(i) {
+  const w = S.camp.waves[i], g = growth()[i], line = (name, j) => `<dt>${name}</dt><dd>${growText(g[j])}<span>scale ${w.scale[j]}</span></dd>`;
+  return `<h2>Wave ${i + 1}</h2><span class="${w.type.toUpperCase()}-t">${WAVE[w.type]}</span> · so với wave 1<dl>${SCALES.map(line).join('')}</dl>${hasBig(w) ? '' : '<div class="dim">Wave này không có elite hay boss.</div>'}`;
+}
 function campPanel() {
   const off = S.locks.campaigns ? 'disabled' : '', offS = S.locks.wave_scale ? 'disabled' : '';
   const box = (attr, name, v) => `<td><input inputmode="decimal" ${attr} aria-label="${name}" value="${v}" ${offS}></td>`;
-  return `<h2>Scale theo wave</h2><p class="note" style="margin:4px 0 10px">Nhân với chỉ số gốc của quái. 1 = giữ nguyên, 1.2 = +20%.</p>` +
+  return growSection() + `<h2>Scale theo wave</h2><p class="note" style="margin:4px 0 10px">Nhân với chỉ số gốc của quái. 1 = giữ nguyên, 1.2 = +20%.</p>` +
     `<table class="ws"><thead><tr><th></th><th colspan="2">Quái thường</th><th colspan="2">Elite, boss</th></tr><tr><th>Wave</th><th>HP</th><th>ATK</th><th>HP</th><th>ATK</th></tr></thead><tbody>` +
     S.camp.waves.map((w, i) => `<tr class="${w.type}${i + 1 === wave ? ' on' : ''}"><th><button data-act="wave" data-n="${i + 1}" aria-label="Mở wave ${i + 1}">${i + 1}</button></th>${w.scale.map((v, j) => box(`data-ws="${i}" data-k="${j}"`, `Scale ${SCALES[j]} wave ${i + 1}`, v)).join('')}</tr>`).join('') +
     `</tbody><tfoot><tr><th title="Mỗi wave hơn wave trước bao nhiêu %">+% / wave</th>${ramp.map((v, j) => box(`data-ramp="${j}"`, `Phần trăm tăng mỗi wave của ${SCALES[j]}`, v)).join('')}</tr></tfoot></table>` +
@@ -449,6 +479,7 @@ function tip(id, x, y) {
   const t = $('#tip');
   if (!id || !S) { t.hidden = true; t.dataset.id = ''; return; }
   if (t.dataset.id !== id && id.startsWith('team:')) { t.innerHTML = teamTip(+id.slice(5)); t.dataset.id = id; }
+  else if (t.dataset.id !== id && id.startsWith('grow:')) { t.innerHTML = growTip(+id.slice(5)); t.dataset.id = id; }
   else if (t.dataset.id !== id) {
     const e = foe[id], r = real(id), w = wave - 1, b = e.base, [sh, sa] = scaleOf(id), by = s => s === 1 ? '' : ', wave ×' + s;
     const line = (k, v, s) => `<dt>${k}</dt><dd>${v}${s ? `<span>${s}</span>` : ''}</dd>`;

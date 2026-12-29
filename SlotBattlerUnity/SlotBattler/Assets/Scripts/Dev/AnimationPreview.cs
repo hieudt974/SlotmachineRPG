@@ -312,10 +312,7 @@ namespace SB
             target.view.SetPos(target.pos);
             // Run opening traits before the first action, even when stepping through a cast.
             sim.Step(.001f);
-            if (e.skill?.id == "corpse_blast")
-                foreach (var ally in sim.heroes)
-                    if (ally.summon && ally.owner == actor && ally.hero.id == "S_SKEL")
-                        ally.pos = target.pos + Vector2.up * .8f;
+            if (e.skill?.id == "corpse_blast") sim.Summon(actor, "S_SKEL", target.pos + Vector2.up * .8f).spawnT = 0f;
             if (e.skill?.id == "flame_turret")
                 foreach (var ally in sim.heroes) if (ally.summon) { ally.pos = target.pos + new Vector2(-2.3f, .1f); ally.traitT = 0; }      // its flame is short
             duration = e.skill != null && !e.skill.Active ? 10 : 6;

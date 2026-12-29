@@ -19,7 +19,7 @@ namespace SB
                 sprites[id] = Sprite.Create(tex, rect, Vector2.one * .5f, 150, 0,
                     SpriteMeshType.FullRect, new Vector4(Mathf.Max(border, left), Mathf.Max(border, bottom), border, border));
             }
-            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot", "bolt", "chevron" };
+            string[] icons = { "energy", "gold", "diamond", "gear", "calendar", "skull_boss", "chest_closed", "patrol", "key", "helmet", "swords", "scroll", "check", "arrow", "dot", "bolt", "chevron", "shop" };
             for (int i = 0; i < icons.Length; i++) Add(icons[i], i % 6 * 200, i / 6 * 200, 200, 200);
             string[] plates = { "frame", "inset", "camp", "wave", "blue", "yellow" };      // blue: the big BATTLE button (it is yellow now)
             for (int i = 0; i < plates.Length; i++) Add(plates[i], 10 + i * 210, 620, 200, 200, 62);
@@ -30,6 +30,12 @@ namespace SB
             Add("blob", 790, 980, 160, 160, 78);
             // the same thick plates: RANK UP, and one for a button that cannot be used now
             Add("fightGreen", 10, 1230, 240, 240, 80, 105); Add("fightGrey", 270, 1230, 240, 240, 80, 105);
+            // hero cards: the signs of the roles, the filter "All", white pieces to tint (HeroCard), the button "Change", the arrow of a loss (PowerBubble)
+            string[] badges = { "badge_t", "badge_a", "badge_s", "badge_all" };
+            for (int i = 0; i < badges.Length; i++) Add(badges[i], 11 + i * 138, 1491, 126, 126);
+            Add("card", 562, 1490, 112, 112, 44); Add("card_line", 685, 1491, 110, 110, 46); Add("card_edge", 807, 1493, 134, 134, 62); Add("tag", 960, 1490, 75, 75, 30); Add("disc", 1049, 1491, 126, 126);
+            Add("change", 10, 1650, 160, 120, 58); Add("strip", 190, 1650, 282, 69); Add("down", 496, 1652, 120, 124);
+            Add("buy", 640, 1650, 160, 108, 46, 50);      // the price in the Shop
         }
 
         public static Sprite Get(string id) => sprites[id];

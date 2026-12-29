@@ -310,7 +310,7 @@ namespace SB
             // at once, before the player can spin
             void Go()
             {
-                if (stamp) PickHeroPopup("ROYAL STAMP", "Its symbol shows up 10% more often this wave", h => run.stampedHero = h, TutorialOnReady);
+                if (stamp) PickHeroPopup("ROYAL STAMP", "Its symbol gets +10% chance this wave", h => run.stampedHero = h, TutorialOnReady);
                 else TutorialOnReady();
             }
             if (run.WaveKind == WaveType.Boss) { BossWarning(Go); return; }
@@ -360,7 +360,7 @@ namespace SB
             battleBar.gameObject.SetActive(true);
             // a taller screen shows more of the road: the enemies then enter further up, always right below the top bar
             float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - (BarH + Game.I.SafeTop) * Game.I.TilesPerUnit - Db.ViewTop);
-            sim = new BattleSim(run, false, entry);
+            sim = new BattleSim(run, false, entry, BattleBottom + Game.I.ViewH);      // elites and bosses walk in from the top edge of the screen
             bview = new BattleView(sim);
             bview.onWallHit = heart =>
             {

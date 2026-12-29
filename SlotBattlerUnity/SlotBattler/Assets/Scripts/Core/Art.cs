@@ -332,6 +332,8 @@ namespace SB
         /// Close-up of a hero on his card (73 x 76, transparent), one for all forms. Null when it is not drawn. Drawn by ArtSource/toon/build_portraits.py.
         public static Sprite HeroCard(HeroDef d) => Has("Portraits/" + d.art) ? Flat("Portraits/" + d.art) : null;
         /// Rays and floor laid over the colour of the card, behind the close-up.
+        /// Shadow of a hero who is not in the game yet, i from 0 (ArtSource/toon/soon_art.py).
+        public static Sprite HeroSoon(int i) => Flat("Portraits/soon_" + (i + 1).ToString("00"));
         public static Sprite HeroCardLight => Flat("Portraits/light");
         public static Sprite Bg(string name) => Flat("Bg/" + name);
 

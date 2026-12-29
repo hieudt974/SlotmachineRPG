@@ -126,7 +126,7 @@ def axe(n):
     else:
         a = L("M0,0 C10,-22 34,-26 40,-62 M22,-24 C40,-22 56,-32 62,-50 M10,-14 C12,-34 8,-44 2,-58", GOLD_D, 17) + L("M0,0 C10,-22 34,-26 40,-62 M22,-24 C40,-22 56,-32 62,-50 M10,-14 C12,-34 8,-44 2,-58", GOLD, 9)
         o["hornL"] = fit(e, g(a, -26, -166, 1.15, 0, True), k=1); o["hornR"] = fit(e, g(a, 34, -166, 1.15), k=1); o["hat"] = fit(e, HE.jarl(P0).replace(HE.antlers(sc=1.15, y=-158), ""), 4, -10)
-    o["wR"] = held({1: W.axe(n=112), 2: W.axe(n=118, double=True), 3: W.axe("#dfe8f4", "#9fb3cd", double=True, n=124), 4: W.axe("#ffb545", "#ff7a2b", "#7a1a0c", double=True, n=126, collar="#ffe173", fire=True)}[n], 134 if n == 1 else 122, 136, 1.42, 7 if n == 1 else 12)
+    o["wR"] = held({1: W.axe(n=112), 2: W.axe(n=118, double=True), 3: W.axe("#dfe8f4", "#9fb3cd", double=True, n=124), 4: W.axe("#ffb545", "#ff7a2b", "#7a1a0c", double=True, n=126, collar="#ffe173")}[n], 134 if n == 1 else 122, 136, 1.42, 7 if n == 1 else 12)
     return o
 
 
@@ -158,18 +158,17 @@ def necro(n):
     o["grin"] = S(e.w("M-24,-62 L-12,-57 L-4,-62 L6,-56 L15,-62 L24,-58 L34,-66 C30,-50 18,-46 5,-46 C-8,-46 -20,-50 -24,-62Z"), gl, None, 0, (0, 0))
     o["skull"] = g(S(C((-17, -14), (-10, -26), (8, -27), (17, -14), (13, 2), (8, 6), (8, 14), (-8, 14), (-8, 6), (-14, 2)), BONE, st, 6, (-3, -4)) + F(E(-7, -9, 5, 6), st) + F(E(6, -9, 5, 6), st), 4, 94, 1.3)
     if n in (2, 4):
-        hc, hs = (BONE, BONE_D) if n == 2 else ("#4a4a70", "#12101f"); h = S("M0,12 C38,4 58,-24 54,-80 C98,-40 86,30 12,46Z", hc, hs, 9, (-6, -6)); o["hornL"], o["hornR"] = g(h, -70, -24, 1.05 + .1 * (n > 2), 0, True), g(h, 68, -26, 1.05 + .1 * (n > 2))
+        hc, hs = (BONE, BONE_D) if n == 2 else ("#4a4a70", "#12101f"); h = S("M0,12 C38,4 58,-24 54,-80 C98,-40 86,30 12,46Z", hc, hs, 9, (-6, -6)); o["hornL"], o["hornR"] = g(h, -70, -24, .92 + .23 * (n > 2), 0, True), g(h, 68, -26, .92 + .23 * (n > 2))
     if n > 2: o["hat"] = g(HE.crown(*(("#6a6f96", "#15172b", 48, 52, 0, "#3ddc8a", "#474b70") if n == 3 else (GOLD, GOLD_D, 48, 54, 0, "#3ddc8a"))), 8, -58, 1.12, -3)
     ln = lambda s: g(W.lantern().replace(glow(0, 0, 54, "#6dffb0"), glow(0, 0, 60, "#c9ffdd", .22)), -124, 62, s, -6)
     o["wL"] = ln(1.4) if n < 3 else g(HE.flame(), -128, 66, 1.35)
-    sk = W.staff(S(C((-20, 0), (-24, -24), (0, -40), (24, -24), (20, 0), (12, 10), (12, 22), (-12, 22), (-12, 10)), BONE, BONE_D, 7) + F(E(-9, -8, 6, 7), "#1c3a30") + F(E(10, -8, 6, 7), "#1c3a30") + F(E(-9, -8, 3.4), "#3ddc8a") + F(E(10, -8, 3.4), "#3ddc8a"), wood=BONE, st=BONE_D, straight=True)
-    o["wR"] = held({1: W.shovel(), 2: sk, 3: W.staff(HE.flame(sc=1.25), wood="#474b70", st="#15172b", straight=True), 4: g(W.scythe("#b8ffd8", "#5affa8", "#0f5a3c", "#4a4a70", "#12101f", glowc="#5affa8"), flip=True)}[n], 134, 138, 1.34, 8 if n < 4 else -3); return o
+    sk = W.staff(HE.skullhead, **HE.SKULLWOOD)
+    o["wR"] = held({1: W.shovel(), 2: sk, 3: W.staff(HE.firebowl(HE.flame(sc=1.25)), wood="#474b70", st="#15172b", straight=True), 4: g(W.scythe("#b8ffd8", "#5affa8", "#0f5a3c", "#c9853f", WOOD_D, glowc="#5affa8"), flip=True)}[n], 158 if n == 2 else 134, 138, 1.34, 8 if n < 4 else -3); return o
 
 
 # ------------------------------------------------------------------ OTTO
 def tink(n):
     e = egg(0, 44, 86, 204, 15, 4, -3) if n < 4 else egg(0, 4, 72, 170, 14, 2, -3); hc, hs = "#ff8a1f", "#7c2d0c"; o = {}
-    if n < 4: o["gear"] = g(S(gear(62), "#d9893f", WOOD_D, 9, (-7, -8)) + S(E(0, 0, 22), "#7a4712", WOOD_D, 7, (0, 0)), -96, 0)
     if n < 3 or n == 4: o["hairB"] = g(S(P((-66, 30), (-104, 6), (-74, -8), (-112, -48), (-66, -44), (-84, -92), (-38, -68), (-26, -122), (4, -78), (34, -118), (44, -72), (86, -98), (80, -52), (116, -52), (92, -18), (112, 4), (84, 28)), hc, hs, 9, (-9, -10), inner=L("M-32,-96 L-20,-56 M34,-94 L30,-60 M-72,-74 L-50,-44 M80,-80 L62,-48 M-92,-36 L-66,-22", "#ffc05a", 7)), -4 if n < 4 else -2, 6 if n < 4 else -26, 1 if n < 4 else .82)
     if n == 2: o["hairB"] = S(P((-60, -20), (-112, -12), (-86, 6), (-118, 34), (-80, 34), (-92, 62), (-56, 46)), hc, hs, 9, (-6, -7)) + S(P((62, -20), (112, -16), (90, 4), (116, 30), (82, 32), (88, 56), (60, 44)), hc, hs, 9, (-6, -7))
     if n == 3: o["hairB"] = S(P((-60, -26), (-108, -22), (-84, 0), (-114, 24), (-78, 26), (-86, 50), (-54, 36)), hc, hs, 9, (-6, -7)) + S(P((62, -26), (108, -26), (88, -4), (112, 20), (80, 24), (84, 46), (60, 36)), hc, hs, 9, (-6, -7))
@@ -215,15 +214,15 @@ def heal(n):
 # ------------------------------------------------------------------ JINX
 def luck(n):
     e = egg(0, 40, 82, 208, 16, 1, -3); hc, hs = "#8b52d6", "#2a1048"; o = {}
-    if n == 3: o["cape"] = back_cape("#5c2a9c", "#2a0f50", "#451f78")
+    if n == 3: o["cape"] = back_cape("#8f1c30", "#3a0a14", "#6c1424")
     o["back"] = S(C((-86, 74), (-104, 30), (-94, -26), (-42, -60), (42, -58), (86, -20), (98, 34), (84, 74), t=.55), hc, hs, 9)
-    v = {1: "#2f9a4a", 2: "#474b70", 3: "#7a3fc4", 4: "#e8343c"}[n]
+    v = {1: "#2f9a4a", 2: "#474b70", 3: "#c92c3a", 4: "#e8343c"}[n]
     o["body"] = bod(e, SKIN, F(e.band(-46, 40), "#fff6e6") + F(e.w("M-60,-50 H-16 L2,-10 L20,-50 H60 V20 H-60Z"), v) if n < 4 else F(e.band(-46, 40), "#e8343c") + F(e.w("M4,-46 H60 V20 H4Z"), "#7a3fc4") + "".join(F(e.w(f"M{x},-46 H{x + 24} L{x + 12},-26Z"), GOLD) for x in (-48, -24, 0, 24))) + g(S(P((-26, -17), (0, -4), (26, -17), (26, 15), (0, 4), (-26, 15)), RED if n < 3 else GOLD, None if n < 3 else GOLD_D, 7, (0, -4)), 6, 96, 1.15, -3)
     br = brow(e, hs, "mad", 8); o["face"] = eyes(e, "calm") + mouth(e) + br; o["wow"] = eyes(e, "wow") + mouth(e, "o") + brow(e, hs, "up", 8); o["joy"] = eyes(e, "joy") + mouth(e, "laugh", -58); o["wink"] = eyes(e, "wink") + mouth(e, "laugh", -58)
     o["hair"] = lock(hc, hs, "#6f3cb8") + fringe(e, hc, hs)
     if n == 1: o["hat"] = fit(e, HE.newsboy(P0), 4, 6)
     if n in (2, 3): o["hat"] = fit(e, HE.H[f"luck_f{n}"]["hat"](P0), 6, -4, 0, 1.02)
-    if n == 4: o["hat"] = fit(e, HE.jester(P0), 4, 6)
+    if n == 4: o["hat"] = fit(e, HE.jester(P0, True), 4, 6)
     o["wL"] = g(W.coin(), -124, 60, 1.6, -10) if n < 4 else g(W.die(), -128, 60, 1.35, -8)
     o["wR"] = g(W.fan({1: 3, 2: 4, 3: 5, 4: 5}[n], {1: 30, 2: 26, 3: 24, 4: 24}[n], **(dict(face="#fff3b8", st=GOLD_D) if n == 4 else {})), 116, 128, 1.75, 12); return o
 

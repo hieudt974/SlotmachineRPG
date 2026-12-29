@@ -9,11 +9,11 @@ using UnityEngine.UI;
 namespace SB
 {
     /// Walks through the hero and summon screens by tapping the real buttons, checks the rules behind every tap and takes
-    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide, =replay, =home, =views, =upgrade, =cutins, =small, =battletest for one part).
+    /// pictures. Part of AutoPlay: set SB_AUTOPLAY to an output folder and SB_AUTOPLAY_META=1 (or =heroes, =summon, =quests, =guide, =replay, =home, =views, =upgrade, =cutins, =shop, =small, =battletest for one part).
     public static class MetaTour
     {
         static string Mode => Environment.GetEnvironmentVariable("SB_AUTOPLAY_META");
-        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide" || Mode == "rewards" || Mode == "replay" || Mode == "home" || Mode == "views" || Mode == "upgrade" || Mode == "cutins" || Mode == "small" || Mode == "battletest";
+        public static bool On => Mode == "1" || Mode == "heroes" || Mode == "summon" || Mode == "quests" || Mode == "guide" || Mode == "rewards" || Mode == "replay" || Mode == "home" || Mode == "views" || Mode == "upgrade" || Mode == "cutins" || Mode == "shop" || Mode == "small" || Mode == "battletest";
         static AutoPlay bot;
         static int failed, passed, pressed;      // pressed: buttons that shrank around their middle
 
@@ -105,6 +105,7 @@ namespace SB
             yield return Wait(0.8f);
             if (Mode == "quests") { yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
             if (Mode == "rewards") { yield return Rewards(home); yield return Quests(home); yield return HomeRewards(); End(finish); yield break; }
+            if (Mode == "shop") { yield return Shop(home); End(finish); yield break; }
             if (Mode == "small") { yield return Small(home); End(finish); yield break; }
             if (Mode == "battletest") { yield return BattleTest(home); End(finish); yield break; }
             if (Mode == "views") { yield return Views(home); End(finish); yield break; }
@@ -124,13 +125,16 @@ namespace SB
             yield return Wait(2f); bot.Shot("heroes_next_panel");
             int rested = Db.Heroes.Count - Save.D.deck.Count;
             Check("a card for every hero outside the team", Cards().Count == rested && NoTeamCards(), Cards().Count + " cards");
-            Tap("Support tab", Find(null, "btn_grey", 2)); yield return Wait(0.15f);
+            Tap("Support filter", Named("filter Support")); yield return Wait(0.15f);
             int sup = 0; foreach (var h in Db.Heroes) if (h.role == Role.Support && !Meta.InTeam(h.id)) sup++;
-            Check("Support filter", Cards().Count == sup, Cards().Count + " of " + sup); bot.Shot("heroes_support");
-            Tap("Tanker tab", Find(null, "btn_grey", 1)); yield return Wait(0.15f); bot.Shot("heroes_tanker");
+            Check("Support filter", Cards().Count == sup && Cards("soon ").Count == 0, Cards().Count + " of " + sup); bot.Shot("heroes_support");
+            Tap("Tanker filter", Named("filter Tanker")); yield return Wait(0.15f); bot.Shot("heroes_tanker");
             Check("a role with nobody resting is empty", Cards().Count == 0, Cards().Count + " cards");
-            Tap("All tab", Find("All")); yield return Wait(0.15f);
+            Tap("All filter", Named("filter All")); yield return Wait(0.15f);
             Check("filter off again", Cards().Count == rested);
+            Check("shadows of the heroes to come", Cards("soon ").Count == HeroCard.SoonCount, Cards("soon ").Count + " cards");
+            Tap("a shadow", Cards("soon ")[0]); yield return Wait(0.1f); Check("a shadow does not open", Popup.open.Count == 0);
+            Check("reserves with enough Shards for a star have a dot", Db.Heroes.All(h => !Card(h.name) || (Card(h.name).GetComponentsInChildren<Image>().Any(i => i.name == "dot") == (Save.GetHero(h.id) != null && Meta.EvolveBlock(Save.GetHero(h.id)) == null))));
             Tap("locked card", Card("Jinx")); yield return Wait(0.2f);
             Check("a locked hero does not open", Popup.open.Count == 0);
             var reels = Hots(null, "teamReel");
@@ -149,10 +153,14 @@ namespace SB
 
             // ---------------- hero detail ----------------
             Tap("Nyx reel", Hots(null, "teamReel")[2]); yield return Wait(0.6f); bot.Shot("detail"); Cost("hero detail");
-            var nyx = Save.GetHero("H_BLADE"); int lv = nyx.level, star = nyx.star; long gold = Save.D.gold; int books = Save.D.tokenUp;
+            var nyx = Save.GetHero("H_BLADE"); int lv = nyx.level, star = nyx.star; long gold = Save.D.gold; int books = Save.D.tokenUp, teamWas = Meta.TeamCp();
             Tap("RANK UP", Find("RANK UP")); yield return Wait(0.3f); bot.Shot("detail_rank_up");
             Check("rank up", nyx.level == lv + 1 && Save.D.gold == gold - Db.LevelGold(lv) && Save.D.tokenUp == books - Db.LevelToken(lv), "rank " + nyx.level + ", gold " + Save.D.gold);
-            yield return Wait(1.6f);
+            Check("the bubble shows the power of the team", PowerBubble.I && PowerBubble.I.Power == Meta.TeamCp() && PowerBubble.I.Change == Meta.TeamCp() - teamWas, PowerBubble.I ? PowerBubble.I.Power + ", " + PowerBubble.I.Change : "no bubble");
+            float bubbleAt = PowerBubble.I ? PowerBubble.I.Y : 0f;
+            yield return Wait(0.5f); bot.Shot("detail_rank_up_bubble"); Tap("RANK UP again", Find("RANK UP")); yield return Wait(0.8f); bot.Shot("detail_rank_up_twice");
+            Check("a second rank up adds to the same bubble", PowerBubble.I && PowerBubble.I.Change == Meta.TeamCp() - teamWas, PowerBubble.I ? "+" + PowerBubble.I.Change : "no bubble");
+            yield return Wait(2f); Check("the bubble is gone", !PowerBubble.I); teamWas = Meta.TeamCp();
             int souls = nyx.souls, medals = Save.D.medalAttacker;
             string ShardText() { foreach (var l in Top.root.GetComponentsInChildren<PixelLabel>()) if (l.transform.parent.name == "shard_bar") return l.text; return ""; }
             HeroTab("Star Up"); yield return Wait(0.3f); bot.Shot("detail_star_tab");
@@ -162,7 +170,8 @@ namespace SB
             var show = Top.root.GetComponentInChildren<StarUpShow>(); Check("star up show", show);
             for (int i = 0; i < 2 && show; i++) { show.Tap(); yield return Wait(0.5f); }      // to the numbers, then back
             Check("star up", nyx.star == star + 1 && nyx.souls == souls - Db.EvolveSoul(star + 1) && Save.D.medalAttacker == medals - Db.EvolveMedal(star + 1), "star " + nyx.star);
-            yield return Wait(2f);
+            Check("a star up shows the bubble after its show", PowerBubble.I && PowerBubble.I.Change == Meta.TeamCp() - teamWas && Meta.TeamCp() > teamWas && PowerBubble.I.Y == bubbleAt); bot.Shot("detail_star_bubble");
+            yield return Wait(2.4f);
             HeroTab("Skills"); yield return Wait(0.3f); bot.Shot("detail_skills");
             Tap("form 4", Named("form 4")); yield return Wait(1f); bot.Shot("detail_form4");
             string About() => Top.root.GetComponentsInChildren<Image>().First(x => x.name == "about").GetComponentInChildren<PixelLabel>().text;
@@ -179,6 +188,8 @@ namespace SB
                 for (int f = 1; f <= Db.MaxForm; f++) { Tap(h.name + " form " + f, Named("form " + f)); yield return Wait(0.9f); bot.Shot("form_" + h.name + "_" + f); }      // feet in the middle of the pedestal
             }
             Popup.CloseAll(); HeroDetailPopup.Show(home, "H_HOOK"); yield return Wait(0.4f);
+            int alone = Save.GetHero("H_HOOK").level; Tap("RANK UP of a reserve", Find("RANK UP")); yield return Wait(0.3f);
+            Check("no bubble for a hero outside the team", Save.GetHero("H_HOOK").level == alone + 1 && !PowerBubble.I); yield return Wait(1.2f);
 
             // ---------------- change team ----------------
             Tap("Deploy", Find("Deploy")); yield return Wait(0.4f);
@@ -186,18 +197,19 @@ namespace SB
             Tap("back to the hero", Named("back")); yield return Wait(0.3f);
             Check("back returns to the hero", !TeamPage.IsOpen && Popup.open.Count == 1); bot.Shot("team_back");
             Tap("Deploy again", Find("Deploy")); yield return Wait(0.3f);
-            Tap("reel 5", Hots()[4]); yield return Wait(0.15f); Check("reel picks who rests", TeamPage.OutSlot == 4);
+            Tap("reel 5", Hots(null, "teamReel")[4]); yield return Wait(0.15f); Check("reel picks who rests", TeamPage.OutSlot == 4);
             Tap("Mira card", Card("Mira")); yield return Wait(0.15f); Check("card picks who comes in", TeamPage.InId == "H_HEAL"); bot.Shot("team_picked");
             Check("no team heroes among the cards", NoTeamCards());
-            Tap("reel 4", Hots()[3]); yield return Wait(0.15f); Check("another reel picks who rests", TeamPage.OutSlot == 3);
-            Tap("SWAP", Find("SWAP")); yield return Wait(0.25f); bot.Shot("team_swap_spin");
+            Tap("reel 4", Hots(null, "teamReel")[3]); yield return Wait(0.15f); Check("another reel picks who rests", TeamPage.OutSlot == 3);
+            int swapWas = Meta.TeamCp(); Tap("SWAP", Find("SWAP")); yield return Wait(0.25f); bot.Shot("team_swap_spin");
             Check("swap", Save.D.deck[3] == "H_HEAL" && !Meta.InTeam("H_BOW") && Save.D.deck.Count == 5, string.Join(",", Save.D.deck));
-            yield return Wait(0.6f); bot.Shot("team_swap_burst"); yield return Wait(1.1f); bot.Shot("team_swap_after");
+            yield return Wait(0.7f); bot.Shot("team_swap_burst"); yield return Wait(0.8f); bot.Shot("team_swap_bubble");
+            Check("the bubble shows what the swap did, in the same place", PowerBubble.I && PowerBubble.I.Change == Meta.TeamCp() - swapWas && PowerBubble.I.Y == bubbleAt, swapWas + " to " + Meta.TeamCp()); yield return Wait(1.6f); bot.Shot("team_swap_after");
             Check("the one who left can come back", TeamPage.InId == "H_BOW" && Card("Fern") && NoTeamCards());
             Tap("back from change team", Named("back")); yield return Wait(0.3f);
             Tap("back from the hero", Named("back")); yield return Wait(0.3f);
             Check("back on the list", !TeamPage.IsOpen && Hots(null, "teamReel").Count == 5);
-            Tap("CHANGE TEAM", Find("CHANGE TEAM")); yield return Wait(0.2f); Check("change team button", TeamPage.IsOpen);
+            Tap("Change", Find("Change")); yield return Wait(0.2f); Check("change team button", TeamPage.IsOpen);
             Tap("back to the list", Named("back")); yield return Wait(0.2f); Check("closed", !TeamPage.IsOpen && Popup.open.Count == 0);
 
             yield return Phones(home);
@@ -261,6 +273,9 @@ namespace SB
             {
                 bot.Resize(tall); yield return Wait(0.3f); bot.Shot("phone" + tall + "_list");
                 HeroDetailPopup.Show(home, "H_NECRO"); yield return Wait(0.3f); bot.Shot("phone" + tall + "_detail");
+                var pill = (RectTransform)Top.root.GetComponentsInChildren<Image>().First(x => x.name == "power").transform; var canvas = Game.I.canvasRT;
+                float at = canvas.rect.yMax - canvas.InverseTransformPoint(pill.TransformPoint(pill.rect.center)).y;
+                Check("the bubble knows where the power stands at " + tall, Mathf.Abs(at - HeroDetailPopup.PowerY(home)) < 2f, at + ", " + HeroDetailPopup.PowerY(home));
                 HeroTab("Star Up"); yield return Wait(0.2f); bot.Shot("phone" + tall + "_star"); HeroTab("Skills"); yield return Wait(0.2f); bot.Shot("phone" + tall + "_skills");
                 foreach (var b in Top.root.GetComponentsInChildren<Button>())
                 {   // everything that can be tapped is on the screen
@@ -299,6 +314,10 @@ namespace SB
                 for (int c = 1; c <= Db.Camps.Count; c++) { home.SetViewCamp(c); yield return Wait(0.2f); bot.Shot("view" + tall + "_camp" + c); }
             }
             bot.Resize(was); yield return Wait(0.2f); Check("all camps shown", Db.Camps.Count == 7 && home.viewCamp == 7);
+            Check("no camp after the last", !Named("nextCamp").interactable);
+            for (int c = 6; c >= 1; c--) { Tap("previous camp", Named("prevCamp")); yield return Wait(0.1f); Check("on camp " + c, home.viewCamp == c); }
+            Check("no camp before the first", !Named("prevCamp").interactable);
+            Tap("next camp", Named("nextCamp")); yield return Wait(0.1f); Check("on camp 2", home.viewCamp == 2);
         }
 
         /// The cut-ins of all evolutions: four moments of each, then one that plays through, one that is tapped, one on every kind of phone.
@@ -374,7 +393,7 @@ namespace SB
             Tap("FPS on", Fps()); yield return Wait(1.2f); bot.Shot("fps_settings");
             Check("FPS shown", UnityEngine.Object.FindFirstObjectByType<FpsCounter>()); Popup.CloseAll(); yield return Wait(0.2f); bot.Shot("fps_home");
             TeamPage.Open(home, null); yield return Wait(0.4f); bot.Shot("team_arrow1");
-            Tap("reel 4", Hots()[3]); yield return Wait(0.3f); bot.Shot("team_arrow4"); TeamPage.Close(home); yield return Wait(0.2f);
+            Tap("reel 4", Hots(null, "teamReel")[3]); yield return Wait(0.3f); bot.Shot("team_arrow4"); TeamPage.Close(home); yield return Wait(0.2f);
             Tutorial.Message("The Joker speaks,\nhis MOUTH stays still.", null);
             bool still = true;
             for (float t = 0; t < 1.6f; t += Time.unscaledDeltaTime)
@@ -417,10 +436,10 @@ namespace SB
         /// The home screen: every tab on short and tall phones and below a notch, small and large numbers, the currencies during a summon.
         static IEnumerator Home(HomeScreen home)
         {
-            string[] names = { "summon", "heroes", "campaign", "quests" }; int was = bot.Tall;
+            string[] names = { "shop", "heroes", "campaign", "summon", "quests" }; int was = bot.Tall;
             IEnumerator Tabs(string tag)
             {
-                for (int i = 0; i < 4; i++) { if (home.tab != i) Tap("tab " + names[i] + tag, home.TabButton(i)); yield return Wait(0.35f); bot.Shot("home" + tag + "_" + names[i]); }
+                for (int i = 0; i < names.Length; i++) { if (home.tab != i) Tap("tab " + names[i] + tag, home.TabButton(i)); yield return Wait(0.35f); bot.Shot("home" + tag + "_" + names[i]); }
                 Tap("tab campaign" + tag, home.TabButton(HomeScreen.TabCampaign)); yield return Wait(0.2f);
             }
             Save.D.energy = 12; Save.D.gold = 117; Save.D.diamond = 60; home.Refresh(); yield return Tabs("");
@@ -568,6 +587,37 @@ namespace SB
             if (top) Check(what + " counter is right", Shown(home, type) == UI.Num(has()), Shown(home, type));
         }
 
+        /// The Shop: every tab open once, every pack bought, quick taps, all phones, a new player with locked tabs.
+        static IEnumerator Shop(HomeScreen home)
+        {
+            int was = bot.Tall;
+            Button Pack(string type, int i) => Named("pack " + type + " " + i);
+            Tap("Shop tab", home.TabButton(HomeScreen.TabShop)); yield return Wait(0.4f); bot.Shot("shop"); Cost("shop");
+            Check("the Shop is the first tab", home.tab == 0 && home.TabButton(0).transform.position.x < home.TabButton(1).transform.position.x);
+            Check("12 packs, no problem in the config", Db.ShopPacks.Count == 12 && StatConfig.Problems.Count == 0, Db.ShopPacks.Count + " packs, " + string.Join("; ", StatConfig.Problems));
+            foreach (var type in new[] { "diamond", "gold" })
+                for (int i = 1; i <= 6; i++)
+                {
+                    var p = Db.ShopPacks.FindAll(q => q.type == type)[i - 1]; long had = type == "gold" ? Save.D.gold : Save.D.diamond;
+                    if (i == 1 || i == 6) yield return ClaimFlight(home, "buy_" + type + i, type, () => Tap("pack " + type + i, Pack(type, i)));
+                    else { Tap("pack " + type + i, Pack(type, i)); yield return Wait(1.6f); }
+                    Check(type + " " + i + " gives " + p.amount, (type == "gold" ? Save.D.gold : Save.D.diamond) == had + p.amount && Shown(home, type) == UI.Num(had + p.amount) && home.tab == HomeScreen.TabShop, Shown(home, type));
+                }
+            long d0 = Save.D.diamond, g0 = Save.D.gold;
+            for (int i = 0; i < 5; i++) { Tap("quick tap", Pack("diamond", 2)); yield return Wait(0.05f); Tap("quick tap gold", Pack("gold", 3)); yield return Wait(0.1f); }
+            bot.Shot("quick_taps"); yield return Wait(2.2f);
+            Check("five quick taps on two packs", Save.D.diamond == d0 + 5 * 550 && Save.D.gold == g0 + 5 * 24000 && home.flying == 0 && Shown(home, "diamond") == UI.Num(Save.D.diamond) && Shown(home, "gold") == UI.Num(Save.D.gold));
+            string[] names = { "shop", "heroes", "campaign", "summon", "quests" };
+            for (int i = 1; i < 5; i++) { Tap("tab " + names[i], home.TabButton(i)); yield return Wait(0.35f); Check(names[i] + " opens", home.tab == i); bot.Shot("tab_" + names[i]); }
+            Tap("leave in the middle of a flight", home.TabButton(0)); yield return Wait(0.3f); Tap("pack", Pack("gold", 6)); yield return Wait(0.2f);
+            Tap("Heroes in between", home.TabButton(HomeScreen.TabHeroes)); yield return Wait(1.6f); Check("landed on another tab", home.flying == 0 && Shown(home, "gold") == UI.Num(Save.D.gold), Shown(home, "gold"));
+            Tap("Shop again", home.TabButton(0)); yield return Wait(0.2f);
+            foreach (int tall in new[] { 1800, 1920, 2160, 2400, 2640 }) { bot.Resize(tall); yield return Wait(0.4f); bot.Shot("shop" + tall); Tap("pack on " + tall, Pack("gold", 6)); yield return Wait(1.5f); }
+            bot.Resize(was); yield return Wait(0.3f);
+            Save.D.campCleared = 0; home.Refresh(); yield return Wait(0.2f); bot.Shot("locked_tabs"); Tap("campaign, others locked", home.TabButton(HomeScreen.TabCampaign)); yield return Wait(0.3f); bot.Shot("locked_tabs_campaign");
+            Check("the Shop is open from the start", home.TabButton(0)); Tap("Shop of a new player", home.TabButton(0)); yield return Wait(0.2f); Check("it opens", home.tab == HomeScreen.TabShop);
+        }
+
         static IEnumerator Quests(HomeScreen home)
         {
             Save.D.gold = 4200; Save.D.diamond = 3270;
@@ -693,15 +743,16 @@ namespace SB
         {
             var r = new List<Button>();
             foreach (var b in (p != null ? p.root : Game.I.screenLayer).GetComponentsInChildren<Button>()) if (b.name == buttonName) r.Add(b);
-            return r;
+            return buttonName == "teamReel" ? r.OrderBy(b => b.transform.position.x).ToList() : r;      // the picked card is the last child
         }
-        static List<Button> Cards()
+        /// Cards of the list: heroes, or with "soon " the shadows of the heroes to come.
+        static List<Button> Cards(string kind = "card ")
         {
             var r = new List<Button>();
-            foreach (var s in Game.I.screenLayer.GetComponentsInChildren<ScrollRect>()) r.AddRange(s.content.GetComponentsInChildren<Button>());
+            foreach (var s in Game.I.screenLayer.GetComponentsInChildren<ScrollRect>()) r.AddRange(s.content.GetComponentsInChildren<Button>().Where(b => b.name.StartsWith(kind)));
             return r;
         }
-        static Button Card(string hero) => Cards().Find(b => { foreach (var l in b.GetComponentsInChildren<PixelLabel>()) if (l.text == hero) return true; return false; });
+        static Button Card(string hero) => Cards().Find(b => b.name == "card " + hero);
         static bool NoTeamCards() { foreach (var id in Save.D.deck) if (Card(Db.Hero(id).name)) return false; return true; }
     }
 }

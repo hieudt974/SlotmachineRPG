@@ -136,7 +136,7 @@ namespace SB
             if (overlay) Destroy(overlay.gameObject);
             if (def.id == "slot_old_crown")
             {
-                PickHeroPopup("OLD CROWN", "Its symbol shows up 5% more often", h => run.favoredHero = h, () => { if (!disposed && phase == RunPhase.Cards) NextWave(); });
+                PickHeroPopup("OLD CROWN", "Its symbol gets +5% chance", h => run.favoredHero = h, () => { if (!disposed && phase == RunPhase.Cards) NextWave(); });
                 return;
             }
             if (def.id == "slot_royal_contract")

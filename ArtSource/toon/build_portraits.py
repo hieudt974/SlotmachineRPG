@@ -1,5 +1,5 @@
 """Pictures on the hero cards (Heroes page and Change Team, the grid): close up, head turned, the weapon in front, the hand that holds it below the edge of the picture.
-One picture per hero, his first form, for all of his forms. The old faces (Units/<hero>_f?_face.png) stay: HeroesPage.CardPictures = false shows them again.
+One picture per hero, his first form, for all of his forms. HeroCard.cs lays them on the cards.
 python build_portraits.py [hero,hero]                       writes Art/Portraits
 python build_portraits.py preview OUTDIR [SCREENSHOT]       only looks: all of them, old against new and inside a screenshot of the Heroes page (1080 x 1920)
 
@@ -285,9 +285,10 @@ def mock(shot, full, bare):
         else: o.paste(old.crop((x - 9, y - 9, x + 48, y + 48)), (x - 9, y - 9), rounded(57, 57, 15)); i = icon("arrow_up", 42); o.paste(i, (x + 177, y + 143), i)
     return old, o
 
-def cell(svg): return g(svg, W_ / 2 * TX, (TALL - H_ / 2) * TX, TX), W_ * TX, TALL * TX
+LOW = dict(hook=22, mage=30)      # screen pixels: their faces sat lower than all others, so their window shows more of the body
+def cell(svg, low=0): return g(svg, W_ / 2 * TX, (TALL - H_ / 2 - low) * TX, TX), W_ * TX, TALL * TX
 def build(names):
-    ims = render([cell(light())] + [cell(placed(n)) for n in names])
+    ims = render([cell(light())] + [cell(placed(n), LOW.get(n, 0)) for n in names])
     for n, im in zip(["light"] + ["hero_" + n for n in names], ims): save(pad4(im), ART / f"Portraits/{n}.png"); print(n, im.size)
 
 def preview(out, shot=None):

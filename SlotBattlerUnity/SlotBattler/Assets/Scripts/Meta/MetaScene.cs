@@ -41,6 +41,29 @@ namespace SB
             p.Ell(x, y + 3, w, 16, Pal.Grey); p.Ell(x, y + 4, w - 7, 13, Pal.Steel); p.Ell(x, y + 4, w - 9, 12, c); p.Ell(x, y + 5, w - 16, 9, Pal.Navy, 0.55f);
         }
 
+        /// A lamp above the screen that shines on a pedestal (same x, y; w and k = its width and scale as drawn). The beam ends in the pool of
+        /// light on the floor: an ellipse around the foot of the pedestal, in the same perspective. Draw it before the pedestal.
+        public static void Spotlight(PxCanvas p, float x, float y, float w, float k, float top, Color light)
+        {
+            const int N = 28;
+            float foot = w + 4f * k, cy = y + 12f * k, rx = foot * 1.2f, ry = 20f * k * 1.2f, lamp = rx * 0.36f;
+            p.Ell(x, cy, rx, ry, light, 0.2f); p.Ell(x, cy, rx * 0.93f, ry * 0.93f, light, 0.16f);
+            Vector2 a0 = default, b0 = default; float s0 = 0f;
+            for (int i = 0; i <= N; i++)
+            {   // strips from the lamp to the front edge of the pool, fading out at both sides
+                float u = -Mathf.Cos(Mathf.PI * i / N), s = 1f - u * u * u * u;
+                Vector2 a = new Vector2(x + u * lamp, top), b = new Vector2(x + u * rx, cy + ry * Mathf.Sqrt(Mathf.Max(0f, 1f - u * u)));
+                if (i > 0) { p.Tri(a0, a, b, light, 0.1f * s0, 0.1f * s, 0.22f * s); p.Tri(a0, b, b0, light, 0.1f * s0, 0.22f * s, 0.22f * s0); }
+                a0 = a; b0 = b; s0 = s;
+            }
+        }
+
+        /// The light of that lamp on top of the pedestal.
+        public static void PedestalLight(PxCanvas p, float x, float y, Color light, float w)
+        {
+            p.Ell(x, y + 4, w - 9, 12, light, 0.22f); p.Ell(x, y + 4, w - 22, 8.5f, light, 0.22f);
+        }
+
         /// On the pedestal, under the feet.
         public static void FootShadow(PxCanvas p, float x, float y) => p.Ell(x, y - 1, 44, 6, Pal.Ink, 0.45f);
 

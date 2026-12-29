@@ -61,7 +61,7 @@ T_ = dict(
     meadow=dict(g="#93c561", d="#85b856", l="#a0d06c", path="#e6c388", pe="#b48a55", name="#93c561", wall="#a9b9d4", ban="#e2443f", pr=lambda r: r.choice([tree("#e4564c"), tree("#57ad55"), tree("#57ad55", 104, "#ffb340"), tree("#6fc05b", 100), tree("#e4564c", 96), mush(), mush("#ffa63f", 1.1), stump(), bush("#6fc05b", 1, "#e8343c"), rock()]), tuft="#6da348", fl=("#fff", "#ff9c9c", "#ffe173")),
     mire=dict(g="#4f9a86", d="#468c7a", l="#5aa892", path="#7fae98", pe="#3a7466", wall="#7f9fb4", ban="#7a4bc2", pr=lambda r: r.choice([tree("#3f8a8a", 104, None, "#6a4a5a"), mush("#4fc8d8", 1.3), mush("#a56be0", 1.1), reeds(), reeds("#4a8a7a"), bush("#3f9a86"), rock("#6a8a9c"), tree("#5a7ac0", 92, None, "#6a4a5a")]), tuft="#3a7a6a", fl=("#ff9cc0", "#c9ffd8", "#ffe173"), pond="#5fd0c8"),
     desert=dict(g="#f0c878", d="#e6bb68", l="#f8d68c", path="#e2ae66", pe="#c08a48", wall="#e8b866", ban="#2f86c8", pr=lambda r: r.choice([cactus(), cactus("#5cb86a"), pillar(), pillar("#e0a85a", "#e2574c"), rock("#d99a5a"), rock("#c98a5a", .8), bush("#c0b050", .8), banner("#2f86c8", foes.star(8, 60, 30) and "")]), tuft="#cf9f52", fl=("#fff3d6", "#e2954a", "#fff3d6")),
-    redrock=dict(g="#d9774c", d="#cb6a42", l="#e4875a", path="#b9583a", pe="#8a3a28", wall="#c0704e", ban="#ffb52e", pr=lambda r: r.choice([rock("#c05a3c", 1.2), rock("#a84a34"), crystal("#ff9b3d"), crystal("#a56be0"), cactus("#5a9a5a"), cart(), lamp(), crate(), barrel("#a8583a")]), tuft="#b0523a", fl=("#ffb060", "#ffcf8a", "#ff9b3d"), rail=True),
+    redrock=dict(g="#d9774c", d="#cb6a42", l="#e4875a", path="#b9583a", pe="#8a3a28", wall="#c0704e", ban="#ffb52e", pr=lambda r: r.choice([rock("#c05a3c", 1.2), rock("#a84a34"), crystal("#ff9b3d"), crystal("#a56be0"), cactus("#5a9a5a"), cart(), lamp(), crate(), barrel("#a8583a")]), tuft="#b0523a", fl=("#ffb060", "#ffcf8a", "#ff9b3d")),
     darkwood=dict(g="#5a63a8", d="#505898", l="#6771b8", path="#8f8ac8", pe="#4a4688", wall="#7f88c0", ban="#a56be0", pr=lambda r: r.choice([tree("#4a5ac0", 108, None, "#4a4078"), tree("#7a5ad0", 100, None, "#4a4078"), deadtree(), deadtree("#5a5078"), mush("#6fd0f5", 1.2), crystal("#9fb0ff"), bush("#5a7ac8"), rock("#7a82b8")]), tuft="#444c8a", fl=("#b8c8ff", "#e0b8ff", "#8fe9ff")),
     hideout=dict(g="#a89a5c", d="#9b8d52", l="#b6a868", path="#d0a468", pe="#8a6638", wall="#a87c5c", ban="#c7303c", pr=lambda r: r.choice([tent(), tent("#7a4bc2"), crate(), barrel(), barrel("#d99550"), tree("#e89a3c", 104), tree("#8aa04a", 100), lamp(), bush("#d98a3c"), banner("#c7303c")]), tuft="#80743e", fl=("#fff3c0", "#ffb060", "#fff3c0")),
     fortress=dict(g="#cfe0f4", d="#c0d4ec", l="#e0eefc", path="#aebfdc", pe="#7f94bc", wall="#b4c8ea", ban="#3f6fe0", pr=lambda r: r.choice([pine("#4f8a8a", "#ffffff"), pine("#5a9ab0", "#ffffff", .9), pine("#3f7a8a", "#ffffff", 1.05), crystal("#8fe0ff"), igloo(), rock("#9fb4d8"), pillar("#a9bde0", "#55c4f0"), barrel("#a87c5c")]), tuft="#a4bcdc", fl=("#ffffff", "#b8e8ff", "#ffffff")),
@@ -71,26 +71,19 @@ def tuft(c): return L("M-12,0 q-2,-12 -9,-18 M0,0 V-24 M12,0 q2,-12 9,-18", c, 6
 def flower(c): return "".join(F(E(math.cos(a) * 7, math.sin(a) * 6, 5.5), c) for a in [i * 1.2566 for i in range(5)]) + F(E(0, 0, 4), "#ffb52e")
 def pebble(c, k=1): return g(S(C((-26, 0), (-16, -16), (12, -18), (28, -4), (16, 10), (-14, 11)), c, dark(c, .72), 5), 0, 0, k)
 
+# numbers the fuller ground (until 2026-12-29) drew before the props: skipping them keeps every prop on the edges where it was
+SKIP = {'meadow': 1705, 'mire': 1876, 'desert': 1709, 'redrock': 1681, 'darkwood': 1716, 'hideout': 1710, 'fortress': 1701}
 def field(k):
-    t = T_[k]; r = random.Random(k); W, H = 1080, 2400; s = F(R(0, 0, W, H, 0), t["g"])
-    for i in range(20): s += F(rblob(r, r.uniform(0, W), 80 + i * 105 + r.uniform(-30, 30), r.uniform(120, 230), r.uniform(60, 110)), t["d"] if i % 2 else t["l"])
-    # the road, or the mine rails
-    xs = [560, 600, 530, 450, 470, 560, 590, 520, 500]; w = 118 if t.get("rail") else 142; lp = [(x - w - r.uniform(-14, 14), i * 270 - 40) for i, x in enumerate(xs)]; rp = [(x + w + r.uniform(-14, 14), i * 270 - 40) for i, x in enumerate(xs)]
-    d = C(*(lp + rp[::-1]), t=1); s += g(F(d, dark(t["g"], .84)), 12, 14) + S(d, t["path"], t["pe"], 9, (-20, 0), dark(t["path"], .93))
-    for i in range(12): y = 100 + i * 165; x = xs[min(8, y // 270)] + r.uniform(-60, 60); s += F(rblob(r, x, y, r.uniform(50, 84), r.uniform(18, 30)), dark(t["path"], .94))
-    if t.get("rail"):
-        pts = [(x, i * 270 - 40) for i, x in enumerate(xs)]; mid = lambda y: xs[max(0, min(7, int((y + 40) // 270)))] + (xs[max(1, min(8, int((y + 40) // 270) + 1))] - xs[max(0, min(7, int((y + 40) // 270)))]) * (3 * (q := ((y + 40) % 270) / 270) ** 2 - 2 * q ** 3)
-        for y in range(0, 2080, 52): s += g(S(R(-70, -11, 140, 22, 6), "#8a5238", "#4a2418", 6, (0, -5)), mid(y), y)
-        for dx in (-44, 44): dd = "M" + " L".join(f"{mid(y) + dx:.0f},{y}" for y in range(-20, 2100, 20)); s += L(dd, "#3a3f58", 19) + L(dd, "#aab8d4", 9)
-    else:
-        for i in range(11): y = 60 + i * 180; s += g(pebble(dark(t["path"], .88), r.uniform(.6, 1.1)), xs[min(8, y // 270)] + r.uniform(-100, 100), y)
+    """a calm floor: where units fight (x 130 to 950) there is one flat clearing with a few very faint, large patches; grass, flowers and ponds stay at the edges"""
+    t = T_[k]; r = random.Random(k); r.getrandbits(32 * SKIP[k]); q = random.Random(k + "calm"); W, H = 1080, 2400; s = F(R(0, 0, W, H, 0), dark(t["g"], .95))
+    floor = mix(t["g"], t["path"], .22); e = lambda sd, y: 540 + sd * (398 + 16 * math.sin(y / 210 + sd * 1.3) + 7 * math.sin(y / 83 + sd))
+    ys = range(-40, 2140, 30); d = P(*([(e(-1, y), y) for y in ys] + [(e(1, y), y) for y in reversed(ys)])); s += L(d, dark(t["g"], .89), 16) + F(d, floor)
+    for x, y, rx, up in ((330, 250, 200, 1), (760, 640, 215, 0), (360, 1130, 220, 0), (700, 1560, 205, 1), (390, 1930, 190, 0)):   # two ellipses melt into one soft patch
+        s += F(E(x, y, rx, rx * .36) + E(x + rx * .5, y + rx * .2, rx * .72, rx * .27), mix(floor, "#ffffff", .07) if up else mix(floor, dark(t["g"], .89), .28))
     if t.get("pond"):
-        for x, y, a, b in ((250, 420, 110, 46), (860, 700, 120, 52), (230, 1180, 120, 50), (850, 1500, 110, 46), (260, 1820, 100, 40)): s += S(rblob(r, x, y, a, b, 9, .1), t["pond"], "#2a6a64", 8, (0, 9), dark(t["pond"], .8)) + g(S(E(0, 0, 26, 12), "#7fd06a", GREEN_D, 5, (-2, -3)), x + 30, y + 4) + g(S(E(0, 0, 18, 9), "#7fd06a", GREEN_D, 5, (-2, -3)), x - 34, y - 8)
-    for i in range(6):
-        x, y = (r.uniform(200, 330) if i % 2 else r.uniform(780, 880)), 240 + i * 310
-        if not t.get("pond"): s += g(S(R(-74, -50, 148, 100, 20), dark(t["g"], .92, .03), dark(t["g"], .72, .03), 7, (0, -8), inner="".join(F(R(-46, q, 92, 13, 6), dark(t["g"], .8, .03)) for q in (-32, -8, 16))), x, y, 1, r.uniform(-7, 7))
-    for i in range(34):
-        x, y = r.choice([r.uniform(150, 370), r.uniform(720, 930)]), 70 + i * 59; s += g(tuft(t["tuft"]) if i % 3 else g(flower(r.choice(t["fl"])), 0, 0, 1.2), x, y)
+        for x, y, a, b in ((150, 420, 96, 44), (940, 760, 100, 46), (140, 1240, 100, 46), (944, 1560, 96, 44)): s += S(rblob(q, x, y, a, b, 9, .08), t["pond"], "#2a6a64", 8, (0, 9), dark(t["pond"], .8)) + g(S(E(0, 0, 22, 10), "#7fd06a", GREEN_D, 5, (-2, -3)), x + (28 if x < 540 else -28), y + 2)
+    for i in range(22):
+        x, y = (q.uniform(104, 158) if i % 2 else q.uniform(922, 976)), 90 + i * 90; s += g(tuft(t["tuft"]) if i % 3 else g(flower(q.choice(t["fl"])), 0, 0, 1.1), x, y)
     # big things along both edges, cut by the screen
     items = [];
     for side in (0, 1):

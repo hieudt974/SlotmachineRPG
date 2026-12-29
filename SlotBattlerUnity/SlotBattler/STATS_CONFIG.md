@@ -13,7 +13,7 @@ HP trong trận = `hp` × `enemy_hp` của camp × `hpScale` của wave. ATK tư
 Bấm đúp `Tools/balance/start.cmd`, hoặc menu Unity **SlotBattler > Balance dashboard**. Trang mở ở http://localhost:8790, hiện màn game với quái của từng wave, từng lượt spawn, kèm HP và ATK thật trong trận.
 - Bấm quái ở khung phải hoặc kéo thả lên map để thêm vào lượt đang chọn. Kéo quái trên map sang lượt khác để chuyển 1 con (giữ Shift để chuyển hết loại đó).
 - HP và ATK (số trong trận) gõ thẳng được ở từng dòng quái trong tab Đội hình. Bấm vào quái trên map để sửa đủ các chỉ số. Cả hai chỗ đều sửa chỉ số gốc, nên đổi ở mọi wave.
-- Tab **Hệ số** của trang Wave: bảng scale của mọi wave trong camp. Hàng `+% / wave` điền cả cột tăng dần từ wave 1. Đổi chỗ, nhân đôi hoặc xóa wave thì scale đi theo wave đó.
+- Tab **Hệ số** của trang Wave: bảng scale của mọi wave trong camp. Hàng `+% / wave` điền cả cột tăng dần từ wave 1. Đổi chỗ, nhân đôi hoặc xóa wave thì scale đi theo wave đó. Phía trên bảng là biểu đồ HP và ATK từ wave 1 tới wave cuối, tính bằng số lần so với wave 1: một đường cho quái thường, một đường cho elite và boss.
 - Trang **Quái**: bảng chỉ số gốc của toàn bộ quái, xếp theo phe, sửa được cả loại và phe.
 - Trang **Luật trận**: số heart mỗi trận và Sudden Death, luật chống câu giờ.
 - Trang **Level hero** (nút trên thanh đầu trang) chỉnh tốc độ lên level khi absorb: XP từng level, nhân cả bảng, XP thưởng khi trùng loại, chỉ số mỗi level và các mốc tiến hóa. Bảng cho biết cần bao nhiêu hero trùng hoặc hero khác để tới từng level.
@@ -29,6 +29,7 @@ File nằm trong `Assets/Resources/Config/`, cũng sửa được bằng Excel h
 | `campaigns.csv` | Hệ số nhân theo từng campaign, cho toàn bộ quái (`enemy_*`) và hero (`hero_*`). 1 = đúng số trong sheet, 1.2 = +20%, 0.8 = -20% |
 | `enemies.csv` | Phe, loại và chỉ số gốc của từng con quái, elite, boss |
 | `heroes.csv` | Chỉ số gốc của từng hero |
+| `summons.csv` | Lính và máy do hero gọi ra. `hp`, `atk`, `armor` là hệ số nhân với chỉ số của hero chủ (0.2 = 20%). `cooldown`, `per_cast`, `max` chỉ dùng cho lính xương của Morrow: giây hồi chiêu, số lính mỗi lần gọi, số lính tối đa |
 | `hitboxes.csv` | Vòng tròn va chạm của từng unit, tính bằng ô: `center_y` là độ cao của tâm so với chân, `radius` là bán kính. `staff_x`, `staff_y` (chỉ Pip) là đầu gậy khi đang giữ phép, nơi tia sét và beam bắn ra. `ArtSource/toon/build_units.py` đo từ hình vẽ và ghi đè mỗi khi vẽ lại unit đó |
 | `waves.csv` | Quái của từng wave, mỗi dòng là một lượt spawn |
 | `wave_scale.csv` | 4 hệ số nhân HP và ATK của từng wave |
@@ -37,6 +38,7 @@ File nằm trong `Assets/Resources/Config/`, cũng sửa được bằng Excel h
 | `spin_rules.csv` | Đảm bảo trúng cho các lượt quay đầu của một wave |
 | `levels.csv` | Tổng XP để đạt từng level trong trận. Có bao nhiêu dòng thì hero lên được bấy nhiêu level |
 | `stars.csv` | Chỉ số tăng và số Shard cần của từng sao |
+| `shop.csv` | Các gói của màn Shop: loại (`diamond`, `gold`), số lượng, giá, % thưởng ghi trên nhãn. Tối đa 6 gói mỗi loại. Giá chỉ là chữ trên nút, không trừ tiền; % thưởng đã nằm trong số lượng |
 | `level_rules.csv` | XP thưởng khi absorb hero trùng, chỉ số mỗi level, level và hệ số chỉ số của các lần tiến hóa |
 
 ## Các cột
@@ -112,7 +114,7 @@ Chưa sửa được trên dashboard, mở thẳng file. Mỗi dòng là một s
 Quái: xem công thức ở mục Ba lớp dữ liệu của quái. Mỗi lớp lo một việc:
 - `enemies.csv`: vai trò của con quái. Mọi camp dùng chung mức của camp 1 (quái cận chiến khoảng 300 HP / 50 ATK, xạ thủ 300 / 60, tank 1000 / 100, quái bầy 250 / 20, elite 3000 / 80, boss 20000 / 150), chỉ lệch theo đặc điểm từng con.
 - `campaigns.csv`: sức hero nâng cấp ngoài trận. `enemy_hp` và `enemy_atk` = hệ số chỉ số của hero ở rank khuyến nghị (1 + 0.32 × (rank − 1)), camp 1 tới 7 là rank 1, 2, 4, 6, 8, 10, 11.
-- `wave_scale.csv`: sức đội hình lớn dần trong một lần chơi. Trên ×2 thì ATK tăng chậm hơn HP (thêm 0.4 cho mỗi 1 của HP) để hero không chết vì một đòn. `atkScaleBoss` đặt sao cho elite và boss của camp 2 tới 7 đánh ngang hoặc đau hơn con quái thường đau nhất cùng wave. Wave đầu của camp 2 tới 7 dưới 1 vì đông quái hơn wave đầu của camp 1.
+- `wave_scale.csv`: sức đội hình lớn dần trong một lần chơi. Camp 1 là curve chuẩn, camp 2 tới 7 chép y hệt. Camp 15 wave: wave 11 tới 15 = wave 6 tới 10 + phần tăng từ wave 5 tới wave 10. Camp khó hay dễ thì chỉnh hệ số cả camp trong `campaigns.csv`, không chỉnh curve.
 
 Hero: số trong `heroes.csv` là ở level 1, rank 1, 0 sao, rồi tăng theo level, rank và sao.
 

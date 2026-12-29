@@ -35,7 +35,8 @@ def clips(u, name):
 HIT = ART.parent / "Config/hitboxes.csv"
 def hit_of(im, at_y, ppu, fixed=None):
     """the circle that is hit in battle, in tiles: on the middle of the drawn body (no weapon, no shadow), as wide as body and height on average. Wings do not count beyond the height.
-    fixed: a radius that stays as the game was balanced with it (enemies/roster.py)"""
+    fixed: a radius that stays as the game was balanced with it (enemies/roster.py), or middle and radius (heroes.HIT)"""
+    if isinstance(fixed, tuple): return fixed
     b = im.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox(); w, h = (b[2] - b[0]) / ppu, (b[3] - b[1]) / ppu
     return round((at_y - (b[1] + b[3]) / 2) / ppu, 2), fixed or round((h + min(w, h)) / 4, 2)
 def save_hits(new):

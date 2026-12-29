@@ -301,7 +301,9 @@ namespace SB
 
         void Spawn(EnemyDef def, float x)
         {
-            var u = sim.SpawnTest(def, new Vector2(x, SpawnY(def) + Random.Range(-0.4f, 0.4f)));
+            // elites and bosses walk in from the top edge of the screen as in a run; a dummy cannot walk
+            float y = def.IsBig && !dummy ? Game.I.CameraBottom + Game.I.ViewH + Db.EdgeGap : SpawnY(def) + Random.Range(-0.4f, 0.4f);
+            var u = sim.SpawnTest(def, new Vector2(x, y));
             if (dummy) { u.moveSpd = 0f; u.baseAtk = 0f; u.skillCdBase = 0f; }
             Log("+ " + def.name + "  HP " + UI.Num(Mathf.RoundToInt(u.maxHp)) + "  ATK " + UI.Num(Mathf.RoundToInt(u.Atk)) + (!string.IsNullOrEmpty(u.enemy.skill) ? "  skill " + u.enemy.skill : ""));
         }

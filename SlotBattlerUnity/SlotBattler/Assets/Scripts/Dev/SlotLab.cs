@@ -285,7 +285,7 @@ namespace SB
                         yield return Tw.Wait(1.3f);
                         break;
                     case LabDo.Crown:
-                        PickHeroPopup("OLD CROWN", "Its symbol shows up 5% more often", h => run.favoredHero = h);
+                        PickHeroPopup("OLD CROWN", "Its symbol gets +5% chance", h => run.favoredHero = h);
                         yield return LabPick(h => run.favoredHero = h);
                         break;
                     case LabDo.Contract:

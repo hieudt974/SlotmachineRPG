@@ -1,15 +1,16 @@
 """UI kit, icons, skill tiles, slot cards, slot machine, gacha machine, home atlas.
-python build_ui.py [ui,icons,home,meta] [name,name]      the names keep only the files with one of them in their path
+python build_ui.py [ui,icons,home,shop,meta] [name,name]      the names keep only the files with one of them in their path
     sizes are logical pixels (3 canvas units), files hold K texels per logical pixel
 """
 import json, sys
 import icons as Q
+import shop_art
 from kit import *
 from weapons import *
 from heroes import crown
 
 flt = sys.argv[2].split(",") if len(sys.argv) > 2 else None
-part = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else {"ui", "icons", "home", "meta"}
+part = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else {"ui", "icons", "home", "shop", "meta"}
 OUT = []                                      # (svg in texels, w, h, path)
 NAVY, NAVY2, WELL, LINE = "#4a55a4", "#6a77cc", "#2b3166", "#1a1c3c"
 def add(path, w, h, svg, k=K): OUT.append((g(svg, 0, 0, k), round(w * k), round(h * k), path))
@@ -63,6 +64,9 @@ if "ui" in part:
         if n != "next": lv("max_" + n, 108, 112, q + crn(n == "done"))
     for n, c in (("tag", "#fff4dc"), ("tagmax", "#ffb52e")):
         lv(n, 48, 52, rr(0, 0, 48, 52, 16, INK) + rr(6, 6, 36, 40, 11, c)); lv(n + "_tail", 40, 32, F(P((4, 8), (36, 8), (20, 31)), INK) + F(P((10, 0), (30, 0), (30, 4), (20, 19), (10, 4)), c))
+    # the bubble over a tapped stop with its two skills (stopskill_lab.py, take A): plate, tail, ring of the skill that is explained, tick of the one the hero has
+    lv("bubble", 96, 96, rr(0, 0, 96, 96, 34, INK) + rr(8, 8, 80, 80, 27, "#fff4dc")); lv("bubble_tail", 60, 40, F(P((0, 0), (60, 0), (30, 38)), INK) + F(P((12, 0), (48, 0), (30, 24)), "#fff4dc"))
+    lv("pick", 96, 96, rr(0, 0, 96, 96, 34, "#ffb52e")); lv("tick", 48, 48, F(E(24, 24, 23.5), INK) + F(E(24, 24, 17.5), "#5bc93f") + g(L("M-7,0 L-2,6 L8,-6", "#fff", 5), 24, 24, 1.25))
     for n in ("common", "rare", "epic", "legendary"):
         c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#3f4990"))
     for n in ("common", "uncommon", "rare", "legendary"):
@@ -102,10 +106,10 @@ if "icons" in part:
         for d in ("Cards/", "Cards/Field/"): add(f"{d}{n}.png", 40, 40, g(s, 20, 20, .37))
         if n != "card_generic": add(f"Cards/Field/small_{n}.png", 20, 20, g(s, 10, 10, .185), 6)
 if "home" in part:
-    # one atlas of 1280 x 1480; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
-    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot bolt chevron".split(); s = ""
+    # one atlas of 1280 x 1790; HomeUI.cs holds the same grid: 200 px icon cells, 6 in a row, plates below
+    names = "energy gold diamond gear calendar skull_boss chest_closed patrol key helmet swords scroll check arrow dot bolt chevron shop".split(); s = ""
     BOLT = P((10, -46), (-30, 6), (-4, 6), (-12, 46), (30, -10), (4, -10))
-    sub = dict(chevron=L("M-18,-46 L20,0 L-18,46", INK, 50) + L("M-18,-46 L20,0 L-18,46", "#ffffff", 26), bolt=L(BOLT, INK, 21) + F(BOLT, "#fff27a"), key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"))
+    sub = dict(shop=shop_art.stall(), chevron=L("M-18,-46 L20,0 L-18,46", INK, 50) + L("M-18,-46 L20,0 L-18,46", "#ffffff", 26), bolt=L(BOLT, INK, 21) + F(BOLT, "#fff27a"), key=Q.I["key_summon"], arrow=g(S(Q.arrow_d(), "#ffffff", INK, 9, (-5, -6), "#c9d6f2"), 0, 0, .92, -90), dot=F(E(0, 0, 40), INK) + F(E(0, 0, 32), "#ff3b3b") + L("M0,-14 V3", "#fff", 11) + F(E(0, 18, 6.5), "#fff"))
     for i, n in enumerate(names): x, y = i % 6 * 200, i // 6 * 200; s += clip(R(x + 1, y + 1, 198, 198, 0), g(sub.get(n) or Q.I[n], x + 100, y + 100, dict(chest_closed=1.76, patrol=1.76, helmet=1.76, gold=1.8, swords=2.4, bolt=1.6, chevron=1.3).get(n, 1.86)))      # nothing may run over into the next cell
     def plate(c, edge, lip, x, w=200, h=200, r=50): return g(rr(0, 0, w, h, r, INK) + rr(9, 9, w - 18, h - 18, r - 8, lip) + rr(9, 9, w - 18, h - 32, r - 8, edge) + rr(16, 16, w - 32, h - 46, r - 14, c), x, 620)
     s += plate("#6f7ee8", "#a5b2ff", "#4a55a4", 10) + plate(NAVY, NAVY2, "#363d7c", 220) + plate("#f0504a", "#ff8a7a", "#a82a34", 430) + plate("#5bc93f", "#a5f07a", "#2f8a2a", 640) + plate("#ffb52e", "#ffe08a", "#d9801a", 850) + plate("#ffb52e", "#ffe08a", "#d9801a", 1060)
@@ -117,7 +121,22 @@ if "home" in part:
     s += fat("#ffb52e", "#ffe08a", "#d9801a", 10, 50, 22, False) + fat("#8a55ea", "#b991ff", "#5a2fae", 270, 40, 18, True) + fat("#ffb52e", "#ffe08a", "#d9801a", 530, 44, 20, True) + rr(790, 980, 160, 160, 79, "#ffffff")
     # RANK UP in the hero detail and any thick button that cannot be used now, at (10, 1230)
     s += fat("#5ccb3f", "#a5f08a", "#33862a", 10, 50, 22, False, 1230) + fat("#8089ab", "#b4bbd6", "#565e80", 270, 50, 22, False, 1230)
-    OUT.append((s, 1280, 1480, "UI/home_atlas.png"))
+    # hero cards (HeroCard.cs), D2 + R1 of heroes5_lab.py and T3a of team2_lab.py, 1.5 texels per canvas unit again. Row at 1490: the signs of the roles and the filter "All";
+    # white pieces that are tinted in the game: card, its line, the edge and the tag of a picked card, the disc behind the open filter. Row at 1650: the blue pill, the strip under the stars, the arrow of a loss
+    sword = P((0, -56), (11, -42), (11, 10), (-11, 10), (-11, -42)) + P((-27, 16), (27, 16), (27, 27), (-27, 27)) + P((-6, 32), (6, 32), (6, 50), (-6, 50))      # blade, guard and grip apart, so that it stays a sword when small
+    sign = dict(t="M0,-40 C14,-30 26,-28 36,-28 V-2 C36,22 18,36 0,44 C-18,36 -36,22 -36,-2 V-28 C-26,-28 -14,-30 0,-40Z", a=sword, s=star(4, 46, 17))
+    for i, (n, c) in enumerate(dict(t="#4a94ee", a="#f2b32e", s="#9a62e4", all="#36b0d8").items()):
+        k = 62 * 1.16 / 100; q = F(E(0, 0, 62), INK) + F(E(0, 0, 52), dark(c, .72)) + F(E(0, -3.7, 48.4), c)
+        if n in sign: q += g(F(sign[n], INK, .35), 0, 4, k, 40 if n == "a" else 0) + g(F(sign[n], "#ffffff") + L(sign[n], "#ffffff", 2 if n == "a" else 6), 0, -1.2, k * .95, 40 if n == "a" else 0)
+        s += g(q, 74 + i * 138, 1554)
+    s += rr(562, 1490, 112, 112, 36, "#ffffff") + L(R(690, 1496, 100, 100, 33), "#ffffff", 9.5) + L(R(822, 1508, 104, 104, 40), INK, 28.5) + L(R(822, 1508, 104, 104, 40), "#ffffff", 15) + rr(960, 1490, 75, 75, 24, INK) + rr(969, 1499, 57, 57, 16, "#ffffff") + F(E(1112, 1554, 62), "#ffffff")
+    s += rr(10, 1650, 160, 120, 57, INK) + rr(22, 1662, 136, 96, 46, "#2a66b8") + rr(22, 1662, 136, 81, 46, "#8cc4ff") + rr(31, 1671, 118, 63, 38, "#4a9af5")
+    s += F(P((190, 1665), (472, 1650), (472, 1719), (190, 1719)), "#ffffff") + g(S(Q.arrow_d(), "#ff6b78", "#7a1626", 8, (-6, -7)), 556, 1714, 1.2)
+    s += rr(640, 1650, 160, 108, 37, INK) + rr(649, 1659, 142, 90, 30, "#33862a") + rr(649, 1659, 142, 76.5, 30, "#a5f08a") + rr(656.5, 1666.5, 127, 61.5, 24, "#5ccb3f")      # the price of a pack in the Shop
+    OUT.append((s, 1280, 1790, "UI/home_atlas.png"))
+if "shop" in part:      # 6 packs of diamonds above 6 of gold, 1.5 texels per canvas unit; ShopPage.cs cuts the same grid
+    w, h, ox, oy = shop_art.CELL
+    OUT.append(("".join(clip(R(i * w * 1.5, j * h * 1.5, w * 1.5, h * 1.5, 0), g(f(), (i * w + ox) * 1.5, (j * h + oy) * 1.5, 1.5)) for j, q in enumerate((shop_art.PD2, shop_art.PG2)) for i, f in enumerate(q)), w * 9, h * 3, "Shop/packs.png"))
 if "meta" in part:
     sheets = []; x = y = 0; cells = ""
     for i, n in enumerate(Q.small_names):

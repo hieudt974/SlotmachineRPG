@@ -65,18 +65,26 @@ public static class RulesTest
                     var run = new RunState(c, new List<string>(Db.StarterDeck), 7 * w);
                     for (int i = 0; i < 5; i++) { run.deckSave[i] = new HeroSave { id = run.deck[i].id, level = strong ? 60 : 1 }; run.PlaceNew(i, strong ? 20 : 1); }
                     run.wave = w; run.hearts = 1000000;
-                    var sim = new BattleSim(run); int fromTheRoad = 0;
+                    var sim = new BattleSim(run); int fromTheRoad = 0; var marching = new List<Unit>();
                     sim.onSpawn = u =>
                     {
                         if (u.isHero) return;
                         fromTheRoad++;
                         float head = u.IsBoss ? 5.1f : u.IsBig ? 2.8f : 2.3f;      // tallest sheet of each class
+                        if (u.IsBig && u.pos.y > Db.SpawnY(u.enemy)) { Check("spawn: elites and bosses come from above the top edge of the screen", u.pos.y >= Db.ViewEdge); marching.Add(u); return; }
                         Check("spawn: the whole body is on the screen, under the top bar", u.pos.y + head <= Db.ViewTop + 0.05f && Math.Abs(u.pos.x) <= Db.FieldHalfW);
                     };
                     int guard = 0; bool inside = true;
                     while (!sim.finished && guard++ < 6000)
                     {
                         sim.Step(0.05f);
+                        for (int i = marching.Count - 1; i >= 0; i--)
+                        {
+                            var u = marching[i];
+                            if (u.Marching && !u.dead) { Check("spawn: elites and bosses do not fight on the way down", u.state != UState.Attack && u.casting == null); continue; }
+                            Check("spawn: elites and bosses reach their line with the whole body on the screen", u.dead || u.pos.y + (u.IsBoss ? 5.1f : 2.8f) <= Db.ViewTop + 0.05f);
+                            marching.RemoveAt(i);
+                        }
                         foreach (var u in sim.enemies) if (!u.dead && Math.Abs(u.pos.x) > (u.IsBoss ? Db.BossHalfW : u.IsBig ? Db.EliteHalfW : Db.FieldHalfW) + 0.01f) inside = false;
                     }
                     Check("battle: nobody is cut off by the side of the screen", inside);
@@ -288,8 +296,9 @@ public static class RulesTest
             Check("config files: a monster without HP is reported", Try("enemies", t => t.Replace("Thorn Goblin,NORMAL,300,", "Thorn Goblin,NORMAL,,")) == 1 && Db.Enemy("mon_thorn_goblin").hp == 1f);
             Check("config files: type names work in any case", Try("enemies", t => t.Replace("BOSS,20000", "raid boss,20000")) == 0 && Db.Enemy("mon_thorn_boar").type == EnemyType.RaidBoss);
             Check("config files: a missing scale file is reported, every wave stays at 1", Try("wave_scale", t => null) == 1 + waves && Db.Camp(3).ScaleOf(5).hpScaleMon == 1f);
+            Db.Reload(); float first = Db.Camp(1).ScaleOf(1).hpScaleMon;
             Check("config files: the four scales count, a wave too many is reported", Try("wave_scale", t => System.Text.RegularExpressions.Regex.Replace(t, "(?m)^1,2,[^\r\n]*", "1,2,1.5,1.6,2.5,2.6") + "1,99,1,1,1,1\n") == 1
-                && Db.Camp(1).ScaleOf(2).hpScaleMon == 1.5f && Db.Camp(1).ScaleOf(2).atkScaleMon == 1.6f && Db.Camp(1).ScaleOf(2).hpScaleBoss == 2.5f && Db.Camp(1).ScaleOf(2).atkScaleBoss == 2.6f && Db.Camp(1).ScaleOf(1).hpScaleMon == 1f);
+                && Db.Camp(1).ScaleOf(2).hpScaleMon == 1.5f && Db.Camp(1).ScaleOf(2).atkScaleMon == 1.6f && Db.Camp(1).ScaleOf(2).hpScaleBoss == 2.5f && Db.Camp(1).ScaleOf(2).atkScaleBoss == 2.6f && Db.Camp(1).ScaleOf(1).hpScaleMon == first);
             Check("config files: a scale that is empty or 0 HP is reported", Try("wave_scale", t => System.Text.RegularExpressions.Regex.Replace(t, "(?m)^1,2,[^\r\n]*", "1,2,0,,1,1")) == 2);
             Check("config files: missing battle rules are reported, battles still end", Try("battle_rules", t => null) == 8 && Db.Rules.suddenDeathTime > 0f && Db.Rules.hearts >= 1);
             Check("config files: missing slot rules are reported, the reels still turn", Try("slot_rules", t => null) == 8 && Db.Slot.maskNeed >= 1 && Db.Slot.maskChance == 0f);
@@ -299,6 +308,9 @@ public static class RulesTest
             Check("config files: a missing star file is reported, stars still cost Shards", Try("stars", t => null) == 1 + Db.MaxStar && Db.EvolveSoul(1) == 1 && Db.StarMult(5) == 1f);
             Check("config files: the stars count, a star for 0 Shards is reported", Try("stars", t => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(t, "(?m)^1,[^\r\n]*", "1,0.3,9"), "(?m)^2,[^\r\n]*", "2,0.2,0")) == 1
                 && Db.EvolveSoul(1) == 9 && Db.EvolveSoul(2) == 1 && Math.Abs(Db.StarMult(1) - 1.3f) < 0.001f && Math.Abs(Db.StarMult(2) - 1.5f) < 0.001f && Db.StarMult(0) == 1f);
+            Check("config files: the skeleton row sets Gravecall and its text", Try("summons", t => System.Text.RegularExpressions.Regex.Replace(t, "(?m)^S_SKEL,[^\r\n]*", "S_SKEL,Skeleton,0.3,0.5,0.5,70,1.2,3,6,1,4")) == 0 && Db.Summons["S_SKEL"].hp == 0.3f && Db.Gravecall.cd == 6f && Db.SkeletonsPerCast == 1 && Db.SkeletonsMax == 4 && Db.Hero("H_NECRO").traitDesc.Contains("1 skeleton every 6s, up to 4"));
+            Check("config files: a missing shop file is reported, the shop is empty", Try("shop", t => null) == 1 && Db.ShopPacks.Count == 0);
+            Check("config files: a pack of an unknown type, without an amount or one too many is reported", Try("shop", t => t.Replace("diamond,550,", "ruby,550,").Replace("gold,2000,", "gold,,") + "gold,1,$1,0\n") == 3 && Db.ShopPacks.Count == 11);
             Check("config files: the battle rules count", Try("battle_rules", t => t.Replace("suddenDeathTime,70", "suddenDeathTime,41").Replace("IgnoreCC,1", "IgnoreCC,0").Replace("hearts,3", "hearts,4")) == 0 && Db.Rules.hearts == 4 && Db.Rules.suddenDeathTime == 41f && !Db.Rules.suddenDeathIgnoreCC);
         }
         finally { StatConfig.HeadlessDir = real; Db.Reload(); Console.SetOut(con); System.IO.Directory.Delete(dir, true); }
@@ -327,11 +339,24 @@ public static class RulesTest
         for (int i = 0; i < 300 && !bomb.dead; i++) sim.Step(0.05f);
         Check("trait: a bomber blows itself up", bomb.dead && sim.killed == 1 && sim.heroes[0].hp < before);
         run = NewRun("H_NECRO", 9); sim = new BattleSim(run, true); sim.Step(0.05f);
-        Check("summon: Morrow starts with a skeleton", sim.heroes.Count == 2 && sim.AliveHeroes == 1 && sim.HeroCount == 1);
+        Check("summon: Morrow starts alone", sim.heroes.Count == 1);
         for (int k = 0; k < 3; k++) { var st = sim.SpawnTest(Db.Enemy("mon_howl_stump"), new UnityEngine.Vector2(k, 9f)); st.spawnT = 0; sim.Damage(sim.heroes[0], st, 1e8f, DmgKind.True); }
         sim.Step(0.05f); int sprouts = 0; foreach (var e in sim.enemies) if (e.enemy.id == "mon_howl_sprout") sprouts++;
         Check("trait: a stump breaks into two sprouts", sprouts == 6);
-        Check("summon: the third dead monster rises", sim.heroes.Count == 3);
+        Check("summon: dead monsters do not rise on their own", sim.heroes.Count == 1);
+        {
+            int Bones() { int n = 0; foreach (var h in sim.heroes) if (h.summon && !h.dead && h.hero.id == "S_SKEL") n++; return n; }
+            foreach (var e in sim.enemies) if (!e.dead) { e.baseAtk = 0f; e.baseHp = e.maxHp = e.hp = 1e7f; }
+            for (int i = 0; i < 200 && Bones() == 0; i++) sim.Step(0.05f);
+            Check("summon: Gravecall raises skeletons as soon as there is a fight", Bones() == Db.SkeletonsPerCast && sim.AliveHeroes == 1 && sim.HeroCount == 1);
+            var bone = sim.heroes.Find(h => h.summon); Check("summon: a skeleton has its share of Morrow's HP", UnityEngine.Mathf.Abs(bone.maxHp - Db.Summons["S_SKEL"].hp * sim.heroes[0].maxHp) < 0.5f);
+            foreach (var h in sim.heroes.ToArray()) if (h.summon) sim.Damage(null, h, 1e8f, DmgKind.True);
+            int early = 0; for (float t = 0; t < Db.Gravecall.cd - 1f; t += 0.05f) { sim.Step(0.05f); early = Math.Max(early, Bones()); }
+            for (int i = 0; i < 60; i++) sim.Step(0.05f);
+            Check("summon: the next skeletons come after the cooldown", early == 0 && Bones() == Db.SkeletonsPerCast);
+            for (float t = 0; t < Db.Gravecall.cd * 3f; t += 0.05f) sim.Step(0.05f);
+            Check("summon: never more skeletons than the limit", Bones() == Db.SkeletonsMax);
+        }
         run = NewRun("H_TINK", 10); sim = new BattleSim(run, true); sim.Step(0.05f); var tur = sim.heroes[1]; tur.spawnT = 0; sim.Damage(null, tur, 1e8f, DmgKind.True);
         int gone = 0; foreach (var h in sim.heroes) if (h.summon && !h.dead) gone++;
         for (int i = 0; i < 170; i++) sim.Step(0.05f);
@@ -348,7 +373,7 @@ public static class RulesTest
     {
         string real = StatConfig.HeadlessDir, dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sb_rules_" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(dir);
-        foreach (var f in new[] { "heroes", "enemies", "campaigns", "waves", "wave_scale", "battle_rules", "slot_rules", "spin_rules", "stars", "hitboxes" }) System.IO.File.Copy(real + "/" + f + ".csv", dir + "/" + f + ".csv");
+        foreach (var f in new[] { "heroes", "summons", "enemies", "campaigns", "waves", "wave_scale", "battle_rules", "slot_rules", "spin_rules", "stars", "shop", "hitboxes" }) System.IO.File.Copy(real + "/" + f + ".csv", dir + "/" + f + ".csv");
         var con = Console.Out; Console.SetOut(System.IO.TextWriter.Null); StatConfig.HeadlessDir = dir;
         bool Try(string levels, string rules)
         {

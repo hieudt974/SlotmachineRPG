@@ -32,6 +32,20 @@ namespace SB
             }
             foreach (var h in Db.Heroes) if (!seen.Contains(h.id)) Report("heroes.csv: no row for " + h.id);
             seen.Clear();
+            // summons.csv: hp, atk and armor are multiples of the owner's stats; the last three columns are only for the skeletons of Morrow
+            float cd = 8f; int perCast = 2, max = 3;
+            foreach (var r in Read("summons"))
+            {
+                string id = r.Text("id");
+                if (!Db.Summons.TryGetValue(id, out var d)) { r.Problem("unknown summon id '" + id + "'"); continue; }
+                if (!seen.Add(id)) r.Problem("'" + id + "' is listed twice, the last row counts");
+                r.Num("hp", ref d.hp, 0.01f, 100f); r.Num("atk", ref d.atk, 0f, 100f); r.Num("armor", ref d.amr, 0f, 100f);
+                r.Num("atk_speed", ref d.aspd); r.Num("range", ref d.range); r.Num("move_speed", ref d.moveSpd);
+                if (id == "S_SKEL") { r.Need("cooldown", ref cd, 0.5f, 1000f); r.Whole("per_cast", ref perCast, 1, 10); r.Whole("max", ref max, 1, 20); }
+            }
+            foreach (var id in Db.Summons.Keys) if (!seen.Contains(id)) Report("summons.csv: no row for " + id);
+            Db.SetGravecall(cd, perCast, max);
+            seen.Clear();
             foreach (var r in Read("enemies"))
             {
                 string id = r.Text("id");
@@ -129,6 +143,23 @@ namespace SB
             Db.StarMults = mult; Db.StarSoul = shards;
         }
         public const int MaxShards = 10000;
+
+        /// shop.csv: the packs of the Shop in their order on the page. The price is only a text, nothing is paid.
+        internal static void ApplyShop()
+        {
+            var packs = new List<ShopPack>();
+            foreach (var r in Read("shop"))
+            {
+                var p = new ShopPack { type = r.Text("type"), price = r.Text("price"), amount = 1 };
+                if (p.type != "diamond" && p.type != "gold") { r.Problem("type '" + p.type + "' must be diamond or gold"); continue; }
+                if (packs.FindAll(q => q.type == p.type).Count == ShopPage.PerType) { r.Problem("only " + ShopPage.PerType + " packs of " + p.type + " have a place"); continue; }
+                if (p.price == "") r.Problem("price is empty");
+                r.Whole("amount", ref p.amount, 1, MaxPack); r.Whole("bonus", ref p.bonus, 0, 999);
+                packs.Add(p);
+            }
+            Db.ShopPacks = packs;
+        }
+        public const int MaxPack = 9000000;
 
         /// A file with one number per row: key, value, note.
         class Rules
@@ -274,7 +305,7 @@ namespace SB
         public const float MinHpScale = 0.01f;
 
         /// Editor, while the game runs: put the numbers of the changed files into the loaded definitions. Units on the field keep theirs, the next wave has the new ones.
-        public static void Reapply() { ApplyUnits(); ApplyLevels(); ApplyStars(); ApplyCamps(); ApplyWaves(); ApplyScales(); ApplyRules(); ApplySlot(); ApplySpins(); Db.CampGold(); }
+        public static void Reapply() { ApplyUnits(); ApplyLevels(); ApplyStars(); ApplyShop(); ApplyCamps(); ApplyWaves(); ApplyScales(); ApplyRules(); ApplySlot(); ApplySpins(); Db.CampGold(); }
 
         static void Report(string s)
         {

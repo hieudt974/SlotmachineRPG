@@ -50,6 +50,16 @@ namespace SB
         int wasPower;
         readonly List<(Rect at, bool arrow)> rows = new List<(Rect, bool)>();      // the numbers that light up after an upgrade, in grid pixels
 
+        static float PanelHigh(float boxH) => Mathf.Round(Mathf.Clamp(780f + (boxH - 1744f) * 0.25f, 740f, 920f));
+
+        /// Where the power of the hero stands on this page (its middle), canvas units from the top of the screen; also asked for when the page is not open.
+        public static float PowerY(HomeScreen home)
+        {
+            float top = home ? home.SafeTop : 0f, h = Game.I.canvasRT.rect.height - top - (home ? home.SafeBottom : 0f) - SubBar.H, high = Mathf.Max(h, MinH);
+            return top + (high - PanelHigh(high) - PowerUp) * Mathf.Min(1f, h / MinH);
+        }
+
+        const float PowerUp = 96f;                            // the power stands so far above the tabs
         float TabY => boxH - panelH;                          // the tabs: the end of the stage
         float Top => TabY + TabsH;                            // the panel under the tabs
         // the stage, in grid pixels
@@ -69,7 +79,7 @@ namespace SB
         {
             this.home = home; this.heroId = heroId; this.tab = tab;
             p = FullPopup.Open(home, false, out box, out float gh, SubBar.H, MinH + SubBar.H);
-            boxH = gh * 3f; panelH = Mathf.Round(Mathf.Clamp(780f + (boxH - 1744f) * 0.25f, 740f, 920f));
+            boxH = gh * 3f; panelH = PanelHigh(boxH);
             over = (home ? home.SafeTop : 0f) / 3f / box.localScale.y + 2f;
             PxCanvas.Make(box, 0, 0, 360, TabY / 3f, DrawStage);
             still = UI.Rect(box, "still"); still.Fill();
@@ -132,7 +142,7 @@ namespace SB
         void Header(HeroSave hs, HeroDef def)
         {
             Text(still, def.name, 48, 92, 700, 92, Color.white, TextAnchor.MiddleLeft);
-            Icon(still, MetaUi.RoleIcon(def.role), 78, 176, 66);
+            HeroCard.Badge(still, def.role, 78, 176, 28);
             Text(still, MetaUi.RoleName(def.role), 120, 176, 400, 42, null, TextAnchor.MiddleLeft);
             int stars = MetaArt.StarsInTier(hs.star);
             for (int i = 0; i < 5; i++) Star(still, MetaArt.StarIcon(hs.star), StarX0 + i * StarStep, StarY, 60, i < stars);
@@ -144,19 +154,19 @@ namespace SB
             }
 
             // power, on the pill of the home screen
-            float y = TabY - 96f; int power = Db.HeroCp(hs.level, hs.star), from = wasPower;
+            float y = TabY - PowerUp; int power = Db.HeroCp(hs.level, hs.star), from = wasPower;
             var pill = HomeUI.Image(still, "pill"); pill.name = "power"; pill.TL(410, y - 36, 270, 72);
             HomeUI.Icon(still, "swords", 428 - W / 2f, y, 90);
             var pl = Text(still, power.ToString(), 476, y, 190, 52, Pal.Yellow);
             Lights(410, y - 36, 270, 72);
             if (Rising) Tw.To(pl, 0.5f, k => pl.text = Mathf.RoundToInt(Mathf.Lerp(from, power, k)).ToString(), Tw.OutCubic);
 
-            var own = new List<string>();
-            foreach (var x in Db.Heroes) if (Save.GetHero(x.id) != null) own.Add(x.id);
-            int ix = own.IndexOf(heroId);
-            if (own.Count < 2) return;
-            Arrow("prev", 0, true, () => Switch(own[(ix + own.Count - 1) % own.Count]));
-            Arrow("next", W - 140, false, () => Switch(own[(ix + 1) % own.Count]));
+            // the arrows go through the team only, in the order of the team row; a reserve has none
+            var team = Save.D.deck.FindAll(id => Save.GetHero(id) != null);
+            int ix = team.IndexOf(heroId);
+            if (ix < 0 || team.Count < 2) return;
+            Arrow("prev", 0, true, () => Switch(team[(ix + team.Count - 1) % team.Count]));
+            Arrow("next", W - 140, false, () => Switch(team[(ix + 1) % team.Count]));
         }
 
         void Arrow(string name, float x, bool left, System.Action click)
@@ -420,12 +430,11 @@ namespace SB
             Vector2 a0 = new Vector2(L, -over), b0 = new Vector2(R, -over), a1 = new Vector2(L, end), b1 = new Vector2(R, end);
             c.Tri(a0, b0, b1, night, 1f, 1f, 0f); c.Tri(a0, b1, a1, night, 1f, 0f, 0f);
             c.Halo(X, y - 62f, light, 0f, 0.62f, 175f, 0f);
-            c.Tri(new Vector2(X - 50f, -over), new Vector2(X + 50f, -over), new Vector2(X + 108f, y), light, 0.05f, 0.05f, 0.16f);      // the spotlight
-            c.Tri(new Vector2(X - 50f, -over), new Vector2(X + 108f, y), new Vector2(X - 108f, y), light, 0.05f, 0.16f, 0.16f);
             c.Push(); c.ClipRect(L, y - 40f, R - L, end - y + 40f);
-            c.Ell(X, y + 172f, 520f, 190f, MetaArt.Shade(tint, -0.58f), 0.6f);                                                           // the floor
+            c.Ell(X, y + 172f, 520f, 200f, MetaArt.Shade(tint, -0.58f), 0.6f);                                                           // the floor
             c.Pop();
-            c.Ell(X, y + 2f, 132f, 21f, light, 0.2f);
+            float ped = Mathf.Min(z, 1.3f);                              // the pedestal is never so big that it reaches the power
+            MetaScene.Spotlight(c, X, y - 2f * ped, 66f * ped, ped, -over, light);
             for (int i = 0; i < 14; i++)
             {
                 float q = (t * (0.07f + PxCanvas.Rnd(i) * 0.07f) + PxCanvas.Rnd(i + 9)) % 1f, s = i % 3 == 0 ? 1.8f : 1.1f;
@@ -433,7 +442,7 @@ namespace SB
             }
             // pedestal, hero and effects grow together around the feet
             c.Push();
-            c.Push(); c.Translate(X, y); c.Scale(Mathf.Min(z, 1.3f)); MetaScene.Pedestal(c, 0f, -2f, tint, 66); c.Pop();      // never down to the power
+            c.Push(); c.Translate(X, y); c.Scale(ped); MetaScene.Pedestal(c, 0f, -2f, tint, 66); MetaScene.PedestalLight(c, 0f, -2f, light, 66); c.Pop();
             c.Translate(X, y); c.Scale(z); c.Translate(-X, -y);
             float pop = ff < 0.25f ? -Mathf.Round(Mathf.Sin(ff / 0.25f * Mathf.PI) * 8f) : 0f;
             const float On = 3f;         // from FeetY to the middle of the pedestal's top
@@ -461,7 +470,7 @@ namespace SB
             c.fps = age < UpgradeFx.RankTime ? 60f : 30f;
             if (away || age > UpgradeFx.RankTime) return;
             for (int i = 0; i < rows.Count; i++) UpgradeFx.Row(c, age - 0.04f - i * 0.05f, rows[i].at, rows[i].arrow);
-            if (up < su) { UpgradeFx.Title(c, "RANK UP!", X, Mathf.Max(FeetY - High - 4f, 118f), 42f, up - 0.03f, 1f, Pal.Yellow); return; }
+            if (up < su) return;
             var hs = Save.GetHero(heroId); if (hs == null) return;
             UpgradeFx.Sparks(c, su, (StarX0 + StarStep * Mathf.Max(0, MetaArt.StarsInTier(hs.star) - 1)) / 3f, StarY / 3f, 8, 26f, 0.7f, true);
         }
@@ -483,7 +492,9 @@ namespace SB
             else Save.SetFlag("tut_levelup");
             Remember(hs);
             upAt = PxCanvas.Now; starAt = -99f;
+            int team = Meta.TeamCp();
             Meta.LevelUp(hs);                        // Meta.Changed rebuilds the widgets
+            PowerBubble.Show(home, team, Meta.TeamCp());
             Sfx.Play("level_up"); Sfx.Play("hero_spawn", 0.6f);
         }
 
@@ -496,6 +507,7 @@ namespace SB
             var def = Db.Hero(heroId); int cap = Db.LevelCap(hs.star), oldForm = ownedForm;
             Remember(hs);
             upAt = starAt = -99f; away = true;
+            int team = Meta.TeamCp();
             if (!Meta.Evolve(hs)) { away = false; return; }
             int newForm = Mathf.Clamp(1 + hs.star / 4, 1, Db.MaxForm);
             float k = Db.LevelMult(hs.level) * Db.StarMult(hs.star);
@@ -509,7 +521,7 @@ namespace SB
             show.hero = def; show.star = hs.star; show.form0 = oldForm; show.form1 = newForm; show.gains = gains;
             show.heroFrom = OnScreen(X, FeetY + 3f); show.shardFrom = OnScreen(X, starBtnY / 3f);
             show.heroHigh = High; show.heroWide = Reach;
-            show.done = () => { away = false; if (!p.root) return; starAt = PxCanvas.Now; Build(); };
+            show.done = () => { away = false; if (!p.root) return; starAt = PxCanvas.Now; Build(); PowerBubble.Show(home, team, Meta.TeamCp()); };
             show.Begin();
         }
 

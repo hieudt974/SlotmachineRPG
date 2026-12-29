@@ -110,7 +110,7 @@ namespace SB
         public bool summon; public Unit owner; public float life = -1f;      // seconds left, < 0 = until it falls
         public float taunt = 1f;           // enemies see it this much closer than it is
         // hero traits
-        public int crowd, deaths; public float traitT;
+        public int crowd; public float traitT;
         public float immuneT;              // Purify: no stuns, slows or poison
         public float groundT;              // a flying enemy that was pulled down
         public Unit cursedBy; public float curseT;
@@ -180,6 +180,8 @@ namespace SB
         public bool HasDebuff => stunT > 0 || airT > 0 || slowT > 0 || vulnT > 0 || dots.Count > 0;
         public bool IsBoss => !isHero && enemy.IsBoss;
         public bool IsBig => !isHero && enemy.IsBig;
+        /// An elite or a boss on its way from the top of the map down to its line: it does not fight yet.
+        public bool Marching => IsBig && !entered && pos.y > Db.SpawnY(enemy);
         public bool IsObject => !isHero && enemy.type == EnemyType.Object;
 
         float BuffSum(Func<Buff, float> f) { float s = 0; for (int i = 0; i < buffs.Count; i++) s += f(buffs[i]); return s; }

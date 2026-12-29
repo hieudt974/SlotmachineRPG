@@ -284,7 +284,7 @@ namespace SB
                     homeStage++; break;
                 case 1: Progress(); home.OnTab(HomeScreen.TabHeroes); homeStage++; break;
                 case 2: Shot("home" + visit + "_heroes"); home.OnTab(HomeScreen.TabSummon); homeStage++; break;
-                case 3: Shot("home" + visit + "_summon"); home.OnTab(HomeScreen.TabQuests); homeStage++; break;
+                case 3: Shot("home" + visit + "_summon"); home.OnTab(HomeScreen.TabShop); Shot("home" + visit + "_shop"); home.OnTab(HomeScreen.TabQuests); homeStage++; break;
                 case 4: Shot("home" + visit + "_quests"); home.OnTab(HomeScreen.TabCampaign); homeStage++; break;
                 case 5:
                     if (campsPlayed == 1 || tour) { PatrolPopup.Show(); homeStage++; break; }

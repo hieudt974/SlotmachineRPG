@@ -39,7 +39,8 @@ namespace SB
             if (id == "S_TITAN" || id == "S_COLOSSUS") { u.perks.Add("cleave"); u.radius = Db.RadiusElite; u.body = Db.BodyElite; }
             if (id == "S_WALL") { u.perks.Add("spikes"); u.taunt = 0.12f; u.radius = 0.8f; u.body = Db.BodyHero; }
             if ((id == "S_TURRET" || id == "S_FLAMER") && o.Has("overclock")) u.aspdPct += 0.6f;
-            if (id == "S_SKEL" && o.Has("grave_guard")) { u.hpPct += 0.6f; u.atkPct += 0.6f; }
+            if (id == "S_SKEL" && o.Has("raise_dead")) u.hpPct += 1f;      // Thick Bones
+            if (id == "S_SKEL" && o.Has("grave_guard")) { u.hpPct += 1f; u.atkPct += 0.6f; }
             if (id == "S_TENTACLE") { u.baseHp = 1000000f; u.stealthT = 99f; }
             ClampToField(u);
             u.RecalcMaxHp(); u.hp = u.maxHp;
@@ -56,7 +57,7 @@ namespace SB
             return n;
         }
         static int TurretMax(Unit u) => u.Has("twin_turrets") ? 2 : 1;
-        static int SkeletonMax(Unit u) => (u.Has("grave_guard") ? 5 : 3) + (u.Has("endless_army") ? 3 : 0);
+        static int SkeletonMax(Unit u) => Db.SkeletonsMax + (u.Has("grave_guard") ? 2 : 0) + (u.Has("endless_army") ? 3 : 0);
 
         void BuildTurret(Unit u)
         {
@@ -103,10 +104,7 @@ namespace SB
         void StartTraits()
         {
             foreach (var u in heroes.ToArray())
-            {
                 if (u.hero.id == "H_TINK") for (int i = 0; i < TurretMax(u); i++) BuildTurret(u);
-                if (u.hero.id == "H_NECRO") Raise(u, u.pos + new Vector2(Rand(-0.6f, 0.6f), 1.3f));
-            }
         }
 
         /// Every step of a living hero or summon. False = it is gone.
@@ -289,8 +287,7 @@ namespace SB
                 if (u.dead || u.summon) continue;
                 if (u.hero.id == "H_NECRO")
                 {
-                    u.deaths++;
-                    if (t.cursedBy == u || u.Has("endless_army") || u.deaths % 3 == 0) { Vector2 at = t.pos; var o = u; later.Add(() => Raise(o, at)); }
+                    if (t.cursedBy == u || u.Has("endless_army")) { Vector2 at = t.pos; var o = u; later.Add(() => Raise(o, at)); }
                 }
                 else if (u.hero.id == "H_LUCK" && u.Has("pickpocket") && run.pickGold < 80)
                 {
@@ -404,10 +401,11 @@ namespace SB
                     return true;
                 }
                 // ---- Morrow
-                case "raise_dead":
+                case "gravecall":
                 {
                     if (CountOf(u, "S_SKEL") >= SkeletonMax(u)) return false;
-                    for (int k = -1; k <= 1; k += 2) Raise(u, u.pos + new Vector2(0.9f * k, 1f));
+                    int n = Db.SkeletonsPerCast;
+                    for (int k = 0; k < n; k++) Raise(u, u.pos + new Vector2(1.8f * (n == 1 ? 0f : k / (n - 1f) - 0.5f), 1f));
                     onSfx?.Invoke("skill_cast");
                     return true;
                 }

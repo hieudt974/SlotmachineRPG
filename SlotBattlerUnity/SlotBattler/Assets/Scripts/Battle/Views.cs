@@ -562,7 +562,7 @@ namespace SB
         {
             var u = unit;
             if (u == null) return true;
-            animT += dt;
+            animT += u.Marching ? dt * 2f : dt;      // quick steps on the way in
             if (u.dead)
             {
                 deathT += dt;
@@ -763,8 +763,8 @@ namespace SB
                 enemyViews.Add(v);
                 if (suppressSpawnIntro) return;
                 if (FromWater(u)) { Fx.Play("water_splash", u.pos, 0.8f); return; }
-                Fx.Play("smoke_poof", u.Center, u.IsBig ? 1.6f : 0.8f);
-                if (u.IsBig) { Sfx.Play("battle_start", 0.8f); Fx.Text(u.pos + new Vector2(0, 3f), u.enemy.type == EnemyType.RaidBoss ? "RAID BOSS!" : u.IsBoss ? "BOSS!" : "ELITE!", Pal.Red, 5); }
+                if (!u.Marching) Fx.Play("smoke_poof", u.Center, u.IsBig ? 1.6f : 0.8f);      // elites and bosses walk in from above the screen
+                if (u.IsBig) { Sfx.Play("battle_start", 0.8f); Fx.Text(new Vector2(u.pos.x, Mathf.Min(u.pos.y, Db.SpawnY(u.enemy)) + 3f), u.enemy.type == EnemyType.RaidBoss ? "RAID BOSS!" : u.IsBoss ? "BOSS!" : "ELITE!", Pal.Red, 5); }
             };
             sim.onDamage = (u, dmg, kind) =>
             {

@@ -115,4 +115,4 @@ def main():
     for name, im in (("in_game_lv1", ims[1]), ("in_game_lv12", ims[3])):
         s = Image.new("RGB", (1080, 1920), "#3c6b3a") if len(sys.argv) < 3 else Image.open(sys.argv[2]).convert("RGB").resize((1080, 1920))
         s = Image.blend(s, Image.new("RGB", s.size, (13, 10, 26)), .6); s.paste(im, (10, (1920 - im.height) // 2), im); s.save(OUT / f"{name}.png")
-main()
+if __name__ == "__main__": main()

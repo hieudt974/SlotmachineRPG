@@ -100,13 +100,14 @@ namespace SB
 
         /// Level 1 to the cap on one line, 940 x 220. The big stops are the evolutions with the face of each form (reached: gold, next: white, later: dark)
         /// and the crown of the cap. The tag over the tip counts the XP to the next level. Art: UI/level_*, drawn by ArtSource/toon/build_ui.py.
-        static void LevelBar(Transform body, HeroPiece p, HeroDef def, float y)
+        /// A tap on an evolution calls `tap`; sel: the tapped one (0, 1, 2), larger, never dark and with its bubble in the place of the tag; -1 = none.
+        static RectTransform LevelBar(Transform body, HeroPiece p, HeroDef def, float y, int sel, System.Action<int> tap)
         {
-            const float x0 = 28f, len = 848f, mid = 124f;
-            float At(float level) => x0 + len * level / Db.MaxLevel;
+            const float x0 = LineX, len = LineLen, mid = LineMid;
+            float At(float level) => StopX(level);
             int lv = p.level; bool max = lv >= Db.MaxLevel;
             float tip = At(max ? lv : lv + Db.LevelProgress(p.xp));
-            Transform bar = UI.Rect(body, "levelbar").TL(0, y, 940, 220);
+            RectTransform bar = UI.Rect(body, "levelbar").TL(0, y, 940, 220);
             Image Piece(Transform t, string name) => UI.Img(t, Art.UI("level_" + name, 0), false, name);
 
             Piece(bar, "track").TL(x0 - 8, mid - 26, 864, 52);
@@ -121,19 +122,23 @@ namespace SB
                 bool cap = i == Db.EvolveLevel.Length;
                 int at = cap ? Db.MaxLevel : Db.EvolveLevel[i];
                 string st = lv >= at ? "done" : !cap && i == p.Form - 1 ? "next" : "later";
+                bool on = i == sel;
                 float x = At(at);
-                Piece(bar, (cap ? "max_" : "stop_") + st).TL(x - 54, mid - 54, 108, 112);
+                var stop = UI.Rect(bar, "stop " + at); stop.TL(x, mid, 0, 0); stop.localScale = Vector3.one * (on ? 1.16f : 1f);
+                Piece(stop, (cap ? "max_" : "stop_") + st).TL(-54, -54, 108, 112);
                 if (!cap)
                 {
-                    var mask = Piece(bar, "mask").TL(x - 70, mid - 94, 140, 140);
+                    var mask = Piece(stop, "mask").TL(-70, -94, 140, 140);
                     mask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
                     var face = UI.Img(mask.transform, Art.Face(def.Sprite(i + 2)), false, "face").TL(21, 36, 98, 98);
-                    if (st == "later") face.color = new Color(0.32f, 0.32f, 0.38f);
-                    Piece(bar, "rim_" + st).TL(x - 54, mid - 54, 108, 112);
+                    if (st == "later" && !on) face.color = new Color(0.32f, 0.32f, 0.38f);
+                    Piece(stop, "rim_" + st).TL(-54, -54, 108, 112);
+                    int c = i; Tap(bar, "tap " + at, () => tap(c)).TL(x - 80, mid - 90, 160, 188);
                 }
-                var n = UI.Label(bar, "Lv " + at, 3, st == "done" ? Pal.Yellow : st == "next" ? Color.white : Pal.Grey, TextAnchor.MiddleCenter, true, true);
-                n.size = 29f; n.wrap = false; n.TL(x - 60, mid + 54, 120, 40);
+                var n = UI.Label(bar, "Lv " + at, 3, st == "done" ? Pal.Yellow : st == "next" || on ? Color.white : Pal.Grey, TextAnchor.MiddleCenter, true, true);
+                n.size = 29f; n.wrap = false; n.TL(x - 60, mid + (on ? 60 : 54), 120, 40);
             }
+            if (sel >= 0) return bar;
 
             float w = max ? 226f : 160f, left = Mathf.Clamp(tip - w / 2f, 0f, 940f - w);
             string tag = max ? "tagmax" : "tag";
@@ -143,9 +148,61 @@ namespace SB
             int from = Db.XpFor(lv);
             var xp = UI.Label(box.transform, max ? "MAX LEVEL" : (p.xp - from) + "/" + (Db.XpFor(lv + 1) - from) + " XP", 3, Art.Hex("3a2a3c"), TextAnchor.MiddleCenter, true);
             xp.size = 29f; xp.wrap = false; xp.Fill(0, 0, 0, 0);
+            return bar;
         }
 
-        /// Tap on a hero: stats, chosen skills and the bar of its levels.
+        const float LineX = 28f, LineLen = 848f, LineMid = 124f;      // the line of the level bar: left end, length, height of its middle
+        static float StopX(float level) => LineX + LineLen * level / Db.MaxLevel;
+
+        /// An unseen area that takes taps.
+        static Button Tap(Transform parent, string name, System.Action click, bool sound = true)
+        {
+            var im = UI.Solid(parent, Color.clear, true, name);
+            var b = im.gameObject.AddComponent<Button>(); b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { if (sound) Sfx.Play("ui_click"); click(); });
+            return b;
+        }
+
+        /// The bubble over a stop of the level bar: the two skills of that evolution side by side, and above them the text of the one tapped (pick 0 or 1, -1 = none yet).
+        /// The icons stay where they are when the text opens. Take A of ArtSource/toon/stopskill_lab.py, picked 2026-12-29.
+        static RectTransform SkillBubble(RectTransform bar, HeroPiece p, HeroDef def, int stop, int pick, System.Action<int> tap)
+        {
+            const float icon = 128f, step = 202f, low = icon + 44f, tip = LineMid - 66f, pad = 36f, line = 43f;
+            Color dark = Art.Hex("3a2a3c");
+            float x = StopX(Db.EvolveLevel[stop]), w = 2f * icon + 130f, h = low;
+            if (pick >= 0) { w = 800f; h = low + 92f + 3f * line; }
+            float left = Mathf.Clamp(x - w / 2f, -10f, 950f - w);
+            var im = UI.Img(bar, Art.UI("level_bubble"), true, "bubble"); im.type = Image.Type.Sliced;
+            var box = im.RT();
+            box.anchorMin = box.anchorMax = new Vector2(0f, 1f); box.pivot = new Vector2((x - left) / w, 0f);      // grows out of its tip
+            box.sizeDelta = new Vector2(w, h); box.anchoredPosition = new Vector2(x, 26f - tip);
+            UI.Img(box, Art.UI("level_bubble_tail", 0), false, "tail").TL(x - left - 30f, h - 12f, 60, 40);
+
+            bool chosen = stop < p.picks.Count;
+            for (int i = 0; i < 2; i++)
+            {
+                int c = i; bool has = chosen && p.picks[stop] == i;
+                float cx = x - left + (i * 2 - 1) * step / 2f, cy = h - low / 2f;
+                if (i == pick) { var ring = UI.Img(box, Art.UI("level_pick"), false, "ring"); ring.type = Image.Type.Sliced; ring.TL(cx - icon / 2f - 9f, cy - icon / 2f - 9f, icon + 18f, icon + 18f); }
+                var sk = UI.Img(box, Art.Skill("Field/" + def.skills[stop][i].id), false, "skill").TL(cx - icon / 2f, cy - icon / 2f, icon, icon);
+                if (chosen && !has && i != pick) sk.color = new Color(1f, 1f, 1f, 0.45f);
+                if (has) UI.Img(box, Art.UI("level_tick", 0), false, "tick").TL(cx + icon / 2f - 32f, cy - icon / 2f - 16f, 48, 48);
+                Tap(box, "tap skill " + i, () => tap(c)).TL(cx - step / 2f, cy - low / 2f, step, low);
+            }
+            if (!chosen) { var or = UI.Label(box, "or", 3, Art.Hex("a08a68"), TextAnchor.MiddleCenter, true); or.size = 36f; or.wrap = false; or.TL(x - left - 40f, h - low / 2f - 24f, 80, 48); }
+
+            if (pick >= 0)
+            {
+                var s = def.skills[stop][pick];
+                var n = UI.Label(box, s.name, 4, Art.Hex("7a3fc4"), TextAnchor.MiddleLeft, true); n.size = 44f; n.wrap = false; n.TL(pad, 18, 500, 56);
+                var k = UI.Label(box, s.Kind, 2, Art.Hex(s.Active ? "1f7fc4" : s.kind == "ATTACK" ? "d0661a" : "2f8a28"), TextAnchor.MiddleRight, true); k.size = 28f; k.wrap = false; k.TL(w - pad - 240f, 18, 240, 56);
+                var d = UI.Label(box, s.desc, 3, dark, TextAnchor.UpperLeft, true); d.size = 34f; d.TL(pad, 78, w - 2f * pad, 3f * line + 6f);
+                UI.Solid(box, Art.Hex("e2cfa4"), false, "line").TL(pad, h - low + 2f, w - 2f * pad, 4);
+            }
+            return box;
+        }
+
+        /// Tap on a hero: stats, chosen skills and the bar of its levels, with both skills of every evolution.
         void ShowUnit(HeroPiece p)
         {
             var def = run.deck[p.deckIdx]; var sv = run.deckSave[p.deckIdx];
@@ -174,7 +231,19 @@ namespace SB
                 SkillRow(row.transform, sk, 26, 22, 890);
                 y += 262;
             }
-            LevelBar(body, p, def, y + 10);
+
+            // the level bar; a tap on an evolution opens its bubble, a tap on that one again or beside the bubble closes it
+            int stop = -1, pick = -1; RectTransform bar = null;
+            void Draw(float from)
+            {
+                if (bar) Destroy(bar.gameObject);
+                bar = LevelBar(body, p, def, y + 10, stop, i => { stop = stop == i ? -1 : i; pick = -1; Draw(0.6f); });
+                if (stop < 0) return;
+                var b = SkillBubble(bar, p, def, stop, pick, i => { float f = pick < 0 ? 0.92f : 1f; pick = i; Draw(f); });
+                if (from < 1f) { b.localScale = Vector3.one * from; Tw.To(b, 0.16f, k => b.localScale = Vector3.one * Mathf.LerpUnclamped(from, 1f, k), Tw.OutBack); }
+            }
+            var aside = Tap(body, "aside", () => { if (stop < 0) return; stop = -1; Draw(1f); }, false); aside.Fill(-30, -30, -30, -90); aside.transform.SetAsFirstSibling();
+            Draw(1f);
         }
     }
 }

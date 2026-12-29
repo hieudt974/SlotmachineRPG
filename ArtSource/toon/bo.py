@@ -117,7 +117,7 @@ def hat2_():
 def form2(p):
     e = low(EYES[2], 26) if p.eye in ("blink", "joy") else EYES[2]; b = around(beard2() + (gape(784, 880, 98, 80, p.mouth) if p.mouth else ""), 780, 760, -sway(p) * .35, 1, 1 + .03 * math.sin(p.t * 2 * math.pi))
     return lay(2, torso2() + eyes(p, e, RING, 34) + b + around(stache2(), 790, 730, sway(p) * .3))
-def hat2(p): return lay_hat(2, hat2_())
+def hat2(p): return lay_hat(2, g(hat2_(), 0, -78))      # higher than in the concept: the brim leaves his eyes free
 
 def torso3(): return egg_(3, Fw("M100,300 H1400 V1500 H100Z", SKN) + Fw("M1060,660 C1110,760 1130,840 1130,940 H1300 V600Z", SKND) + Fw("M100,1090 H1400 V1900 H100Z", "#2d52cf"))
 BEARD3 = "M297,758 C262,790 250,870 250,950 C252,1030 290,1090 350,1120 C410,1150 430,1210 460,1245 C490,1290 530,1270 545,1230 C570,1190 620,1190 645,1225 C670,1270 690,1325 715,1325 C740,1325 760,1270 785,1230 C810,1195 860,1195 880,1235 C900,1275 930,1285 960,1250 C1000,1200 1050,1160 1110,1135 C1175,1100 1200,1010 1198,930 C1196,850 1185,790 1152,780 C1110,820 1080,860 1040,890 L400,885 C360,850 330,790 297,758Z"
@@ -170,7 +170,8 @@ def coral(k):
     *ds, li = CORAL[k]; m = lambda d: mp(d, lambda x, y: (x - 5, y - 6)); o = 25 * OUT
     return "".join(Lw(d, "#8c2f0d", 62 + 2 * o) for d in ds) + "".join(Lw(d, "#ea6323", 62) for d in ds) + "".join(Lw(m(d), "#ff8430", 50) for d in ds) + "".join(Fw(El(*q), "#ffb478") for q in li)
 def band4():
-    return out("M372,418 L1105,470 C1130,472 1137,480 1136,500 L1133,535 C1131,555 1122,560 1100,558 L365,508 C345,506 337,498 338,480 L342,440 C344,425 352,417 372,418Z", AU, [("M330,494 L1060,543 C1085,543 1090,530 1088,460 L1150,460 V580 L330,525Z", AUD), ("M340,410 L1090,464 V483 L340,434Z", AUL)], AUO, 27)
+    """goes around his head: the middle hangs lower than the ends"""
+    return out("M368,398 Q730,574 1108,450 C1130,446 1138,458 1137,478 L1134,514 C1132,534 1122,540 1102,545 Q730,668 362,490 C345,482 337,474 338,456 L341,418 C343,402 352,392 368,398Z", AU, [("M330,470 Q730,650 1150,520 V640 H330Z", AUD), ("M340,392 Q730,566 1130,444 V462 Q730,590 340,416Z", AUL)], AUO, 27)
 def hat4(p): return lay_hat(4, "".join(around(coral(k), x, 440, (p.lag - 3.2) * .7) for k, x in (("L", 450), ("M", 750), ("R", 1045))) + band4())
 
 
@@ -218,7 +219,7 @@ def bust(n):
             if n == 3: o["cape"] = cen("M-20,-6 C-90,-20 -150,30 -204,38 C-222,40 -236,30 -240,36 C-232,60 -214,72 -218,92 C-222,112 -240,126 -236,140 L-190,190 H70 L110,120 L70,10Z", "#17317e", [("M-20,-20 C-90,-34 -150,14 -204,24 L-250,30 L-230,74 C-170,70 -90,40 -20,34Z", "#2d52cf"), ("M-20,-20 C-90,-34 -150,14 -204,24 L-250,24 L-240,46 C-170,46 -90,8 -20,6Z", "#4c80f0")], "#0e1848", 11.5) + L("M-70,62 Q-140,96 -196,104 M-70,94 Q-140,130 -186,150", "#10245f", 8)
             WARP = turn(5, 68); o["body"] = P_({2: torso2, 3: torso3}[n]()); WARP = head; f = lambda e: P_(eyes(q(e), low(EYES[n], {2: 30, 3: 8}[n]) if e == "joy" else tuple((a, b, yb + 12) for a, b, yb in EYES[n]) if n == 2 else EYES[n], RING, 32))
             o["wow"], o["face"], o["joy"] = f("wow"), f("n"), f("joy"); WARP = turn(9, 76, 1.45); o["beard"] = P_({2: beard2, 3: beard3}[n]()); x, y = {2: (786, 856), 3: (728, 998)}[n]
-            WARP = head; o["mouthO"] = P_(gape(x, y, 50, 74, 1)); o["mouthL"] = P_(gape(x, y, 112, 108, 1)); o["stache"] = P_({2: stache2, 3: stache3}[n]()); WARP = wide; o["hat"] = H_({2: hat2_, 3: hat3_}[n](), {2: 9, 3: 2}[n])
+            WARP = head; o["mouthO"] = P_(gape(x, y, 50, 74, 1)); o["mouthL"] = P_(gape(x, y, 112, 108, 1)); o["stache"] = P_({2: stache2, 3: stache3}[n]()); WARP = wide; o["hat"] = H_({2: hat2_, 3: hat3_}[n](), {2: 24, 3: 2}[n])
         if n == 4:
             WARP = None; o["tentL"], o["tentR"] = P_(arms(q("n"), -1)), P_(arms(q("n"), 1)); WARP = turn(5, 70); o["body"] = P_(torso4()); WARP = head
             f = lambda e: P_(eyes(q(e), EYES[4], "#1b8a85", 25)); o["wow"], o["face"], o["joy"] = f("wow"), f("n"), f("joy"); o["beard"] = P_(tentacles(q("n"))); WARP = turn(7, 104)

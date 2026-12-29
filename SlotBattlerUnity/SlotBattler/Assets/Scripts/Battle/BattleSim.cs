@@ -66,10 +66,10 @@ namespace SB
         float Rand() => (float)rng.NextDouble();
         float Rand(float a, float b) => a + (b - a) * Rand();
 
-        /// entry: how far above the usual line the enemies come in (see RunController.StartBattle).
-        public BattleSim(RunState run, bool sandbox = false, float entry = 0f)
+        /// entry: how far above the usual line the enemies come in, top: the top edge of the screen, where elites and bosses come from (see RunController.StartBattle).
+        public BattleSim(RunState run, bool sandbox = false, float entry = 0f, float top = 0f)
         {
-            this.entry = entry;
+            this.entry = entry; this.top = (top > 0f ? top : Db.ViewEdge + entry) + Db.EdgeGap;
             this.run = run; camp = run.camp; wave = run.wave; kind = run.WaveKind; scale = camp.ScaleOf(wave); rules = Db.Rules;
             this.sandbox = sandbox;
             rng = new System.Random(run.rng.Next());
@@ -105,6 +105,7 @@ namespace SB
                 };
                 u.SetHitbox();
                 foreach (var sk in run.SkillsOf(p)) { if (sk.Active) u.actives.Add(new SkillInst { def = sk, timer = sk.cd * 0.5f }); else u.perks.Add(sk.id); }
+                if (def.id == "H_NECRO") u.actives.Add(new SkillInst { def = Db.Gravecall, timer = Db.Gravecall.cd });      // ready when the fight begins
                 if (def.id == "H_KNIGHT") u.taunt = 0.35f;
                 if (camp.rule == "bog") u.movePct -= 0.25f;
                 if (camp.rule == "night" && !u.melee) u.range -= 1.2f;
@@ -123,6 +124,7 @@ namespace SB
         }
 
         /// A wave comes in groups (Db.WaveGroups). Each group enters at the top of the field in rows: melee in front, ranged behind.
+        /// Elites and bosses come down from the top of the map first, their escort appears when they have reached their line.
         void BuildSpawns()
         {
             float width = camp.rule == "canyon" ? 3.4f : 9.2f; int perRow = camp.rule == "canyon" ? 3 : 5, n = 0;
@@ -131,16 +133,17 @@ namespace SB
                 var g = new List<SpawnEvent>();
                 var order = new List<EnemyDef>(list);
                 order.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a).CompareTo(Rank(b)) : list.IndexOf(a).CompareTo(list.IndexOf(b)));
-                float t = 0f;
+                float t = 0f, arrival = 0f;
                 for (int i = 0, row = 0; i < order.Count; row++)
                 {
                     int k = 1;
+                    if (order[i].IsBig) arrival = t + (top - Db.SpawnY(order[i])) / Db.BigMarchSpeed; else t = Mathf.Max(t, arrival);
                     if (!order[i].IsBig) while (k < perRow && i + k < order.Count && Rank(order[i + k]) / 3 == Rank(order[i]) / 3) k++;      // an elite or a boss walks in alone, ahead of its escort; objects have rows of their own
                     for (int j = 0; j < k; j++, n++)
                     {
                         var d = order[i + j];
                         float x = k == 1 ? 0f : (j / (k - 1f) - 0.5f) * Mathf.Min(width, 2.6f * (k - 1));
-                        var e = new SpawnEvent { time = t + Rand(0f, 0.15f), def = d, pos = new Vector2(x + (d.type == EnemyType.Normal ? Rand(-0.35f, 0.35f) : 0f), Db.SpawnY(d) + (d.type == EnemyType.Object ? 0f : entry)), row = row, slotX = x };
+                        var e = new SpawnEvent { time = t + Rand(0f, 0.15f), def = d, pos = new Vector2(x + (d.type == EnemyType.Normal ? Rand(-0.35f, 0.35f) : 0f), d.IsBig ? top : Db.SpawnY(d) + (d.type == EnemyType.Object ? 0f : entry)), row = row, slotX = x };
                         if (camp.rule == "ambush" && n % 3 == 2 && !d.runner && d.type == EnemyType.Normal) { e.pos = new Vector2(n % 2 == 0 ? -4.9f : 4.9f, 7f + Rand(-0.6f, 0.6f)); e.slotX = e.pos.x; e.ambush = true; }
                         g.Add(e);
                     }
@@ -159,6 +162,8 @@ namespace SB
         public IReadOnlyList<List<SpawnEvent>> Plan => groups;
         /// How far above the usual line the enemies enter: a taller screen shows more of the road.
         readonly float entry;
+        /// Elites and bosses walk in from here, out of sight.
+        readonly float top;
         int groupSize; float groupT;
         public int Groups => groups.Count;
         /// Groups called in so far.
@@ -205,8 +210,8 @@ namespace SB
             return u;
         }
 
-        /// Speed on the way down. What enters above the field (tall screens) hurries to its edge first.
-        float March(Unit u) => u.pos.y > Db.FieldTop + 0.3f ? Mathf.Max(u.MoveSpeed, 8f) : u.MoveSpeed;
+        /// Speed on the way down. What enters above the field (tall screens) hurries to its edge first, elites and bosses to their line.
+        float March(Unit u) => u.Marching ? Mathf.Max(u.MoveSpeed, Db.BigMarchSpeed) : u.pos.y > Db.FieldTop + 0.3f ? Mathf.Max(u.MoveSpeed, 8f) : u.MoveSpeed;
 
         // =====================================================================================
         // main loop
@@ -278,6 +283,7 @@ namespace SB
         {
             if (u.dead) { u.deadT += dt; return; }
             if (u.spawnT > 0) { u.spawnT -= dt; return; }
+            if (u.IsBig && !u.entered && u.pos.y <= EnterY(u)) u.entered = true;      // whatever it does at that moment: shoved back up later, it does not march in again
             // timers
             if (u.stunT > 0) { u.stunT -= dt; if (u.stunT <= 0) u.stunMark = false; }
             if (u.freezeT > 0) u.freezeT -= dt;
@@ -379,10 +385,10 @@ namespace SB
                     u.state = UState.Move; u.pos.y -= March(u) * dt;
                     if (u.pos.y < Db.WallY + 2.4f) u.pos.y = Db.WallY + 2.4f;
                 }
-                else if (Appearing(u) is Unit next && u.moveSpd > 0 && !AtLine(u))
+                else if (Appearing(u) is Unit next && u.moveSpd > 0 && !AtLine(u, next))
                 {   // the next monsters are just appearing: off he goes
                     u.charging = true; u.state = UState.Move; u.facing = next.pos.x < u.pos.x ? -1f : 1f;
-                    ChargeTo(u, next.pos, dt);
+                    ChargeTo(u, next, next.pos, dt);
                 }
                 return;
             }
@@ -390,19 +396,19 @@ namespace SB
             float dx = t.pos.x - u.pos.x;
             if (Mathf.Abs(dx) > (u.foe == t ? 0.25f : 0.05f)) u.facing = Mathf.Sign(dx);      // in the fight a small shift does not turn it around
 
-            if (ready && !u.isHero && u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
+            if (ready && !u.isHero && !u.Marching && u.skillCdBase > 0 && u.skillTimer >= u.SkillCd && TryCastSkill(u)) return;
             for (int i = 0; i < u.actives.Count && ready; i++) if (u.actives[i].timer >= u.CdOf(u.actives[i]) && TryCastSkill(u, u.actives[i])) return;
 
             if (ready && u.isHero && u.atkTimer <= 0 && u.hero.id == "H_HEAL" && Mend(u)) { u.atkTimer = u.AttackInterval; u.Swing(SwingTime); return; }
             float dist = Vector2.Distance(u.pos, t.pos);
             bool inRange = dist <= u.range + t.radius + (u.foe == t ? Leash : 0f);
             // enemies first walk into the field, only then they may stop and shoot
-            if (!u.isHero && !u.entered) { if (u.pos.y > Mathf.Min(Db.FieldTop - 1.2f, TopY(u))) { inRange = false; t = null; } else u.entered = true; }
+            if (!u.isHero && !u.entered) { if (u.pos.y > EnterY(u)) { inRange = false; t = null; } else u.entered = true; }
             // heroes charge as soon as monsters appear, but only up to a line: they wait there until the enemy has come below it (or starts attacking),
             // so the fight does not happen on top of the spawn line
             // (one that has gone past the line keeps going: the target stops attacking now and then, but the hero does not stop and start with it)
-            bool coming = u.isHero && !inRange && u.goesFor != t && t.pos.y > Db.EngageY && t.state != UState.Attack;
-            if (coming) { u.charging = true; if (AtLine(u)) { u.state = UState.Idle; u.foe = null; return; } }
+            bool coming = u.isHero && !inRange && u.goesFor != t && t.pos.y > LineFor(t) && t.state != UState.Attack;
+            if (coming) { u.charging = true; if (AtLine(u, t)) { u.state = UState.Idle; u.foe = null; return; } }
             else u.goesFor = t;
             if (inRange) u.charging = false;
             if (inRange && u.foe != t) { if (u.melee && !TakeStand(u, t)) inRange = false; else u.foe = t; }
@@ -421,19 +427,22 @@ namespace SB
                 u.state = u.moveSpd > 0 ? UState.Move : UState.Idle;
                 float step = (u.isHero ? u.MoveSpeed : March(u)) * dt;
                 Vector2 to = t == null ? u.pos + Vector2.down * 99f : u.melee && u.placeOf == t ? WayTo(u, t) : t.pos, way = to - u.pos;
-                if (coming) { if (u.moveSpd > 0) ChargeTo(u, to, dt); return; }
+                if (coming) { if (u.moveSpd > 0) ChargeTo(u, t, to, dt); return; }
                 u.pos += Vector2.ClampMagnitude(way.normalized * step, way.magnitude);
                 ClampToField(u);
             }
         }
 
+        /// Where heroes wait for t. An elite or a boss gets some room, or it would walk right through them to reach its own line.
+        static float LineFor(Unit t) => t.Marching ? Db.EngageY - 1.8f : Db.EngageY;
+
         /// The hero has reached the line where it waits for monsters that are still marching in. A small shove does not make it walk again.
-        static bool AtLine(Unit u) => u.pos.y >= Db.EngageY - (u.state == UState.Move ? 0.02f : 0.4f);
+        static bool AtLine(Unit u, Unit t) => u.pos.y >= LineFor(t) - (u.state == UState.Move ? 0.02f : 0.4f);
 
         /// One step towards a monster above the line, never past the line itself.
-        void ChargeTo(Unit u, Vector2 to, float dt)
+        void ChargeTo(Unit u, Unit t, Vector2 to, float dt)
         {
-            float top = Mathf.Max(u.pos.y, Db.EngageY);
+            float top = Mathf.Max(u.pos.y, LineFor(t));
             u.pos += Vector2.ClampMagnitude(to - u.pos, u.MoveSpeed * dt);
             u.pos.y = Mathf.Min(u.pos.y, top);
             ClampToField(u);
@@ -656,6 +665,9 @@ namespace SB
         const float BottomY = Db.WallY + 2.4f;
         /// The highest a unit may stand: a tall monster no higher than where it came in, or the top bar covers it.
         static float TopY(Unit u) => u.isHero ? Db.FieldTop - 0.5f : Mathf.Min(Db.FieldTop - 0.5f, Db.SpawnY(u.enemy));
+
+        /// A monster that has come down to here may stop and fight.
+        static float EnterY(Unit u) => Mathf.Min(Db.FieldTop - 1.2f, TopY(u));
 
         Vector2 InField(Unit u, Vector2 p)
         {

@@ -232,7 +232,11 @@ namespace SB
         public const float WallY = -6.5f, FieldTop = 10f, FieldHalfW = 5.5f, EliteHalfW = 4.8f, BossHalfW = 3.1f;
         /// The lowest line the top bar covers on a 9:16 screen in battle.
         public const float ViewTop = 13.5f;
-        /// Where an enemy enters. The camera shows 24 tiles on a 9:16 screen and the HUD covers the top two, so the feet are
+        /// The top edge of a 9:16 screen in battle. Elites and bosses come in from EdgeGap above it, so not even the ring at their feet shows.
+        public const float ViewEdge = 15.4f, EdgeGap = 0.6f;
+        /// How fast elites and bosses walk from there down to their line (SpawnY), in tiles per second. Nobody waits long for them.
+        public const float BigMarchSpeed = 5f;
+        /// Where an enemy enters (elites and bosses: where they start to fight). The camera shows 24 tiles on a 9:16 screen and the HUD covers the top two, so the feet are
         /// placed low enough for the whole body and its bar to be seen: the drawn bosses are up to 5 tiles tall.
         public static float SpawnY(EnemyDef d) => d.IsBoss ? FieldTop - 2.8f : d.IsBig ? FieldTop - 0.6f : d.type == EnemyType.Object ? ObjectY : FieldTop;
         /// Objects stand here from the start, well below the line of EngageY.
@@ -285,7 +289,18 @@ namespace SB
         public static HeroDef Hero(string id) => id != null && heroById.TryGetValue(id, out var h) ? h : Heroes[0];
         public static bool IsHero(string id) => id != null && heroById.ContainsKey(id);
 
-        /// Things heroes build or raise in battle. atk / hp / amr are multiples of their owner's stats.
+        /// Morrow's innate skill: raises skeletons on a cooldown. Its numbers: the S_SKEL row of summons.csv (StatConfig.ApplyUnits).
+        public static SkillDef Gravecall { get; private set; }
+        public static int SkeletonsPerCast { get; private set; }
+        public static int SkeletonsMax { get; private set; }
+        internal static void SetGravecall(float cd, int perCast, int max)
+        {
+            SkeletonsPerCast = perCast; SkeletonsMax = max;
+            Gravecall = Act("gravecall", "Gravecall", cd, "Raises " + perCast + (perCast == 1 ? " skeleton" : " skeletons") + " every " + cd.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s, up to " + max + " at once.");
+            Hero("H_NECRO").Trait(Gravecall.name, Gravecall.desc);
+        }
+
+        /// Things heroes build or raise in battle. atk / hp / amr are multiples of their owner's stats. Fallbacks: summons.csv overrides them (StatConfig).
         public static readonly Dictionary<string, HeroDef> Summons = new Dictionary<string, HeroDef>();
         static void S(string id, string name, string art, bool melee, float atk, float hp, float amr, float aspd, float range, float move, string proj = null) =>
             Summons[id] = new HeroDef { id = id, name = name, art = art, role = Role.Attacker, melee = melee, atk = atk, hp = hp, amr = amr, aspd = aspd, range = range, moveSpd = move, proj = proj };
@@ -426,6 +441,8 @@ namespace SB
         }
         public const int MaxStar = 16;
         static readonly int[] StarCap = { 40, 50, 50, 50, 50, 50, 60, 60, 70, 70, 70, 80, 80, 90, 90, 90, 100 };
+        /// The packs of the Shop, in the order of shop.csv.
+        public static List<ShopPack> ShopPacks { get; internal set; }
         /// Shards that lead to each star (index 0 is not used): stars.csv.
         public static int[] StarSoul { get; internal set; }
         // every star costs Shards; the sheet asks for medals only at stars 2, 4, 7 and 9 (10, 15, 30, 60), here they start at 11
@@ -512,13 +529,13 @@ namespace SB
                 .Trait("Drag", "Each hit pulls the target closer and brings flying enemies down for 3s.").After(1);
             H("H_NECRO", "Morrow", "the Grave", "hero_necro", Role.Support, false, 84, 380, 20f, 55, 5.2f, 2.3f, "skull_bolt",
                 "The more monsters fall, the bigger his army.", new[] { "Gravedigger", "Bone Caller", "Lich", "Death King" },
-                Act("raise_dead", "Raise Dead", 7f, "Raises 2 skeletons at once."),
+                Pas("raise_dead", "Thick Bones", "Skeletons have twice as much HP."),
                 Atk("soul_curse", "Soul Curse", "His bolts curse: the target takes 25% more damage for 4s, and always rises as a skeleton when it dies."),
                 Act("corpse_blast", "Corpse Blast", 7f, "All of his skeletons burst: 220% ATK around each of them."),
-                Pas("grave_guard", "Grave Guard", "Skeletons get +60% HP and ATK, and he can keep 5 of them."),
+                Pas("grave_guard", "Grave Guard", "Skeletons get +100% HP and +60% ATK, and he can keep 2 more of them."),
                 Act("bone_colossus", "Bone Colossus", 16f, "Raises a giant of bones that sweeps through whole groups. It fights until it falls."),
                 Pas("endless_army", "Endless Army", "Every monster that dies rises for him. +3 skeletons at once."))
-                .Trait("Gravecall", "Starts with a skeleton. Every 3rd monster that dies rises as another one (up to 3).").After(2);
+                .Trait("Gravecall", "").After(2);      // the text comes with the numbers of summons.csv: SetGravecall
             H("H_TINK", "Otto", "the Tinker", "hero_tink", Role.Support, false, 80, 400, 24f, 60, 4.6f, 2.3f, "gear",
                 "Never fights alone: he brings the guns.", new[] { "Scrapper", "Engineer", "Steam Baron", "Clockwork King" },
                 Pas("flame_turret", "Flame Turret", "His turrets spit fire: short range, but they burn everyone in front of them."),
@@ -552,7 +569,7 @@ namespace SB
             S("S_FLAMER", "Flame Turret", "sum_flamer", false, 0.36f, 1.05f, 1.2f, 130, 2.7f, 0f);
             S("S_WALL", "Barricade", "sum_barricade", true, 0f, 1.8f, 2f, 0, 0f, 0f);
             S("S_TITAN", "Clockwork Titan", "sum_titan", true, 1.4f, 2.6f, 2f, 55, 1.7f, 2.6f);
-            S("S_SKEL", "Skeleton", "sum_skeleton", true, 0.5f, 0.4f, 0.5f, 70, 1.2f, 3f);
+            S("S_SKEL", "Skeleton", "sum_skeleton", true, 0.5f, 0.2f, 0.5f, 70, 1.2f, 3f);
             S("S_COLOSSUS", "Bone Colossus", "sum_colossus", true, 1.5f, 2.4f, 1.5f, 50, 1.7f, 2.4f);
             S("S_TENTACLE", "Tentacle", "sum_tentacle", true, 0f, 1f, 1f, 0, 0f, 0f);
 
@@ -617,6 +634,7 @@ namespace SB
             StatConfig.ApplyUnits();
             StatConfig.ApplyLevels();
             StatConfig.ApplyStars();
+            StatConfig.ApplyShop();
 
             // Campaign (Enemies Campaign Arrange + Campaign Design).
             // The recommended power on screen is what the balance is tuned for: a team of rank RecRank.
@@ -636,7 +654,7 @@ namespace SB
             AddCamp("Red Rock Hills", "bg_redrock", 15, new[] { "mon_rock_miner", "mon_rock_blaster", "mon_rock_boulderback", "mon_rock_bat" }, new[] { "mon_rock_foreman", "mon_rock_geode" }, "mon_rock_cinderjaw");
             AddCamp("Howling Woods", "bg_darkwood", 15, new[] { "mon_howl_wolf", "mon_howl_owl", "mon_howl_stump", "mon_howl_wisp" }, new[] { "mon_howl_banshee", "mon_howl_werewolf" }, "mon_howl_moonfang");
             AddCamp("Bandit Hideout", "bg_hideout", 15, new[] { "mon_band_cutthroat", "mon_band_crossbow", "mon_band_barrel", "mon_band_looter" }, new[] { "mon_band_powder", "mon_band_duelist" }, "mon_band_raven");
-            AddCamp("Giant's Fortress", "bg_fortress", 8, new[] { "mon_fort_guard", "mon_fort_thrower", "mon_fort_hammer", "mon_fort_sapper" }, new[] { "mon_fort_shaman" }, "mon_fort_king");
+            AddCamp("Giant's Fortress", "bg_fortress", 10, new[] { "mon_fort_guard", "mon_fort_thrower", "mon_fort_hammer", "mon_fort_sapper" }, new[] { "mon_fort_shaman" }, "mon_fort_king");
             StatConfig.ApplyCamps();
             StatConfig.ApplyWaves();
             StatConfig.ApplyScales();
@@ -652,41 +670,41 @@ namespace SB
             Rule(7, "siege", "Siege", "Every 9s a boulder comes down on one of your heroes.", "Spread out, bring Mira, and let summons take the bombs.");
 
             // Roguelike cards: every card acts on the slot machine, the run economy or the XP and room of the heroes, none buffs their stats directly.
-            C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin of a wave misses, the reels spin again once for free");
-            C("slot_double_ledger", "Double Ledger", Rarity.Common, "The first winning spin of a wave clears its lines and drops new symbols in, until no line wins");
-            C("slot_ban_stamp", "Royal Stamp", Rarity.Rare, "Each wave, pick a hero: its symbol shows up 10% more often");
-            C("slot_x2", "X2", Rarity.Common, "Before a spin, pay 100 extra gold: every line of that spin summons twice");
+            C("slot_twisted_bell", "Twisted Bell", Rarity.Common, "If the first spin each wave misses, respin for free");
+            C("slot_double_ledger", "Double Ledger", Rarity.Common, "First hit each wave: lines clear and new symbols drop until you miss");
+            C("slot_ban_stamp", "Royal Stamp", Rarity.Rare, "Each wave, pick a hero: its symbol gets +10% chance");
+            C("slot_x2", "X2", Rarity.Common, "Pay 100 extra gold: your next spin summons double");
             C("slot_echo_mirror", "Echo Mirror", Rarity.Common, "+50 gold each wave");
-            C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin of a wave misses, the reels spin again for free, up to 2 times");
-            C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol shows up 5% more often");
-            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Each wave pays 20% interest on the gold you did not spend");
-            C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin of a wave misses, the first column is copied onto the last one");
+            C("slot_greedy_tail", "Greedy Tail", Rarity.Common, "If the 3rd spin each wave misses, respin for free, up to 2 times");
+            C("slot_old_crown", "Old Crown", Rarity.Common, "Pick a hero: its symbol gets +5% chance");
+            C("slot_spare_battery", "Spare Battery", Rarity.Common, "Each wave, earn 20% of your unspent gold");
+            C("slot_twin_cherries", "Twin Cherries", Rarity.Uncommon, "If the first spin each wave misses, column 1 is copied onto column 3");
             C("slot_joker_seed", "Joker Seed", Rarity.Uncommon, "The Joker bar needs 3 fewer masks");
-            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "The first miss of each wave adds 1 mask to the Joker bar");
+            C("slot_torn_note", "Torn Note", Rarity.Uncommon, "First miss each wave: +1 Joker mask");
             C("slot_rewind_clock", "Rewind Clock", Rarity.Uncommon, "After a miss, the next spin costs 25 gold less");
-            C("slot_copycap", "Copycap", Rarity.Uncommon, "Once per wave, after a miss: if a row starts and ends with the same symbol, its middle cell changes to match");
-            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Once per wave, hitting the same hero as your previous hit summons 1 more");
-            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "The first hit of a wave spins the cells outside the line again (the Joker stays)");
-            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits stores 100 gold (max 300), paid when the wave is won");
-            C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "The first hit of a wave makes your next spin free");
-            C("slot_black_note", "Black Note", Rarity.Rare, "When the Joker bar is full, the Joker holds the center for 2 more spins");
-            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Once per wave, hitting a hero that shows on 4 or more cells summons 1 more");
-            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, after a miss: if swapping a cell with the center makes a line, it happens by itself");
-            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, after a miss: if one Nudge would make a line, it happens for free");
-            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave a cell holds a clover. When it is hit, every line through it summons 2 more, then it is gone");
+            C("slot_copycap", "Copycap", Rarity.Uncommon, "Once per wave, on a miss: a row with matching ends becomes a line");
+            C("slot_echo_lantern", "Echo Lantern", Rarity.Uncommon, "Once per wave: hit the same hero twice in a row for +1 hero");
+            C("slot_witch_torch", "Witch's Torch", Rarity.Uncommon, "First hit each wave: all cells outside the line respin");
+            C("slot_chalice", "Chalice of Greed", Rarity.Uncommon, "Each spin that hits saves 100 gold (max 300), paid after the battle");
+            C("slot_gold_tooth", "Gold Tooth", Rarity.Uncommon, "First hit each wave: +1 free spin");
+            C("slot_black_note", "Black Note", Rarity.Rare, "The Joker stays 2 more spins");
+            C("slot_resonant_anvil", "Resonant Anvil", Rarity.Rare, "Once per wave: hit a hero that fills 4+ cells for +1 hero");
+            C("slot_crooked_fang", "Crooked Fang", Rarity.Rare, "Once per wave, on a miss: swaps a cell with the center if that makes a line");
+            C("slot_magic_lamp", "Magic Lamp", Rarity.Rare, "Once per wave, on a miss: a free Nudge if that makes a line");
+            C("slot_clover", "Four-Leaf Clover", Rarity.Rare, "Each wave, a clover marks a cell. First hit through it: +2 heroes per line");
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 free spin each wave");
-            C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, after a miss, an extra Bomb blows up the most common symbol by itself");
-            C("slot_wildcard", "Wildcard", Rarity.Legendary, "The first spin of each wave adds 1 mask to the Joker bar. Lines made with a Joker summon 1 more");
-            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin is golden: its heroes arrive at level 3");
+            C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, on a miss: a free Bomb hits the most common symbol");
+            C("slot_wildcard", "Wildcard", Rarity.Legendary, "First spin each wave: +1 Joker mask. Joker lines give +1 hero");
+            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin summons level 3 heroes");
             C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "+2 free spins each wave");
             // cards that steer the build: which hero grows, many heroes or a few strong ones
-            C("slot_grand_ledger", "Grand Ledger", Rarity.Rare, "Double Ledger on every winning spin, not only the first one. Takes the place of Double Ledger").upgrades = "slot_double_ledger";
-            C("slot_bounty", "Bounty", Rarity.Common, "The first hero you sell each wave gives a free spin");
-            C("slot_blood_oath", "Blood Oath", Rarity.Uncommon, "Sacrificing a hero to one of the same kind gives +2 bonus XP instead of +1");
-            C("slot_rally_horn", "Rally Horn", Rarity.Uncommon, "+1 hero on the field. You can own 2 of these").maxPick = 2;
+            C("slot_grand_ledger", "Grand Ledger", Rarity.Rare, "Every hit: lines clear and new symbols drop until you miss").upgrades = "slot_double_ledger";
+            C("slot_bounty", "Bounty", Rarity.Common, "First hero sold each wave: +1 free spin");
+            C("slot_blood_oath", "Blood Oath", Rarity.Uncommon, "Same-hero sacrifices give +1 extra XP");
+            C("slot_rally_horn", "Rally Horn", Rarity.Uncommon, "Field limit: +1 hero").maxPick = 2;
             C("slot_royal_contract", "Royal Contract", Rarity.Rare, "Pick a hero: its first line each wave summons 2 more");
-            C("slot_lone_champion", "Lone Champion", Rarity.Rare, "2 fewer heroes on the field, but every sacrifice gives +50% XP");
-            C("slot_militia", "Militia", Rarity.Legendary, "New heroes arrive 1 level higher. You can own 2 of these").maxPick = 2;
+            C("slot_lone_champion", "Lone Champion", Rarity.Rare, "Field limit: -2 heroes. Sacrifices give +50% XP");
+            C("slot_militia", "Militia", Rarity.Legendary, "New heroes start 1 level higher").maxPick = 2;
         }
     }
 }

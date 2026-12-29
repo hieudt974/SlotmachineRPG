@@ -68,7 +68,7 @@ def basic():
     put("kind_active", BOLT("#5ae4ff", "#10527c")); put("kind_attack", g(S(arrow_d(16, 44, 36), "#ff9b3d", "#7c2d0c", 9, (0, 0)), 0, 0, 1, -135)); put("kind_passive", S("M0,-42 L36,-28 C38,8 26,30 0,44 C-26,30 -38,8 -36,-28Z", "#7be05a", "#1e6b35", 9, (-8, 0)))
 def foes_h(): return "".join(g(S(P((-14, 14), (-16, -22), (16, 2)), GOLD, GOLD_D, 7), x, -28, 1, 0, x > 0) for x in (-30, 30))
 def flags():
-    em = dict(darkwood=("#5c3fa8", S("M10,-24 C-14,-22 -18,16 10,20 C-4,8 -4,-12 10,-24Z", CREAM, CREAM_D, 5, (0, 0))), desert=("#d9742b", fit(sun(26, 8), 1)), fortress=("#3a62c4", fit(CASTLE, .52)), hideout=("#a8324f", fit(I["swords"], .6)), meadow=("#d8433f", fit(foes.H["thorn_goblin"]["body"](rig_pose()), .2, 0, 14)), mire=("#23858a", fit(anchor(), .2, 0, 14)), redrock=("#a83a2c", fit(flame("#ff8a2b", "#fff3b0", "#7a1a0c"), .72, 0, 12)))
+    em = dict(darkwood=("#5c3fa8", S("M10,-24 C-14,-22 -18,16 10,20 C-4,8 -4,-12 10,-24Z", CREAM, CREAM_D, 5, (0, 0))), desert=("#d9742b", fit(sun(26, 8), 1)), fortress=("#3a62c4", fit(CASTLE, .52)), hideout=("#a8324f", fit(I["swords"], .6)), meadow=("#d8433f", fit(foes.OLD["thorn_goblin"]["body"](rig_pose()), .2, 0, 14)), mire=("#23858a", fit(anchor(), .2, 0, 14)), redrock=("#a83a2c", fit(flame("#ff8a2b", "#fff3b0", "#7a1a0c"), .72, 0, 12)))
     for k, (c, e) in em.items(): put("flag_bg_" + k, S(P((-34, -40), (34, -40), (34, 26), (0, 46), (-34, 26)), c, None, 7, (-7, 0)) + g(e, 0, -6) + S(R(-42, -48, 84, 14, 6), GOLD, GOLD_D, 6, (0, -4)))
 def rig_pose():
     from rig import Pose; return Pose()

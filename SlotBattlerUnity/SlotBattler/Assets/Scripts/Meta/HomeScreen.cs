@@ -5,12 +5,12 @@ using UnityEngine.UI;
 
 namespace SB
 {
-    /// Out-of-battle hub: currency bar, 4 tabs (Summon / Heroes / Campaign / Quests) and the onboarding queue
+    /// Out-of-battle hub: currency bar, 5 tabs (Shop / Heroes / Campaign / Summon / Quests) and the onboarding queue
     /// (feature unlock popups -> guided steps -> daily login).
     /// The frame (bars, tabs) is built once; the page between the bars is rebuilt on every refresh.
     public class HomeScreen : MonoBehaviour
     {
-        public const int TabSummon = 0, TabHeroes = 1, TabCampaign = 2, TabQuests = 3;
+        public const int TabShop = 0, TabHeroes = 1, TabCampaign = 2, TabSummon = 3, TabQuests = 4;      // from left to right, the arrays in BuildFrame have the same order
         const float TopH = 150f, BottomH = 176f;
 
         class Tab
@@ -44,6 +44,7 @@ namespace SB
 
         RectTransform self, pageRoot, tabBar, subBar, topBar;
         readonly FieldSkin.Frame fieldFrame = new FieldSkin.Frame();
+        Button swapBtn;                                   // of Change Team, on the sub bar
         PixelLabel energyLabel, energyTimer, goldLabel, diamondLabel;
         Tab[] tabs;
         float topInset, bottomInset, secTimer;
@@ -144,14 +145,14 @@ namespace SB
             HomeUI.Image(gear.transform, "gear").C(0, 0, 62, 62);
 
             // ---- tab bar: icons and names straight on a plain bar, only the open tab is a plate and stands out above it (UpdateTabs).
-            //      Bar B of ArtSource/toon/homenav_lab.py ----
+            //      Bar B of ArtSource/toon/homenav_lab.py, with five tabs: shop_lab.py ----
             tabBar = HomeUI.Bar(self, "tabBar", BottomH + bottomInset);
             for (int i = 0; i < dividers.Length; i++) dividers[i] = UI.Solid(tabBar, new Color32(69, 77, 140, 255), false, "divider");
-            string[] feats = { "summon", "heroes", null, "quests" };
-            string[] icons = { "key", "helmet", "swords", "scroll" };
-            string[] titles = { "Summon", "Heroes", "Campaign", "Quests" };
-            tabs = new Tab[4];
-            for (int i = 0; i < 4; i++)
+            string[] feats = { null, "heroes", null, "summon", "quests" };
+            string[] icons = { "shop", "helmet", "swords", "key", "scroll" };
+            string[] titles = { "Shop", "Heroes", "Campaign", "Summon", "Quests" };
+            tabs = new Tab[titles.Length];
+            for (int i = 0; i < tabs.Length; i++)
             {
                 int idx = i;
                 var b = HomeUI.Btn(tabBar, "tab", () => OnTab(idx));
@@ -161,7 +162,8 @@ namespace SB
             // Change Team is a sub menu: its bar with Back covers the tabs
             subBar = SubBar.Make(self, bottomInset);
             SubBar.Back(subBar, () => TeamPage.Close(this));
-            HomeUI.Label(subBar, "Change Team", 48, Pal.Yellow).TL(190, 30, 700, 120);
+            swapBtn = HomeUI.Btn(subBar, "fightGreen", () => TeamPage.Swap(this)).TC(0, 28, 460, 126);
+            HomeUI.Label(swapBtn.transform, "SWAP", 62, Color.white).Fill(16, 16, 16, 2);
             subBar.gameObject.SetActive(false);
             flyLayer = UI.Rect(self, "fly").Fill();
             // over the popups: the camp chests come back while the pieces are still in the air
@@ -232,6 +234,7 @@ namespace SB
         {
             switch (i)
             {
+                case TabShop: return false;
                 case TabSummon: return Meta.Unlocked("summon") && Save.D.keySummon > 0;
                 case TabHeroes: return Meta.AnyHeroUpgradable();
                 case TabQuests: return Meta.QuestsHaveClaim();
@@ -239,9 +242,9 @@ namespace SB
             }
         }
 
-        const float TabW = 250f, OpenW = 330f, OpenUp = 26f;      // a closed tab, the open one, how far that stands out above the bar
+        const float TabW = 196f, OpenW = 296f, OpenUp = 26f;      // a closed tab, the open one, how far that stands out above the bar
         static readonly Color32 TabName = new Color32(185, 193, 234, 255);
-        readonly Image[] dividers = new Image[3];
+        readonly Image[] dividers = new Image[4];
 
         /// The tab buttons themselves are never destroyed (the tutorial points at them); only their contents. The icon stays the first child (FlyTarget).
         void UpdateTabs()
@@ -260,21 +263,21 @@ namespace SB
                 if (!t.rt) continue;
                 bool on = i == tab;
                 float x = i * TabW + (i > tab ? OpenW - TabW : 0f);
-                if (on) t.rt.TL(x + 6f, -OpenUp, OpenW - 12f, BottomH + 18f); else t.rt.TL(x, 0, TabW, BottomH);
+                if (on) t.rt.TL(x + 5f, -OpenUp, OpenW - 10f, BottomH + 18f); else t.rt.TL(x, 0, TabW, BottomH);
                 if (t.bg) t.bg.color = on ? Color.white : Color.clear;
                 MetaUi.Clear(t.rt);
                 t.dot = null;
                 if (TabLocked(i))
                 {
-                    HomeUI.Icon(t.rt, t.icon, 0, 74, 104).color = new Color(1f, 1f, 1f, 0.28f);
+                    HomeUI.Icon(t.rt, t.icon, 0, 74, 98).color = new Color(1f, 1f, 1f, 0.28f);
                     UI.Icon(t.rt, "lock", 77).TC(0, 33, 77, 77);
-                    HomeUI.Label(t.rt, "After Camp " + Meta.UnlockCamp(t.feature), 25, TabName).TC(0, 122, 240, 36);
+                    HomeUI.Label(t.rt, "After Camp " + Meta.UnlockCamp(t.feature), 25, TabName).TC(0, 122, TabW, 36);
                 }
                 else
                 {
-                    HomeUI.Icon(t.rt, t.icon, 0, on ? i == TabCampaign ? 36 : 50 : 67, on ? 138 : 104);
-                    HomeUI.Label(t.rt, t.title, on ? 48 : 33, on ? Color.white : (Color)TabName).TC(0, on ? 107 : 119, on ? 300 : 240, on ? 64 : 44);
-                    t.dot = HomeUI.Dot(t.rt, on ? 137 : 62, on ? 10 : 34);
+                    HomeUI.Icon(t.rt, t.icon, 0, on ? i == TabCampaign ? 36 : 50 : 67, on ? 134 : 98);
+                    HomeUI.Label(t.rt, t.title, on ? i == TabCampaign ? 43 : 46 : 31, on ? Color.white : (Color)TabName).TC(0, on ? 107 : 119, on ? OpenW : TabW, on ? 64 : 44);
+                    t.dot = HomeUI.Dot(t.rt, on ? 122 : 56, on ? 10 : 34);
                     t.dot.SetActive(TabHasDot(i));
                 }
             }
@@ -317,6 +320,7 @@ namespace SB
             if (FieldSkin.CampTab(tab)) page.gameObject.AddComponent<FieldSkin>();
             switch (tab)
             {
+                case TabShop: ShopPage.Build(this, page, sz.x, sz.y); break;
                 case TabSummon: SummonPage.Build(this, page, sz.x, sz.y); break;
                 case TabHeroes: HeroesPage.Build(this, page, sz.x, sz.y); break;
                 case TabQuests: QuestsPage.Build(this, page, sz.x, sz.y); break;
@@ -329,6 +333,7 @@ namespace SB
                 c.anchoredPosition = new Vector2(c.anchoredPosition.x, keep);
             }
             bool team = tab == TabHeroes && TeamPage.IsOpen;                      // after the page: building it can close Change Team
+            swapBtn.image.sprite = HomeUI.Get(TeamPage.Swapping ? "fightGrey" : "fightGreen");
             subBar.gameObject.SetActive(team); tabBar.gameObject.SetActive(!team);      // the open tab would stand out above the sub bar
             ApplyTutorial();
         }
@@ -568,16 +573,11 @@ namespace SB
             home.patrolDot = HomeUI.Dot(patrol.transform, 54, 26);
             home.patrolDot.SetActive(Meta.PatrolWorthClaiming());
 
-            // ---- browse arrows ----
-            if (camp > 1)
+            // ---- browse arrows, beside the name: always at the same place, so that several taps in a row work ----
+            if (cur > 1)
             {
-                var l = ArrowBtn(box, true, () => home.SetViewCamp(camp - 1));
-                l.TL(16, 324, 114, 120);
-            }
-            if (camp < cur)
-            {
-                var r = ArrowBtn(box, false, () => home.SetViewCamp(camp + 1));
-                r.TR(16, 324, 114, 120);
+                ArrowBtn(box, true, camp > 1, () => home.SetViewCamp(camp - 1));
+                ArrowBtn(box, false, camp < cur, () => home.SetViewCamp(camp + 1));
             }
 
             // ---- fight: the current camp, or any cleared one again ----
@@ -711,12 +711,14 @@ namespace SB
             return b;
         }
 
-        static Button ArrowBtn(Transform parent, bool left, Action onClick)
+        /// A small arrow without a plate, faint when there is no camp on that side. Easier to hit than it looks; it ends where Check-in and Enemies begin.
+        static void ArrowBtn(Transform parent, bool left, bool on, Action onClick)
         {
-            var b = HomeUI.Btn(parent, "yellow", onClick);
-            var arrow = HomeUI.Image(b.transform, "arrow").C(0, 2, 68, 68);
-            if (left) arrow.transform.localScale = new Vector3(-1, 1, 1);
-            return b;
+            var b = HomeUI.Btn(parent, "inset", onClick).TC(left ? -322 : 322, 70, 108, 120);
+            b.name = left ? "prevCamp" : "nextCamp"; b.image.color = Color.clear; b.interactable = on;
+            var arrow = HomeUI.Image(b.transform, "chevron").C(0, 0, 84, 84);
+            arrow.transform.localScale = new Vector3(left ? -1 : 1, 1, 1);
+            if (!on) arrow.color = new Color(1f, 1f, 1f, 0.35f);
         }
     }
 }

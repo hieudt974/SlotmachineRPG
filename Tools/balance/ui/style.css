@@ -119,6 +119,13 @@ select { width: 100%; background: var(--ink); border: 1px solid var(--line); bor
 .ws tbody button { width: 36px; padding: 2px 0; background: none; border-color: transparent; color: var(--light); font: 700 14px Game, serif; } .ws .Elite button { color: var(--orange); } .ws .Boss button { color: var(--red); }
 .ws .on button { background: var(--yellow); color: var(--ink); } .ws tfoot > tr > * { padding-top: 9px; } .ws tfoot th { font-size: 12px; }
 
+.grow { --mon: #3b9fd1; --big: #e07a3c; margin-bottom: 24px; } .grow h3 { margin-top: 12px; }
+.grow .key { display: flex; gap: 18px; margin-top: 6px; font-size: 12px; } .grow .key i { display: inline-block; width: 16px; height: 2px; margin-right: 7px; vertical-align: 4px; } .grow .key .g-mon i { background: var(--mon); } .grow .key .g-big i { background: var(--big); }
+.grow svg { display: block; width: 100%; margin-top: 4px; } .grow text { font-size: 11px; fill: var(--grey); } .grow text.end { fill: #fff; font-weight: 600; font-size: 12px; } .grow text.Elite { fill: var(--orange); } .grow text.Boss { fill: var(--red); } .grow text.on { fill: var(--yellow); font-weight: 700; }
+.grow .grid { stroke: var(--line); stroke-width: 1; opacity: .6; } .grow .one { stroke: var(--steel); stroke-width: 1; }
+.grow polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .grow polyline.g-mon { stroke: var(--mon); } .grow polyline.g-big { stroke: var(--big); } .grow circle { fill: var(--big); stroke: var(--navy); stroke-width: 2; }
+.grow rect { fill: transparent; cursor: pointer; } .grow rect:hover { fill: rgba(255, 255, 255, .08); }
+
 #monsters { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 28px 0; }
 #monsters .intro { position: sticky; left: 0; padding: 16px 0 6px 20px; width: fit-content; } #monsters .note { margin-top: 2px; }
 .mon { min-width: 1360px; border-collapse: separate; border-spacing: 0; }
