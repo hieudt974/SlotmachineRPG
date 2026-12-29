@@ -179,17 +179,6 @@ public static class RulesTest
         Check("hearts: the last heart ends the battle at once", sim.finished && !sim.won && run.hearts == 0 && sim.leaked < sim.totalEnemies);
         run.wave = run.camp.waves; run.hearts = 1; sim = Fight(run, true); run.WinBattle(sim.time);
         Check("hearts: the last wave won clears the camp", sim.won && !run.Lost(sim.overrun) && run.wavesCleared == run.camp.waves);
-
-        // a runner that slips past heroes who win the fight
-        var camp = Db.Camp(1); var plan = camp.plan;
-        try
-        {
-            camp.plan = new List<List<List<EnemyDef>>> { new List<List<EnemyDef>> { new List<EnemyDef> { Db.Enemy("mon_band_looter"), Db.Enemy("mon_band_looter") } } };
-            run = NewRun("H_KNIGHT", 22); run.wave = 1; sim = new BattleSim(run); sim.onSpawn = u => { if (!u.isHero) u.maxHp = u.hp = 1e9f; };
-            for (int i = 0; i < 6000 && !sim.finished; i++) sim.Step(0.05f);
-            Check("hearts: runners past living heroes cost nothing", sim.finished && sim.won && !sim.overrun && sim.leaked == 2 && run.hearts == 3);
-        }
-        finally { camp.plan = plan; }
     }
 
     /// Heroes run at the monsters the moment these appear, on a normal and on a tall screen, and do not stop on the way before the fight or the line.
@@ -330,14 +319,14 @@ public static class RulesTest
         }
         Check("trait: ghosts dodge about 40% of basic attacks", miss > 120 && miss < 200);
 
-        // whole battles: a runner reaches the wall, a bomber dies on contact, a stump leaves two sprouts, the dead rise for Morrow
-        var run = NewRun("H_HOOK", 7);
-        var sim = new BattleSim(run, true); var rat = sim.SpawnTest(Db.Enemy("mon_band_looter"), new UnityEngine.Vector2(4.5f, 9f)); rat.baseHp = rat.maxHp = rat.hp = 1e7f;
-        for (int i = 0; i < 400 && !rat.dead; i++) sim.Step(0.05f);
-        Check("trait: a runner goes for the wall", rat.dead && sim.leaked == 1);
-        run = NewRun("H_KNIGHT", 8); sim = new BattleSim(run, true); var bomb = sim.SpawnTest(Db.Enemy("mon_fort_sapper"), new UnityEngine.Vector2(0, 7f)); bomb.baseHp = bomb.maxHp = bomb.hp = 1e7f; float before = sim.heroes[0].hp;
-        for (int i = 0; i < 300 && !bomb.dead; i++) sim.Step(0.05f);
-        Check("trait: a bomber blows itself up", bomb.dead && sim.killed == 1 && sim.heroes[0].hp < before);
+        // whole battles: a bomber dies on contact, a stump leaves two sprouts, the dead rise for Morrow
+        RunState run; BattleSim sim;
+        foreach (var id in new[] { "mon_fort_sapper", "mon_band_looter" })
+        {   // out of the corner: it goes for the hero, not for the wall
+            run = NewRun("H_KNIGHT", 8); sim = new BattleSim(run, true); var bomb = sim.SpawnTest(Db.Enemy(id), new UnityEngine.Vector2(4.5f, 9f)); bomb.baseHp = bomb.maxHp = bomb.hp = 1e7f; float before = sim.heroes[0].hp;
+            for (int i = 0; i < 400 && !bomb.dead; i++) sim.Step(0.05f);
+            Check("trait: a bomber blows itself up next to a hero (" + id + ")", bomb.dead && sim.killed == 1 && sim.leaked == 0 && sim.heroes[0].hp < before);
+        }
         run = NewRun("H_NECRO", 9); sim = new BattleSim(run, true); sim.Step(0.05f);
         Check("summon: Morrow starts alone", sim.heroes.Count == 1);
         for (int k = 0; k < 3; k++) { var st = sim.SpawnTest(Db.Enemy("mon_howl_stump"), new UnityEngine.Vector2(k, 9f)); st.spawnT = 0; sim.Damage(sim.heroes[0], st, 1e8f, DmgKind.True); }
@@ -435,7 +424,7 @@ public static class RulesTest
         {
             var rw = new RunState(Db.Camp(3), new List<string>(Db.StarterDeck), 7) { gold = 9999, paidSpinsThisWave = n, spinDiscount = 25 };
             int before = rw.gold; rw.PaySpin();
-            Check("cards: Rewind Clock takes 25 gold off one spin", before - rw.gold == 75 + 50 * n && rw.SpinCost == Db.SpinCostAt(n + 1));
+            Check("cards: Rewind Clock takes 25 gold off one spin", before - rw.gold == Db.SpinCostAt(n) - 25 && rw.SpinCost == Db.SpinCostAt(n + 1));
         }
         int[] price = { 2, 3, 5, 8 };
         foreach (var c in Db.Cards)
@@ -752,17 +741,22 @@ public static class RulesTest
         }
         string Lines(SlotStep st) { var l = new List<string>(); foreach (var h in st.hits) l.Add(h.line.ToString()); return string.Join(",", l.ToArray()); }
 
+        // the new symbol on top is given: 0 to 4 = a hero
+        SlotStep Push(SlotMachine m, int col, int top) { m.script = new SlotScript(); m.script.symbols.Enqueue(top); return m.Nudge(col)[0]; }
+
         var slot = Board(0, 0, 2,  1, 0, 0,  0, 0, 2);
-        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(slot.Nudge(0)[0]) == "1,4");
+        Check("repay: a nudge makes row 2, column 2 pays with it", Lines(Push(slot, 0, 0)) == "1,4");
         Check("repay: the hint sees that row 2 can pay again", slot.hintValid && slot.hintIndex == 0);
-        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(slot.Nudge(0)[0]) == "4");
+        Check("repay: the same hero sliding into row 2 pays it again, column 2 does not", Lines(Push(slot, 0, 3)) == "4");
         Check("repay: paid cells are dimmed", slot.marked[3] && slot.marked[4] && slot.marked[5] && !slot.marked[6]);
-        slot.Nudge(0);
-        Check("repay: the same three symbols back on the row do not pay", Lines(slot.Nudge(0)[0]) == "");
+        Check("repay: a push elsewhere leaves the paid column alone", Lines(Push(slot, 0, 3)) == "" && slot.marked[1] && slot.marked[7]);
 
         slot = Board(0, 1, 2,  0, 2, 1,  0, 1, 2);
-        slot.Nudge(1);
-        Check("repay: a full column pushed around does not pay again", Lines(slot.Nudge(0)[0]) == "");
+        Push(slot, 1, 3);
+        Check("repay: a full column pushed with another hero on top does not pay", Lines(Push(slot, 0, 4)) == "");
+        slot = Board(0, 1, 2,  0, 2, 1,  0, 1, 2);
+        Push(slot, 1, 3);
+        Check("repay: a full column with a new symbol of the same hero on top pays again", Lines(Push(slot, 0, 0)) == "0");
     }
 
     static RunState CardRun(string cards, int camp = 3)
@@ -816,10 +810,23 @@ public static class RulesTest
 
     static void ManualNudge()
     {
-        int[] push = { 0, 0, 1, 3, 4, 2, 2, 1, 0 };      // the right column one down makes the top row
+        int[] push = { 1, 2, 3, 3, 4, 0, 0, 0, 1 };      // the right column one down makes the bottom row, whatever comes in on top
         var run = CardRun(""); run.nudgeCharges = 1;
         Check("nudge: the machine never pushes by itself", Spin(run, push).Count == 1 && run.nudgeCharges == 1 && run.slot.hintValid);
+        var lit = run.slot.HintCells(); bool three = true; for (int i = 0; i < 9; i++) three &= lit[i] == (i == 5 || i == 6 || i == 7);
+        Check("nudge: the hint lights the three symbols of the coming line where they lie now", three);
         Check("nudge: the push of the player pays and counts as a hit", Total(run.slot.Nudge(2)) == 1 && run.hitsThisWave == 1);
+        run.wave++; run.BeginWave(); bool waits = run.slot.hasBoard && run.nudgeCharges == 1 && !run.NudgeReady; Spin(run, push);
+        Check("nudge: waits for the first spin of a new wave", waits && run.NudgeReady);
+        Check("nudge: no hint for a symbol that would have to come back on top", Spin(run, 0, 1, 0, 3, 4, 2, 2, 0, 1).Count == 1 && !run.slot.hintValid);
+        bool near = true;
+        for (int seed = 0; seed < 500; seed++)
+        {
+            var lesson = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), seed) { tutorial = true }; lesson.wave = 2; lesson.BeginWave();
+            lesson.slot.forceNext = SlotForce.NudgeBoard; var made = lesson.slot.Spin();
+            near &= Total(made) == 0 && lesson.slot.hintValid && Total(lesson.slot.Nudge(lesson.slot.hintIndex)) > 0;
+        }
+        Check("nudge: the board of the lesson misses, and the push of the hinted column always pays", near);
         run = CardRun("slot_magic_lamp"); run.nudgeCharges = 1; var st = Spin(run, push);
         Check("cards: Magic Lamp nudges once per wave for free", st.Count == 2 && st[1].card == "slot_magic_lamp" && run.nudgeCharges == 1 && Spin(run, push).Count == 1);
         run = CardRun("slot_powder_keg"); run.nudgeCharges = 1;
@@ -891,8 +898,13 @@ public static class RulesTest
         // heroes
         run = CardRun("slot_royal_contract"); run.contractHero = 4;
         Check("cards: Royal Contract gives +2 to the first line of its hero", Total(Spin(run, Row0)) == 1 && Total(Spin(run, Row4)) == 3 && Total(Spin(run, Row4)) == 1);
-        Check("cards: Militia +1 level each, on golden spins too", Spin(CardRun("slot_militia"), Row0)[0].hits[0].level == 2 && Spin(CardRun("slot_militia slot_militia"), Row0)[0].hits[0].level == 3);
-        run = CardRun("slot_militia slot_golden_lever"); run.slot.spinsThisRun = 4; Check("cards: Militia +1 level each, on golden spins too", Spin(run, Row0)[0].hits[0].level == 4);
+        Check("cards: Militia +1 level each", Spin(CardRun("slot_militia"), Row0)[0].hits[0].level == 2 && Spin(CardRun("slot_militia slot_militia"), Row0)[0].hits[0].level == 3);
+        run = CardRun("slot_militia slot_golden_lever"); run.leverLines = 4; Check("cards: Militia +1 level on golden lines too", Spin(run, Row0)[0].hits[0].level == 4);
+        run = CardRun("slot_golden_lever"); string levels = "";
+        for (int i = 0; i < 11; i++) { Spin(run, NoLine); if (i == 6) { run.wave++; run.BeginWave(); } levels += Spin(run, Row0)[0].hits[0].level; }
+        Check("cards: Golden Lever, every 5th line, misses do not count and a new wave does not reset it", levels == "11113111131");
+        run = CardRun("slot_golden_lever"); run.leverLines = 3; var gl = Spin(run, 0, 0, 0, 1, 1, 1, 4, 4, 4)[0].hits;
+        Check("cards: Golden Lever, only one of three lines is golden", gl.Count == 3 && gl[0].level == 1 && gl[1].level == 3 && gl[2].level == 1 && run.leverLines == 1);
         Check("cards: Rally Horn and Lone Champion change the limit", CardRun("").unitLimit == 6 && CardRun("slot_rally_horn slot_rally_horn").unitLimit == 8 && CardRun("slot_lone_champion").unitLimit == 4 && CardRun("slot_lone_champion slot_rally_horn").unitLimit == 5);
         int Fed(string cards, int kind, int times) { var r = CardRun(cards); var t = r.PlaceNew(0); for (int i = 0; i < times; i++) { var v = r.PlaceNew(kind); int say = r.XpAfter(v, t); r.Absorb(v, t); Check("cards: the preview of a sacrifice is right", say == t.xp); } return t.xp - 1; }
         Check("cards: Blood Oath makes the twin bonus 2", Fed("", 0, 4) == 4 * (1 + Db.SameHeroBonus) && Fed("slot_blood_oath", 0, 4) == 4 * (2 + Db.SameHeroBonus) && Fed("slot_blood_oath", 1, 4) == 4);
@@ -1010,6 +1022,7 @@ public static class RulesTest
     {
         StatConfig.HeadlessDir = "../../../SlotBattlerUnity/SlotBattler/Assets/Resources/Config";      // the tools run in Tools/dev/build
         Save.persist = false; Sfx.mute = true; Save.Load();
+        int fresh = 0; bool IsNew(int top, int old) => top != old;
         for (int seed = 0; seed < 3000; seed++)
         {
             var run = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), seed);
@@ -1020,8 +1033,8 @@ public static class RulesTest
                 int paid = 0, left = run.gold;
                 while (left >= Db.SpinCostAt(paid)) left -= Db.SpinCostAt(paid++);
                 Check("gold: the first wave pays for exactly 3 spins", paid == 3 && left == 0);
-                int[] price = { 100, 150, 200, 250, 300, 400, 500, 600 };
-                for (int n = 0; n < price.Length; n++) Check("gold: +50 per spin, +100 from the 6th on", Db.SpinCostAt(n) == price[n]);
+                int[] price = { 100, 150, 200, 250, 350, 450, 600, 800, 1000, 1200, 1400 };
+                for (int n = 0; n < price.Length; n++) Check("gold: the price of every spin of a wave, +200 past the end of the list", Db.SpinCostAt(n) == price[n]);
             }
             Check("bomb: locked before camp 3", run.bombCharges == 0 && !run.BombUnlocked);
             if (seed < 300)
@@ -1044,11 +1057,13 @@ public static class RulesTest
             Check("nudge: a spin does not use it", pushed == 0 && run.nudgeCharges == 1);
 
             var a = (int[])slot.board.Clone();
-            int col = seed % 3; slot.jokerSpins = 0;
+            bool sure = slot.hintValid; int col = sure ? slot.hintIndex : seed % 3; slot.jokerSpins = 0;
             var st = slot.Push(col);
             bool ok = true;
-            for (int i = 0; i < 9; i++) ok &= st.board[i] == (i % 3 == col ? a[(i + 6) % 9] : a[i]);
-            Check("nudge: only that column moves, 1 cell down", ok);
+            for (int i = 0; i < 9; i++) ok &= i == col ? st.board[i] >= 0 && st.board[i] != SlotMachine.Joker : st.board[i] == (i % 3 == col ? a[i - 3] : a[i]);
+            Check("nudge: only that column moves, 1 cell down, a new symbol on top", ok);
+            Check("nudge: a hinted push always pays", !sure || st.hits.Count > 0);
+            if (IsNew(st.board[col], a[6 + col])) fresh++;
 
             a = (int[])slot.board.Clone();
             int sym = a[seed % 9];
@@ -1095,6 +1110,7 @@ public static class RulesTest
             int picks = 0; while (t.NeedsPick) { var o = run.PickOptions(t); Check("evolve: 2 different skills to choose from", o.Length == 2 && o[0].id != o[1].id); run.Pick(t, seed % 2); picks++; }
             Check("evolve: picks = form - 1", picks == t.Form - 1 && run.SkillsOf(t).Count == picks);
         }
+        Check("nudge: the symbol on top is random, not the one from the bottom", Math.Abs(fresh / 3000f - 0.8f) < 0.05f);
         for (int l = 2; l <= Db.MaxLevel; l++)
         {
             var tr = new RunState(Db.Camp(1), new List<string>(Db.StarterDeck), 1); var hero = tr.PlaceNew(0); int fed = 0, twin = Db.XpFor(1) + Db.SameHeroBonus;

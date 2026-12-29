@@ -51,7 +51,9 @@ namespace SB
         Button speedBtn;
         float camBottom;
 
-        float BattleScale => (Save.D.speed2 && Meta.Unlocked("speed2") ? 2f : 1f) * Game.DevSpeed;
+        float BattleScale => (Meta.Unlocked("speed2") ? SpeedPick : 1) * Game.DevSpeed;
+        /// The speed button goes x1, x2, x4, x1. x4 is there for quick tests.
+        static int SpeedPick => !Save.D.speed2 ? 1 : Save.D.speed4 ? 4 : 2;
         public float ReadyBottom => Db.WallY - 0.4f - (PanelH + Game.I.SafeBottom) * Game.I.TilesPerUnit;
         /// The wall stands on the lower edge of the screen, above the gesture bar.
         public float BattleBottom => Db.WallY - 0.25f - Game.I.SafeBottom * Game.I.TilesPerUnit;
@@ -234,7 +236,7 @@ namespace SB
             if (speedBtn)
             {
                 speedBtn.gameObject.SetActive(Meta.Unlocked("speed2"));
-                speedBtn.SetText(Save.D.speed2 ? "x2" : "x1");
+                speedBtn.SetText("x" + SpeedPick);
                 speedBtn.image.sprite = FieldSkin.Panel(Save.D.speed2 ? "btn_yellow" : "btn_grey");
             }
         }
@@ -289,7 +291,8 @@ namespace SB
 
         void ToggleSpeed()
         {
-            Save.D.speed2 = !Save.D.speed2; Save.Write();
+            int next = SpeedPick == 1 ? 2 : SpeedPick == 2 ? 4 : 1;
+            Save.D.speed2 = next > 1; Save.D.speed4 = next == 4; Save.Write();
             if (phase == RunPhase.Battle) Time.timeScale = BattleScale;
             RefreshHud();
         }
@@ -382,7 +385,6 @@ namespace SB
                 if (disposed || phase != RunPhase.Busy) return;      // the run ended from the pause menu
                 phase = RunPhase.Battle;
                 Time.timeScale = BattleScale;
-                TutorialOnBattle();
             });
         }
 
@@ -397,7 +399,7 @@ namespace SB
         {
             if (disposed) return;
             float dt = Time.deltaTime;
-            TickEvolve(); StepMasks();
+            TickEvolve(); StepMasks(); StepHint();
             // the marks of the zone fade in and out
             float glow = dragging ? 1f : 0f;
             if (!Mathf.Approximately(marksGlow, glow)) ShowZone(Mathf.MoveTowards(marksGlow, glow, Time.unscaledDeltaTime * 6f));

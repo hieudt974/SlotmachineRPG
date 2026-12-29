@@ -4,5 +4,5 @@ camp,name,enemy_hp,enemy_atk,enemy_armor,hero_hp,hero_atk,hero_armor
 3,Sunken Sands,1.5,1.5,1,1,1,1
 4,Red Rock Hills,2.5,2.5,1,1,1,1
 5,Howling Woods,3.5,3.5,1,1,1,1
-6,Bandit Hideout,4,4,1,1,1,1
-7,Giant's Fortress,4.5,4.5,1,1,1,1
+6,Bandit Hideout,5,5,1,1,1,1
+7,Giant's Fortress,7,7,1,1,1,1

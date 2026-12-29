@@ -22,7 +22,7 @@ namespace SB
             }
             return Time.realtimeSinceStartup - botOverlayAt >= seconds;
         }
-        bool botMoved, botLesson; float botLessonT;
+        bool botMoved, botLesson; float botLessonT; int botTwin;
         AutoPlay botAp;      // set while AutoPlay drives the run (screenshots of slot effects)
 
         Vector2 BotScreen(Vector2 world) => Game.I.cam.WorldToScreenPoint(world + new Vector2(0, 0.6f));
@@ -42,11 +42,15 @@ namespace SB
             botAp.ShotOnce(shot);
         }
 
-        /// Taps the speed button: a new profile must be able to switch to x2 in camp 1.
+        /// Taps the speed button around, x1 to x2, x4, x1 and x2 again: a new profile must be able to do it in camp 1.
         public bool BotSpeedCheck()
         {
-            speedBtn.onClick.Invoke();
-            return Save.D.speed2 && BattleScale == 2f * Game.DevSpeed && speedBtn.LabelOf().text == "x2";
+            foreach (int want in new[] { 2, 4, 1, 2 })
+            {
+                speedBtn.onClick.Invoke();
+                if (BattleScale != want * Game.DevSpeed || speedBtn.LabelOf().text != "x" + want) return false;
+            }
+            return true;
         }
 
         /// The WIN WAVE and WIN CAMP cheats of the pause menu, on camp 1. True when the check is over.
@@ -163,6 +167,7 @@ namespace SB
         {
             if (!run.slot.hasBoard || bombMode) return;
             bool want = run.spinsThisWave == 0;
+            if (want && (arrowBtn[0].interactable || arrowBtn[1].interactable || arrowBtn[2].interactable || hintCol >= 0)) { ap.Log("wave " + run.wave + ": the Nudge works before the first spin FAILED"); AutoPlay.Errors++; }
             if (want && run.BombUnlocked)
             {   // no Bomb on the symbols of the last wave
                 bombTool.onClick.Invoke();
@@ -254,6 +259,29 @@ namespace SB
                         ap.ShotOnce(tag + "_lesson_c");
                         return;
                     }
+                    // the second half of the lesson: another hero is refused, one of the same kind is taken
+                    if (tutStep == TutTwin && Tutorial.Active)
+                    {
+                        if (botTwin == 0) { botTwin = 1; botLessonT = Time.realtimeSinceStartup; }
+                        if (Time.realtimeSinceStartup - botLessonT < 1.2f) return;
+                        ap.ShotOnce(tag + "_lesson_twin");
+                        var pair = LessonPair(botTwin == 2); int n = run.units.Count;
+                        if (botTwin == 1)
+                        {
+                            botTwin = 2; botLessonT = Time.realtimeSinceStartup;
+                            if (pair == null) return;
+                            BotDrag(BotScreen(pair.Value.victim.pos), BotScreen(pair.Value.keep.pos), tag + "_lesson_twin_wrong");
+                            bool kept = run.units.Count == n && tutStep == TutTwin && Tutorial.Active;
+                            ap.Log("twin lesson refuses another hero: " + (kept ? "ok" : "FAILED")); if (!kept) AutoPlay.Errors++;
+                            return;
+                        }
+                        int all = pair.Value.keep.xp + pair.Value.victim.xp + run.TwinBonus; var stays = pair.Value.keep;
+                        BotDrag(BotScreen(pair.Value.victim.pos), BotScreen(stays.pos), tag + "_lesson_twin_drag");
+                        bool fed = run.units.Count == n - 1 && stays.xp == all && tutTwinDone;
+                        ap.Log("twin lesson takes the same hero: " + (fed ? "ok" : "FAILED")); if (!fed) AutoPlay.Errors++;
+                        ap.ShotOnce(tag + "_lesson_twin_done");
+                        return;
+                    }
                     // feed: twins at once, anybody when the field is full
                     if (run.units.Count > 1 && (tutStep == TutMerge || !Tutorial.Active))
                     {
@@ -291,8 +319,8 @@ namespace SB
                     }
                     if (free && slot.hasBoard)
                     {
-                        if (slot.hintValid && run.nudgeCharges > 0) { arrowBtn[slot.hintIndex].onClick.Invoke(); ap.ShotOnce(tag + "_nudge"); return; }
-                        if (run.bombCharges > 0 && !run.CanAffordSpin) { bombTool.onClick.Invoke(); ap.ShotOnce(tag + "_bomb_mode"); return; }
+                        if (slot.hintValid && run.NudgeReady) { arrowBtn[slot.hintIndex].onClick.Invoke(); ap.ShotOnce(tag + "_nudge"); return; }
+                        if (run.BombReady && !run.CanAffordSpin) { bombTool.onClick.Invoke(); ap.ShotOnce(tag + "_bomb_mode"); return; }
                     }
                     if (run.CanAffordSpin && !run.OverLimit) { spinBtn.onClick.Invoke(); return; }
                     if (botShotWave != run.wave && (run.wave <= 3 || run.wave % 5 == 0)) { botShotWave = run.wave; ap.Shot("run" + run.camp.index + "_w" + run.wave + "_ready_end"); }

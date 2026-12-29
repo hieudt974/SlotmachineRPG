@@ -11,7 +11,7 @@ namespace SB
         public LabDo what;
         public int arg;                 // Nudge: column. Bomb: cell
         public string[] boards = { };   // what the reels show: the spin, then every full respin ("012/340/123", J = Joker, M = mask)
-        public string symbols = "";     // what drops in or is spun again cell by cell (Witch's Torch, Double Ledger, Bomb)
+        public string symbols = "";     // what drops in or is spun again cell by cell (Witch's Torch, Double Ledger, Bomb, the top of a Nudge)
 
         static int Sym(char c) => c == 'J' ? SlotMachine.Joker : c == 'M' ? SlotMachine.Mask : c - '0';
         public SlotScript Script()
@@ -82,7 +82,7 @@ namespace SB
 
         // boards used more than once
         const string Miss1 = "012/340/123", Miss2 = "120/304/241", RowTop = "000/123/241", RowMid = "123/000/241",
-            JokerRow = "124/0J0/342", OneNudge = "001/342/210", CherryMiss = "012/340/124";
+            JokerRow = "124/0J0/342", OneNudge = "123/340/001", CherryMiss = "012/340/124";
 
         static List<LabCase> all;
         public static List<LabCase> All { get { if (all == null) { all = new List<LabCase>(); Build(); } return all; } }
@@ -107,19 +107,20 @@ namespace SB
             Add("", "1 line", "Beam along the row, one hero flies out", 1, "", null, Spin(RowTop));
             Add("", "2 lines", "Banner, then one beam after the other", 2, "", null, Spin("000/123/444"));
             Add("", "Full board", "All 8 lines of one hero. The field goes over its limit: SPIN turns to FULL", 8, "", null, Spin("000/000/000"));
-            Add("", "Nudge makes a line", "The arrow of the right column pops, then the push", 1, "", null, Spin(OneNudge), Nudge(2));
-            Add("", "Nudge without a line", "The column moves, nothing lights up", 0, "", null, Spin(Miss1), Nudge(0));
+            Add("", "Nudge makes a line", "The arrow of the right column pops, then the push: the bottom symbol leaves, a new one comes in on top", 1, "", null, Spin(OneNudge), Nudge(2, "4"));
+            Add("", "Nudge without a line", "The column moves, nothing lights up", 0, "", null, Spin(Miss1), Nudge(0, "4"));
+            Add("", "Nudge, lucky symbol", "The new symbol on top makes the row", 1, "", null, Spin("100/342/214"), Nudge(0, "0"));
             Add("", "Bomb", "Target rims, explosions, the rest falls, a new line", 1, "", null, Spin(Miss1), Bomb(0, "11"));
 
-            Add("", "Nudge next to a line", "The paid column stays as it is, only the new row pays", 2, "", null, Spin("031/020/004"), Nudge(2));
-            Add("", "Nudge brings a line back", "The first push breaks the row, the second one makes it again with another symbol: it pays again", 2, "", r => r.nudgeCharges = 2, Spin("000/023/241"), Nudge(0), Nudge(0));
+            Add("", "Nudge next to a line", "The paid column stays as it is, only the new row pays", 2, "", null, Spin("031/020/004"), Nudge(2, "4"));
+            Add("", "Nudge brings a line back", "The first push breaks the row, the second one brings the same hero in on top: it pays again", 2, "", r => r.nudgeCharges = 2, Spin("000/023/241"), Nudge(0, "4"), Nudge(0, "0"));
 
             // the Joker's bar
             Add("", "Masks", "Three of them make no line, each one flies into the bar", 0, "", null, Spin("MMM/342/214"));
             Add("", "Masks and a line", "The hero lands while the mask is on its way", 1, "", r => r.masks = 3, Spin("000/12M/241"));
             Add("", "Bar full, no line", "He jumps into the center and stays for 3 spins, counting down", 3, "", r => r.masks = r.slot.MaskNeed - 1, Spin("012/340/12M"), Spin("120/303/410"), Spin("120/404/313"), Spin("010/124/230"), Spin(Miss1));
             Add("", "Bar full, line at once", "He makes a line where he lands, then one more with the next spin", 2, "", r => r.masks = r.slot.MaskNeed - 1, Spin("012/M40/130"), Spin("120/303/410"));
-            Add("", "Joker held: Nudge", "The middle arrow is off, the left column is pushed into a line", 1, "", r => r.masks = r.slot.MaskNeed - 1, Spin("341/02M/120"), Nudge(0));
+            Add("", "Joker held: Nudge", "The middle arrow is off, the left column is pushed into a line", 1, "", r => r.masks = r.slot.MaskNeed - 1, Spin("341/12M/020"), Nudge(0, "4"));
             Add("", "Joker held: Bomb", "He stays where he is, the others fall past him into a line", 1, "", r => r.masks = r.slot.MaskNeed - 1, Spin("012/340/12M"), Bomb(1, "33"));
 
             // Common
@@ -128,7 +129,7 @@ namespace SB
             One("slot_double_ledger", "new line", "The paid cells burst, the drop hits, bursts too, then misses", 2, 2, null, SpinDrop(RowTop, "444" + "341"));
             One("slot_double_ledger", "long chain", "3 drops hit in a row, the first with the same hero again", 4, 4, null, SpinDrop(RowTop, "000" + "444" + "000" + "341"));
             One("slot_double_ledger", "once per wave", "Only the first winning spin drops, the second one does not", 2, 1, null, SpinDrop(RowTop, "341"), Spin(RowTop));
-            One("slot_double_ledger", "after a Nudge", "The Nudge makes the first line of the wave: its cells burst too", 1, 1, null, Spin(OneNudge), Nudge(2, "341"));
+            One("slot_double_ledger", "after a Nudge", "The Nudge makes the first line of the wave: its cells burst too", 1, 1, null, Spin(OneNudge), Nudge(2, "4" + "021"));
             One("slot_double_ledger", "after a Bomb", "The Bomb makes the first line of the wave: its cells burst too", 1, 1, null, Spin(Miss1), Bomb(0, "11" + "304"));
             One("slot_double_ledger", "no new line", "The paid cells burst, the drop misses", 1, 1, null, SpinDrop(RowTop, "341"));
             One("slot_ban_stamp", "", "New wave: the popup asks for a hero (picks by itself), then a spin", 1, 0, null, Do(LabDo.Wave), Spin("000/123/231"));
@@ -173,13 +174,14 @@ namespace SB
 
             // Legendary
             One("slot_wildcard", "", "First spin: 1 mask into the bar. A line with a Joker summons 2", 2, 0, r => r.slot.jokerSpins = 1, Spin(JokerRow));
-            One("slot_golden_lever", "", "5th spin: golden banner, the hero arrives at level 3", 1, 0, r => r.slot.spinsThisRun = 4, Spin(RowTop));
+            One("slot_golden_lever", "", "5th winning line: golden banner, the hero arrives at level 3. The next one is level 1 again", 2, 0, r => r.leverLines = 4, Spin(RowTop), Spin(RowTop));
+            One("slot_golden_lever", "2 lines", "Only the first line is the 5th one: a level 3 hero, then a level 1 hero", 2, 0, r => r.leverLines = 4, Spin("000/123/444"));
             One("slot_golden_crest", "", "New wave: the first two spins are free", 1, 0, null, Do(LabDo.Wave), Spin(RowTop), Spin(Miss1));
 
             // cards that steer the build
             One("slot_grand_ledger", "", "Every winning spin drops, not only the first one", 2, 2, null, SpinDrop(RowTop, "341"), SpinDrop(RowTop, "341"));
             One("slot_bounty", "", "The first sale turns SPIN to FREE, the second one does not add another", 1, 0, null, Spin("000/123/444"), Do(LabDo.Sell), Spin(RowTop), Do(LabDo.Sell));
-            One("slot_blood_oath", "", "Sacrifice to a hero of the same kind: +3 XP, TWIN +2", 1, 0, null, Spin("000/123/000"), Do(LabDo.Feed));
+            One("slot_blood_oath", "", "Sacrifice to a hero of the same kind: SAME HERO +3 XP", 1, 0, null, Spin("000/123/000"), Do(LabDo.Feed));
             One("slot_rally_horn", "", "The field takes 7 heroes, the counter shows it", 1, 0, null, Spin(RowTop));
             One("slot_royal_contract", "", "Pick a hero (the last one by itself): its first line summons 3, the next one 1", 4, 0, null, Do(LabDo.Contract), Spin("444/123/201"), Spin("444/123/201"));
             One("slot_lone_champion", "", "The field takes 4 heroes. Two sacrifices of 2 XP each give 6 in all", 1, 0, null, Spin("000/123/000"), Spin(RowTop), Do(LabDo.Feed), Do(LabDo.Feed));
@@ -191,7 +193,7 @@ namespace SB
             Add("slot_magic_lamp slot_twisted_bell", "Mix: Bell and Lamp", "The Bell misses, the Lamp pushes a column", 1, "slot_twisted_bell slot_magic_lamp", null, Spin(Miss1, OneNudge));
             Add("slot_witch_torch slot_double_ledger", "Mix: Torch and Ledger", "Hit, the Torch hits again, both lines burst, the drop hits and bursts too", 3,
                 "slot_witch_torch slot_double_ledger slot_double_ledger", null, SpinDrop(RowTop, "444213" + "313430" + "341"));
-            Add("slot_golden_lever slot_x2 slot_wildcard", "Mix: golden X2 Joker", "One golden line summons 4 heroes at level 3", 4, "", r => { r.slot.spinsThisRun = 4; r.slot.jokerSpins = 1; }, Do(LabDo.X2), Spin(JokerRow));
+            Add("slot_golden_lever slot_x2 slot_wildcard", "Mix: golden X2 Joker", "One golden line summons 4 heroes at level 3", 4, "", r => { r.leverLines = 4; r.slot.jokerSpins = 1; }, Do(LabDo.X2), Spin(JokerRow));
             Add("slot_x2 slot_wildcard slot_resonant_anvil slot_echo_lantern slot_clover", "Mix: 12 at once", "Every extra copy on one line. Is the wait too long?", 12, "",
                 r => { r.lastHitHero = 0; r.cloverCell = 3; r.slot.jokerSpins = 1; }, Do(LabDo.X2), Spin("120/0J0/304"));
             var ids = new List<string>(); foreach (var c in Db.Cards) ids.Add(c.id);

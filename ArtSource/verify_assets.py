@@ -249,7 +249,7 @@ for name in SFX + MUSIC:
     if peak > 0.72:
         err("%s: peak %.3f above -3 dBFS" % (name, peak))
     if name in MUSIC:
-        if not 30 <= dur <= 45:
+        if not 30 <= dur <= 75:
             err("%s: %.1f s" % (name, dur))
         step = np.percentile(np.abs(np.diff(y)), 99)
         if abs(y[0] - y[-1]) > step:

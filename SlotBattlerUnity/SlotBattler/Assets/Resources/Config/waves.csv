@@ -9,21 +9,21 @@ camp,wave,turn,units
 1,4,1,mon_thorn_briar*5
 1,4,2,mon_thorn_archer*3
 1,4,3,mon_thorn_goblin*3 + mon_thorn_archer*2 + mon_thorn_briar
-1,5,1,mon_thorn_goblin*4 + mon_thorn_archer*3
-1,5,2,mon_thorn_shroom + mon_thorn_briar*4
+1,5,1,mon_thorn_goblin*3 + mon_thorn_archer*3
+1,5,2,mon_thorn_shroom + mon_thorn_briar*2
 1,5,3,mon_thorn_archer*2 + mon_thorn_sentry*2
 1,6,1,mon_thorn_goblin*3 + mon_thorn_archer*3
-1,6,2,mon_thorn_sentry*3 + mon_thorn_goblin*3 + mon_thorn_archer*2
-1,6,3,mon_thorn_briar*3 + mon_thorn_sentry*2 + mon_thorn_archer*3
-1,7,1,mon_thorn_briar*10
-1,7,2,mon_thorn_archer*3 + mon_thorn_sentry*4
+1,6,2,mon_thorn_sentry*3 + mon_thorn_archer*2
+1,6,3,mon_thorn_briar*3 + mon_thorn_sentry*2
+1,7,1,mon_thorn_briar*6
+1,7,2,mon_thorn_archer*3 + mon_thorn_sentry*2
 1,7,3,mon_thorn_sentry*3 + mon_thorn_goblin*3 + mon_thorn_archer*3
 1,8,1,mon_thorn_goblin*5 + mon_thorn_sentry + mon_thorn_archer
 1,8,2,mon_thorn_briar*5 + mon_thorn_goblin*2 + mon_thorn_shroom
 1,8,3,mon_thorn_goblin*4 + mon_thorn_archer*3
-1,8,4,mon_thorn_sentry*3 + mon_thorn_goblin*3
-1,9,1,mon_thorn_briar*4 + mon_thorn_sentry*4
-1,9,2,mon_thorn_goblin*3 + mon_thorn_sentry*3 + mon_thorn_archer*5
+1,8,4,mon_thorn_goblin*3
+1,9,1,mon_thorn_sentry*4
+1,9,2,mon_thorn_goblin*3 + mon_thorn_sentry + mon_thorn_archer*3
 1,9,3,mon_thorn_sentry*2 + mon_thorn_goblin*3 + mon_thorn_archer*2
 1,9,4,mon_thorn_briar*3 + mon_thorn_goblin*2 + mon_thorn_sentry*2 + mon_thorn_archer*2
 1,10,1,mon_thorn_goblin*3 + mon_thorn_archer*2
@@ -221,12 +221,12 @@ camp,wave,turn,units
 5,14,3,mon_howl_wolf*4 + mon_howl_owl*3
 5,14,4,mon_howl_wisp*7 + mon_howl_wolf*2
 5,14,5,mon_howl_stump*3 + mon_howl_wolf + mon_howl_owl*3
-5,15,1,mon_howl_wolf*3 + mon_howl_owl*2
+5,15,1,mon_howl_wolf*7 + mon_howl_owl*2
 5,15,2,mon_howl_wisp*6 + mon_howl_wolf*2
-5,15,3,mon_howl_moonfang + mon_howl_wolf*2 + mon_howl_owl
-5,15,4,mon_howl_stump*3 + mon_howl_wolf + mon_howl_owl
+5,15,3,mon_howl_moonfang + mon_howl_wolf*4 + mon_howl_owl*2
+5,15,4,mon_howl_stump*3 + mon_howl_wolf + mon_howl_owl*2
 5,15,5,mon_howl_wisp*6 + mon_howl_wolf*2
-5,15,6,mon_howl_wolf*3 + mon_howl_owl*2
+5,15,6,mon_howl_wolf*4 + mon_howl_owl*4
 6,1,1,mon_band_cutthroat*2
 6,1,2,mon_band_cutthroat*3
 6,2,1,mon_band_cutthroat*4

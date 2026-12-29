@@ -539,6 +539,38 @@ namespace SB
             SetFlash(pulse > 0 ? 0.25f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f)) : 0f, Pal.Yellow);
         }
 
+        const float FlyWait = 0.14f, FlyMax = 1.8f, FlyPuff = 0.06f, FlySpin = 640f;
+        static readonly Vector2 FlySpeed = new Vector2(12f, 21f); const float FlyFall = 10f;
+        Vector3 flyFrom; float flyPuff;
+        /// An elite or a boss dies: it shakes under the last blow, then it is knocked across the field and out of the screen, whirling around its middle.
+        /// Returns false once nothing of it can be seen any more.
+        bool FlyOff(Unit u)
+        {
+            var mid = new Vector3(0, u.hitY, 0);
+            if (spin == 0f)
+            {
+                spin = u.pos.x > 0f ? -1f : 1f;      // the long way over the field
+                flyFrom = body.transform.localPosition + body.transform.localRotation * mid;
+                body.sharedMaterial = Art.OutlineMatFor(body.sprite);      // leaves out the ground shadow painted into the sheet, it would fly along
+                outline = Color.clear;
+                body.color = Color.white; body.sortingOrder = Z.Fx - 1;
+                ring.enabled = false;
+            }
+            float t = Mathf.Max(0f, deathT - FlyWait), hold = 1f - Mathf.Clamp01(deathT / FlyWait);
+            var at = flyFrom + new Vector3(spin * FlySpeed.x * t + 0.12f * hold * Mathf.Sin(deathT * 110f), FlySpeed.y * t - 0.5f * FlyFall * t * t, 0);
+            var turn = Quaternion.Euler(0, 0, -spin * FlySpin * t);
+            float s = baseScale * (1f + 0.3f * Mathf.Clamp01(t));
+            body.transform.localScale = new Vector3(s, s, 1f);
+            body.transform.localRotation = turn;
+            body.transform.localPosition = at - turn * mid * (s / baseScale);
+            SetFlash(0.7f * hold, Color.white);
+            if (t <= 0f) return true;
+            if (deathT >= flyPuff) { flyPuff = deathT + FlyPuff; Fx.Play("smoke_poof", tr.position + at, 0.9f, order: Z.Fx - 2); }
+            var cam = Game.I.cam; float halfH = cam.orthographicSize; Vector2 c = cam.transform.position; var b = body.bounds;
+            bool seen = b.min.x < c.x + Game.ViewW / 2f && b.max.x > c.x - Game.ViewW / 2f && b.min.y < c.y + halfH && b.max.y > c.y - halfH;
+            return seen && deathT < FlyMax;
+        }
+
         public void SetBadge(bool on)
         {
             if (!plate) return;
@@ -553,7 +585,7 @@ namespace SB
         {
             body.GetPropertyBlock(mpb);
             mpb.SetColor(FlashId, new Color(c.r, c.g, c.b, a));
-            if (dragging) mpb.SetColor(OutlineId, outline);
+            mpb.SetColor(OutlineId, outline);      // only the material without the ground shadow reads it
             body.SetPropertyBlock(mpb);
         }
 
@@ -568,14 +600,10 @@ namespace SB
                 deathT += dt;
                 SetBarsVisible(false); SetBadge(false);
                 TickMarks(null);
+                if (u.IsBig) return FlyOff(u);
                 float k = Mathf.Clamp01(deathT / DieTime);
                 body.color = new Color(1, 1, 1, 1 - Mathf.Clamp01((k - 0.6f) / 0.4f));
                 if (BattleView.FromWater(u)) body.transform.localScale = new Vector3(baseScale, baseScale * Mathf.Max(0.02f, 1f - Tw.OutCubic(k)), 1f);      // it sinks back
-                else if (u.IsBig)
-                {   // too heavy to fly: flattened like a pancake
-                    float q = Tw.OutBack(k);
-                    body.transform.localScale = new Vector3(baseScale * (1f + 0.45f * q), baseScale * Mathf.Max(0.05f, 1f - 0.85f * q), 1f);
-                }
                 else
                 {   // knocked off its feet, it tumbles away
                     if (spin == 0f) spin = body.flipX ? 1f : -1f;

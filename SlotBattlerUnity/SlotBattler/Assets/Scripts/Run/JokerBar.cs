@@ -314,7 +314,7 @@ namespace SB
 
         // ------------------------------------------------------------------ the show: he wakes, jumps out, bows and dives into the centre cell
         const float ShowBegin = 0.95f, ShowJump = 1.88f, ShowBow = 2.78f, ShowDive = 3.46f, ShowLand = 3.72f, ShowEnd = 5.8f;
-        const int FullShows = 2;              // so often per run he plays it all, after that he lands in the cell at once
+        const int FullShows = 2, FullShowCamps = 2;      // so often per run he plays it all, and only in the first camps; else he lands in the cell at once
         float showT;
         bool showQuick;
         static readonly Vector3[] ShowWay = { new Vector3(HeadX, HeadY, 1.05f), new Vector3(150, 190, 1.3f), new Vector3(300, -200, 1.7f), new Vector3(700, -420, 2f), new Vector3(850, -160, 2.05f), new Vector3(790, 160, 2.2f), new Vector3(540, 130, 2.75f) };
@@ -332,7 +332,7 @@ namespace SB
             while (masksFlying > 0) yield return null;
             if (jokerShow) Destroy(jokerShow.gameObject);
             int need = MaskNeed, center = SlotMachine.Center;
-            showQuick = run.slot.statJokers > FullShows;
+            showQuick = run.camp.index > FullShowCamps || run.slot.statJokers > FullShows;
             showT = showQuick ? ShowLand : ShowBegin;
             var show = jokerShow = PxCanvas.Make(slotPanel, 0, 0, 360, PanelH / PxCanvas.Px, DrawJokerShow, 60f);
             if (!showQuick) Sfx.Play("unlock");

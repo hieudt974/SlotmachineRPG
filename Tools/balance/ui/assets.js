@@ -117,9 +117,8 @@ const Assets = (() => {
     items.push(...pixels([[e.id, e.name]]), ...sprites([[e.id, '']]));
     items.push(item('icon', { id: 'full', name: 'Icon toàn thân', desc: 'Trang campaign, popup quái.' }, 'icon/' + e.id, e.name, `art/Units/${e.id}_icon.png`, anim(iconAnim(e.id))));
     for (const [ic, name, desc] of e.traits) items.push(item('icon', { id: 'traits', name: 'Icon đặc tính', desc: '' }, 'trait/' + ic, name, `art/Icons/${ic}.png`, img(`art/Icons/${ic}.png`), { tip: desc }));
-    const runs = e.traits.some(t => t[0] === 'tr_run');
-    const atk = runs ? 'v:explosion_small s:wall_hit' : e.bomber ? 'v:@self s:explosion' : FX.blow[e.id] || (e.melee ? 'v:@hit s:hit_melee' : e.splash ? 'p:@proj v:@self s:hit_heavy' : `p:@proj v:@hit s:${e.type === 'BOSS' ? 'hit_heavy' : 'hit_arrow'}`);
-    items.push(...act({ id: e.id + '_attack', name: runs ? 'Chạm tường' : e.bomber ? 'Tự nổ' : 'Đánh thường' }, atk, e));
+    const atk = e.bomber ? `v:${short === 'fort_sapper' ? '@self' : 'blast_m'} s:explosion` : FX.blow[e.id] || (e.melee ? 'v:@hit s:hit_melee' : e.splash ? 'p:@proj v:@self s:hit_heavy' : `p:@proj v:@hit s:${e.type === 'BOSS' ? 'hit_heavy' : 'hit_arrow'}`);
+    items.push(...act({ id: e.id + '_attack', name: e.bomber ? 'Tự nổ' : 'Đánh thường' }, atk, e));
     if (e.skill && FX.foe[e.skill]) { const [name, line] = FX.foe[e.skill], t = e.traits.find(t => t[1] === 'Skill'); items.push(...act({ id: e.id + '_skill', name, tag: 'Skill', desc: t ? t[2] : '' }, line, e)); }
     if (boss >= 0 && camp) { const f = `art/Home/March/${camp.theme} 1.png`; items.push(item('home', { id: 'castle', name: 'Pháo đài của boss', desc: 'Nền xa của màn Home ở camp này.' }, 'castle/' + e.id, camp.name, f, img(f))); }
     return { id: e.id, name: e.name, sub: `${{ NORMAL: 'Quái thường', ELITE: 'Elite', BOSS: 'Boss', RAID_BOSS: 'Raid boss', OBJECT: 'Vật thể' }[e.type]}${camp ? ' · ' + camp.name : ''}`, icon: e.id, type: e.type, group: 'camp' + e.home, theme: camp ? camp.theme : 'bg_meadow', items };

@@ -144,7 +144,7 @@ namespace SB
                         var d = order[i + j];
                         float x = k == 1 ? 0f : (j / (k - 1f) - 0.5f) * Mathf.Min(width, 2.6f * (k - 1));
                         var e = new SpawnEvent { time = t + Rand(0f, 0.15f), def = d, pos = new Vector2(x + (d.type == EnemyType.Normal ? Rand(-0.35f, 0.35f) : 0f), d.IsBig ? top : Db.SpawnY(d) + (d.type == EnemyType.Object ? 0f : entry)), row = row, slotX = x };
-                        if (camp.rule == "ambush" && n % 3 == 2 && !d.runner && d.type == EnemyType.Normal) { e.pos = new Vector2(n % 2 == 0 ? -4.9f : 4.9f, 7f + Rand(-0.6f, 0.6f)); e.slotX = e.pos.x; e.ambush = true; }
+                        if (camp.rule == "ambush" && n % 3 == 2 && !d.bomber && d.type == EnemyType.Normal) { e.pos = new Vector2(n % 2 == 0 ? -4.9f : 4.9f, 7f + Rand(-0.6f, 0.6f)); e.slotX = e.pos.x; e.ambush = true; }
                         g.Add(e);
                     }
                     i += k; t += 0.6f;
@@ -358,11 +358,11 @@ namespace SB
             u.atkTimer -= dt;      // the cooldown also runs while there is nobody to fight
             bool ready = u.animAttackT <= u.animDur * 0.4f;      // the contact frames are seen before the next swing starts
 
-            // enemies with nobody left to fight rush the wall, runners never do anything else
-            if (!u.isHero && (rush || u.enemy.runner))
+            // enemies with nobody left to fight rush the wall
+            if (!u.isHero && rush)
             {
                 u.state = UState.Move; u.target = null; u.facing = -1f;
-                u.pos.y -= (rush ? Mathf.Max(March(u), 3.5f) * 1.4f : March(u)) * dt;
+                u.pos.y -= Mathf.Max(March(u), 3.5f) * 1.4f * dt;
                 u.pos.x = Mathf.MoveTowards(u.pos.x, Mathf.Clamp(u.pos.x, -EdgeX(u) + 0.2f, EdgeX(u) - 0.2f), dt * 3f);
                 if (u.pos.y <= Db.WallY + 2.4f) HitWall(u);
                 return;
@@ -617,7 +617,7 @@ namespace SB
             {
                 for (int j = i + 1; j < heroes.Count; j++) if (Near(heroes[i], heroes[j])) Shove(heroes[i], heroes[j], PackRoom(heroes[i], heroes[j]));
                 // heroes and monsters may close in for a fight, but not stand inside each other
-                if (!rush) for (int j = 0; j < enemies.Count; j++) if (!enemies[j].enemy.runner && !enemies[j].enemy.bomber) Shove(heroes[i], enemies[j], 0.75f);
+                if (!rush) for (int j = 0; j < enemies.Count; j++) if (!enemies[j].enemy.bomber) Shove(heroes[i], enemies[j], 0.75f);
             }
             for (int i = 0; i < enemies.Count; i++) for (int j = i + 1; j < enemies.Count; j++) if (Near(enemies[i], enemies[j])) Shove(enemies[i], enemies[j], PackRoom(enemies[i], enemies[j]));
             foreach (var u in heroes) Glide(u, dt);
@@ -702,7 +702,7 @@ namespace SB
 
         void HitWall(Unit u)
         {
-            bool costs = rush && !overrun;      // a runner that slips past heroes who still fight costs nothing
+            bool costs = !overrun;      // only the first one through costs a heart
             if (costs) { overrun = true; run.hearts = Mathf.Max(0, run.hearts - 1); }
             leaked++;
             u.dead = true; u.hp = 0; u.state = UState.Dead;

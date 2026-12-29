@@ -62,7 +62,6 @@ namespace SB
         // what the monster is good at: every trait has heroes that answer it
         public bool flying;           // melee heroes deal half damage
         public bool armored;          // basic attacks deal half damage, skills and poison go through
-        public bool runner;           // ignores the heroes and runs for the wall
         public bool bomber;           // blows up next to the first hero it meets
         public bool pack;             // gets faster each time another monster falls
         public string splitInto;      // leaves two of these behind
@@ -77,7 +76,6 @@ namespace SB
             if (armored) l.Add(new[] { "tr_armor", "Armored", "Basic attacks deal half damage. Skills, fire and poison go through." });
             if (thorns > 0) l.Add(new[] { "tr_thorns", "Thorns", "Throws " + Mathf.RoundToInt(thorns * 100) + "% of melee damage back." });
             if (dodge > 0) l.Add(new[] { "tr_dodge", "Ghostly", Mathf.RoundToInt(dodge * 100) + "% of basic attacks pass through it." });
-            if (runner) l.Add(new[] { "tr_run", "Runner", "Ignores your heroes and runs for the wall." });
             if (bomber) l.Add(new[] { "tr_bomb", "Bomber", "Blows up next to the first hero it meets." });
             if (pack) l.Add(new[] { "tr_pack", "Pack", "Gets faster each time another monster falls." });
             if (splitInto != null) l.Add(new[] { "tr_split", "Splitter", "Breaks into two small ones when it dies." });
@@ -195,20 +193,24 @@ namespace SB
         public static int SellPrice(int unitLevel) => 40 + 30 * unitLevel;
 
         // ---------------- Slot machine config (GDD update: marginal spin price, flat weights, pity) ----------------
-        /// The first paid spin of a wave costs 100 Gold and each one after it 50 more, from the 6th on 100 more: 100, 150, 200, 250, 300, 400, 500...
-        /// The price is back to 100 on the next wave.
-        public const int SpinCostBase = 100, SpinCostStep = 50, SpinCostLateStep = 100, SpinCostLateFrom = 6;
-        public static int SpinCostAt(int paidSpinsThisWave) =>
-            SpinCostBase + SpinCostStep * paidSpinsThisWave + (SpinCostLateStep - SpinCostStep) * Mathf.Max(0, paidSpinsThisWave + 2 - SpinCostLateFrom);
+        /// Gold for the 1st, 2nd, 3rd... paid spin of a wave. Past the end of the list every spin costs SpinCostMore on top of the one before.
+        /// The price is back to the first one on the next wave.
+        static readonly int[] SpinCosts = { 100, 150, 200, 250, 350, 450, 600, 800, 1000 };
+        const int SpinCostMore = 200;
+        public static int SpinCostAt(int paidSpinsThisWave)
+        {
+            int last = SpinCosts.Length - 1;
+            return SpinCosts[Mathf.Clamp(paidSpinsThisWave, 0, last)] + SpinCostMore * Mathf.Max(0, paidSpinsThisWave - last);
+        }
         /// Jokers, masks and the Joker's bar: slot_rules.csv. Every other cell shows one of the 5 heroes with the same chance.
         public static SlotRules Slot = new SlotRules();
-        /// Free tools: every wave comes with one Nudge (a column one step down) and one Bomb (blows up a symbol).
+        /// Free tools: every wave comes with one Nudge (a column one step down, a new symbol on top) and one Bomb (blows up a symbol).
         public const int NudgePerWave = 1, BombPerWave = 1;
         /// The Bomb (and the card that needs it) is locked in the camps before this one.
         public const int BombUnlockCamp = 3;
         public static bool NeedsBomb(CardDef c) => c.id == "slot_powder_keg";
-        /// Gold of the first wave: exactly enough for this many paid spins (100 + 150 + 200 = 450).
-        public const int StartSpins = 3, StartGold = StartSpins * SpinCostBase + StartSpins * (StartSpins - 1) / 2 * SpinCostStep;
+        /// Gold of the first wave: exactly enough for 3 paid spins (100 + 150 + 200), rules.sh checks it.
+        public const int StartGold = 450;
         /// Gold of every later wave: base, + a win bonus, + up to 20 for a fast battle (all of it up to 20 s, nothing from 60 s on).
         public const int WaveGoldBase = 400, WaveGoldWin = 100, WaveGoldSpeedMax = 20;
         public const float SpeedBonusFullTime = 20f, SpeedBonusZeroTime = 60f;
@@ -615,11 +617,11 @@ namespace SB
             Shot(E("mon_howl_banshee", "Banshee", false, "Ranged", "wail"), "feather");
             E("mon_howl_werewolf", "Werewolf", true, "Assassin", "blink").pack = true;
             E("mon_howl_moonfang", "Moonfang", true, "Brute", "boss_howl").pack = true;
-            // Camp 6: Bandit Hideout (runners, snipers and a queen of thieves)
+            // Camp 6: Bandit Hideout (living bombs, snipers and a queen of thieves)
             E("mon_band_cutthroat", "Cutthroat", true, "Melee");
             Shot(E("mon_band_crossbow", "Crossbow Fox", false, "Ranged"), "bolt");
             E("mon_band_barrel", "Barrel Brute", true, "Brute");
-            E("mon_band_looter", "Looter", true, "Swarmer").runner = true;
+            E("mon_band_looter", "Looter", true, "Swarmer").bomber = true;
             Shot(E("mon_band_powder", "Powder Baron", false, "Ranged", "barrage"), "bomb", 1.8f);
             E("mon_band_duelist", "Blade Dancer", true, "Assassin", "sweep");
             Shot(E("mon_band_raven", "Raven Queen", false, "Assassin", "boss_raid"), "knife");
@@ -666,7 +668,7 @@ namespace SB
             Rule(3, "heat", "Scorching Heat", "Healing is 30% weaker. Fire and poison deal 30% more damage.", "Pip burns, Nyx poisons. Keep melee heroes off the Cactlings.");
             Rule(4, "canyon", "Narrow Canyon", "Monsters come in one tight column.", "Area skills hit everybody: Pip, Brunn, or a turret from Otto.");
             Rule(5, "night", "Dark Night", "Ranged heroes see 1.2 tiles less far.", "Skills never miss the Wisps. Strong melee heroes hold the line.");
-            Rule(6, "ambush", "Ambush", "Every 3rd bandit jumps out in the middle of the field.", "Bo and skeletons stop the Looters before they reach the wall.");
+            Rule(6, "ambush", "Ambush", "Every 3rd bandit jumps out in the middle of the field.", "Looters blow up next to your heroes: shoot them first, or let summons take the blast.");
             Rule(7, "siege", "Siege", "Every 9s a boulder comes down on one of your heroes.", "Spread out, bring Mira, and let summons take the bombs.");
 
             // Roguelike cards: every card acts on the slot machine, the run economy or the XP and room of the heroes, none buffs their stats directly.
@@ -695,7 +697,7 @@ namespace SB
             C("slot_rebound_axis", "Rebound Axis", Rarity.Rare, "+1 free spin each wave");
             C("slot_powder_keg", "Powder Keg", Rarity.Rare, "Once per wave, on a miss: a free Bomb hits the most common symbol");
             C("slot_wildcard", "Wildcard", Rarity.Legendary, "First spin each wave: +1 Joker mask. Joker lines give +1 hero");
-            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th spin summons level 3 heroes");
+            C("slot_golden_lever", "Golden Lever", Rarity.Legendary, "Every 5th winning line summons level 3 heroes");
             C("slot_golden_crest", "Golden Crest", Rarity.Legendary, "+2 free spins each wave");
             // cards that steer the build: which hero grows, many heroes or a few strong ones
             C("slot_grand_ledger", "Grand Ledger", Rarity.Rare, "Every hit: lines clear and new symbols drop until you miss").upgrades = "slot_double_ledger";

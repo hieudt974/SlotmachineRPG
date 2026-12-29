@@ -1,12 +1,11 @@
-"""Slot Battler audio: retro SFX and chiptune music loops, synthesized with numpy only.
+"""Slot Battler sound effects, synthesized with numpy only. The music is in gen_music.py.
 
     python gen_audio.py            writes every WAV to Assets/Resources/Audio (16-bit mono, 22050 Hz)
     python gen_audio.py coin heal  only these
 
 Everything is rendered at 4x the output rate and band-limited with an FFT before decimating, so square and noise
 voices do not alias harshly. SFX peak at about -3 dBFS (quieter when a sound is one sustained tone, see level())
-with short fades at both ends (no clicks). Music loops are a whole number of bars; note tails and the echo wrap
-round the end of the buffer, so the loop point is seamless. The three loops are levelled to the same RMS.
+with short fades at both ends (no clicks).
 """
 import os, sys, wave
 import numpy as np
@@ -19,7 +18,6 @@ OS = 4
 HR = SR * OS  # internal rate
 PEAK = 10 ** (-3 / 20)
 RMS_CAP_SFX = 10 ** (-12 / 20)    # sfx: peak -3 dBFS, RMS never above -12 dBFS
-RMS_CAP_MUSIC = 10 ** (-19 / 20)  # music: the three loops sit at the same loudness (about -19 dBFS RMS)
 
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
@@ -433,255 +431,6 @@ SFX = ["ui_click", "ui_back", "error", "spin_start", "reel_tick", "reel_stop", "
        "sell", "battle_start", "hit_melee", "hit_arrow", "hit_heavy", "skill_cast", "explosion", "heal", "shield", "lightning", "ice", "enemy_die",
        "hero_die", "wall_hit", "wave_clear", "card_show", "card_pick", "victory", "defeat", "coin", "level_up", "reward", "unlock"]
 
-# ---------------------------------------------------------------------------------------------------------------
-# Music
-# ---------------------------------------------------------------------------------------------------------------
-CHORDS = {
-    "C": ("C", "E", "G"), "G": ("G", "B", "D"), "D": ("D", "F#", "A"), "F": ("F", "A", "C"), "Am": ("A", "C", "E"), "Em": ("E", "G", "B"),
-    "Dm": ("D", "F", "A"), "E": ("E", "G#", "B"), "E7": ("E", "G#", "B"), "D7": ("D", "F#", "A"),
-}
-
-
-class Song:
-    """A loop: `bars` bars of `beats` beats at `bpm`. Voices are added into a circular buffer (tails wrap)."""
-
-    def __init__(self, bpm, bars, beats=4, swing=0.0):
-        self.spb = 60.0 / bpm
-        self.beats = bars * beats
-        self.n = int(round(self.beats * self.spb * SR)) * OS  # a whole number of output samples
-        self.buf = np.zeros(self.n)
-        self.swing = swing
-
-    def at(self, beat):
-        """Beat -> seconds, with swing on the off-beat eighths."""
-        b = beat % self.beats
-        frac = b % 1.0
-        if self.swing and abs(frac - 0.5) < 1e-6:
-            b += self.swing
-        return b * self.spb
-
-    def add(self, x, beat, vol=1.0):
-        i = int(round(self.at(beat) * HR)) % self.n
-        x = x * vol
-        while len(x):  # wrap round the end of the loop
-            k = min(len(x), self.n - i)
-            self.buf[i:i + k] += x[:k]
-            x, i = x[k:], 0
-
-    def note(self, p, beat, dur, wave_="square", duty=0.5, vol=1.0, a=0.004, d=0.12, s=0.6, r=0.04, vib=0.0, gate=0.9, det=0.0):
-        sec = dur * self.spb * gate
-        n = max(N(sec), N(0.03))
-        f = np.full(n, hz(p))
-        if vib:
-            tt_ = np.arange(n) / HR
-            f = f * (1 + vib * np.sin(2 * np.pi * 5.5 * tt_) * np.clip((tt_ - 0.12) / 0.15, 0, 1))
-        x = osc(f, wave_=wave_, duty=duty) * env(n, a, d, s, r)
-        if det:
-            x = 0.6 * x + 0.4 * osc(f * (1 + det), wave_=wave_, duty=duty) * env(n, a, d, s, r)
-        self.add(x, beat, vol)
-
-    def line(self, notes, start=0.0, **kw):
-        """notes: [(pitch or None, beats)] back to back from beat `start`. Returns the beat after the last."""
-        b = start
-        for p, dur in notes:
-            if p is not None:
-                self.note(p, b, dur, **kw)
-            b += dur
-        return b
-
-    def kick(self, beat, vol=1.0):
-        self.add(thump(150, 45, 0.13, 0.04), beat, vol)
-
-    def snare(self, beat, vol=1.0, seed=1):
-        n = N(0.11)
-        self.add(mix(padded(hp, noise(0.11, None, seed), 1200) * decay(n, 0.03), 0.4 * thump(220, 150, 0.06, 0.02)), beat, vol)
-
-    def hat(self, beat, vol=1.0, seed=2, dur=0.035):
-        n = N(dur)
-        self.add(padded(hp, noise(dur, None, seed), 5000) * decay(n, dur / 3.5), beat, vol)
-
-    def render(self, echo=(0.0, 0.0), lowpass=6500):
-        x = self.buf
-        if echo[1] > 0:
-            d = int(round(echo[0] * self.spb * HR))
-            x = x + echo[1] * np.roll(x, d) + echo[1] ** 2 * 0.6 * np.roll(x, 2 * d)
-        x = lp(x, lowpass, 2)  # circular, so the seam stays clean
-        y = down(x)
-        y = y - np.mean(y)
-        return level(y, RMS_CAP_MUSIC)
-
-
-def chord_notes(name, octave):
-    """Chord tones as ascending note names starting in the given octave."""
-    out, prev, o = [], -1, octave
-    for nn in CHORDS[name]:
-        v = NOTE[nn[0]] + (1 if "#" in nn else 0)
-        if v <= prev:
-            o += 1
-        prev = v
-        out.append("%s%d" % (nn, o))
-    return out
-
-
-def music_home():
-    """Calm tavern tune in G major, 100 bpm, 16 bars (38.4 s)."""
-    s = Song(100, 16)
-    prog = ["G", "D", "Em", "C", "G", "D", "C", "D", "Em", "C", "G", "D", "Em", "C", "D", "G"]
-    mel = [
-        [("D5", 1), ("G5", 1), ("B5", 1), ("A5", .5), ("G5", .5)],
-        [("A5", 1.5), ("F#5", .5), ("D5", 2)],
-        [("E5", 1), ("G5", 1), ("B5", 1), ("A5", .5), ("G5", .5)],
-        [("E5", 1.5), ("G5", .5), ("E5", 2)],
-        [("D5", 1), ("G5", 1), ("B5", 1), ("D6", 1)],
-        [("C6", .5), ("B5", .5), ("A5", 1), ("F#5", 1), ("A5", 1)],
-        [("G5", 1), ("E5", 1), ("C5", 1), ("E5", 1)],
-        [("D5", 1.5), ("E5", .5), ("F#5", 1), ("A5", 1)],
-        [("B5", 1.5), ("A5", .5), ("G5", 1), ("E5", 1)],
-        [("G5", 1.5), ("E5", .5), ("C5", 2)],
-        [("D5", 1), ("G5", 1), ("B5", 1.5), ("G5", .5)],
-        [("A5", 3), (None, 1)],
-        [("B5", 1.5), ("A5", .5), ("G5", 1), ("B5", 1)],
-        [("C6", 1), ("B5", 1), ("A5", 1), ("G5", 1)],
-        [("A5", 1), ("F#5", 1), ("E5", 1), ("D5", 1)],
-        [("G5", 3), (None, 1)],
-    ]
-    for bar, (ch, m) in enumerate(zip(prog, mel)):
-        b0 = bar * 4
-        s.line(m, b0, wave_="square", duty=0.5, vol=0.34, a=0.012, d=0.25, s=0.7, r=0.08, vib=0.006, gate=0.92)
-        # a soft flute an octave down doubles the tune every other phrase
-        if (bar // 4) % 2 == 1:
-            s.line([(p[:-1] + str(int(p[-1]) - 1) if p else None, d) for p, d in m], b0, wave_="tri", vol=0.22, a=0.02, d=0.3, s=0.8, r=0.08, gate=0.95)
-        root, third, fifth = chord_notes(ch, 3)
-        # bass: root, then fifth
-        low = root[:-1] + "2" if root[0] in "GAB" else root
-        s.note(low, b0, 2, wave_="tri", vol=0.5, a=0.01, d=0.4, s=0.75, r=0.08, gate=0.9)
-        s.note(fifth if fifth[-1] == "3" else fifth[:-1] + "3", b0 + 2, 2, wave_="tri", vol=0.42, a=0.01, d=0.4, s=0.75, r=0.08, gate=0.9)
-        # lute: plucked broken chord in eighths
-        up = chord_notes(ch, 4)
-        pat = [up[0], up[2], up[1], up[2], up[0], up[2], up[1], up[2]]
-        for i, p in enumerate(pat):
-            s.note(p, b0 + i * 0.5, 0.5, wave_="square", duty=0.125, vol=0.11 if i % 2 else 0.14, a=0.002, d=0.07, s=0.12, r=0.05, gate=1.0)
-        # a tambourine tap on 2 and 4
-        s.hat(b0 + 1, 0.07, seed=bar + 3, dur=0.05)
-        s.hat(b0 + 3, 0.09, seed=bar + 50, dur=0.05)
-    return s.render(echo=(0.75, 0.2), lowpass=4800)
-
-
-def music_slot():
-    """Light, bouncy casino-meets-fantasy tune in C major, 124 bpm with a little swing, 16 bars (31.0 s)."""
-    s = Song(124, 16, swing=0.08)
-    prog = [["C"], ["C"], ["F"], ["F"], ["C"], ["Am"], ["Dm"], ["G"], ["C"], ["E7"], ["Am"], ["F"], ["C"], ["G"], ["F", "G"], ["C"]]
-    mel = [
-        [("E5", .5), ("G5", .5), ("C6", .5), ("G5", .5), ("E5", .5), ("G5", .5), ("C6", 1)],
-        [("D6", .5), ("C6", .5), ("A5", .5), ("G5", .5), ("E5", 1), ("G5", 1)],
-        [("F5", .5), ("A5", .5), ("C6", .5), ("A5", .5), ("F5", .5), ("A5", .5), ("C6", 1)],
-        [("D6", .5), ("C6", .5), ("A5", .5), ("F5", .5), ("A5", 1), ("C6", 1)],
-        [("E6", 1), ("D6", .5), ("C6", .5), ("G5", 1), ("E5", 1)],
-        [("A5", .5), ("C6", .5), ("E6", 1), ("C6", .5), ("A5", .5), ("E5", 1)],
-        [("F5", .5), ("A5", .5), ("D6", 1), ("C6", .5), ("A5", .5), ("F5", 1)],
-        [("G5", .5), ("B5", .5), ("D6", 1), ("G6", 1), (None, 1)],
-        [("E5", .5), ("G5", .5), ("C6", .5), ("G5", .5), ("E5", .5), ("G5", .5), ("C6", 1)],
-        [("D6", .5), ("B5", .5), ("G#5", .5), ("E5", .5), ("G#5", 1), ("B5", 1)],
-        [("C6", 1), ("A5", .5), ("C6", .5), ("E6", 1), ("C6", 1)],
-        [("A5", .5), ("C6", .5), ("F6", 1), ("E6", .5), ("C6", .5), ("A5", 1)],
-        [("G5", .5), ("C6", .5), ("E6", 1), ("D6", .5), ("C6", .5), ("G5", 1)],
-        [("B5", .5), ("D6", .5), ("G6", 1), ("F6", .5), ("D6", .5), ("B5", 1)],
-        [("A5", .5), ("C6", .5), ("F6", .5), ("C6", .5), ("B5", .5), ("D6", .5), ("G6", .5), ("D6", .5)],
-        [("C6", 1), ("G5", .5), ("E5", .5), ("C5", 1), (None, 1)],
-    ]
-    for bar, (chs, m) in enumerate(zip(prog, mel)):
-        b0 = bar * 4
-        s.line(m, b0, wave_="square", duty=0.25, vol=0.3, a=0.003, d=0.1, s=0.5, r=0.04, gate=0.8)
-        for half in range(2):
-            ch = chs[half % len(chs)]
-            hb = b0 + half * 2
-            root, third, fifth = chord_notes(ch, 3)
-            lowroot = root[:-1] + "2" if root[0] in "FGAB" else root
-            # oom-pah bass: root, chord stab, fifth, chord stab
-            s.note(lowroot, hb, 0.5, wave_="tri", vol=0.55, a=0.004, d=0.15, s=0.5, r=0.04, gate=0.9)
-            s.note(fifth[:-1] + ("2" if fifth[0] in "AB" else "3"), hb + 1, 0.5, wave_="tri", vol=0.48, a=0.004, d=0.15, s=0.5, r=0.04, gate=0.9)
-            up = chord_notes(ch, 4)
-            for off in (0.5, 1.5):
-                for p in up:
-                    s.note(p, hb + off, 0.5, wave_="square", duty=0.125, vol=0.07, a=0.002, d=0.05, s=0.2, r=0.03, gate=0.55)
-            s.kick(hb, 0.5)
-            s.snare(hb + 1, 0.16, seed=bar * 2 + half)
-            for k in range(4):
-                s.hat(hb + k * 0.5, 0.06 if k % 2 == 0 else 0.1, seed=bar * 8 + half * 4 + k)
-        # a slot-machine "ting" on the last beat of every fourth bar
-        if bar % 4 == 3:
-            for i, p in enumerate(["G6", "C7", "E7"]):
-                s.add(bell(p, 0.18, tau=0.05), b0 + 3 + i * 0.25, 0.1)
-    return s.render(echo=(0.75, 0.14), lowpass=5600)
-
-
-def music_battle():
-    """Driving battle loop in A minor, 150 bpm, 24 bars (38.4 s)."""
-    s = Song(150, 24)
-    prog = [["Am"], ["Am"], ["F"], ["G"], ["Am"], ["Am"], ["F"], ["E"],
-            ["Dm"], ["Dm"], ["Am"], ["Am"], ["F"], ["G"], ["E"], ["E"],
-            ["Am"], ["Am"], ["F"], ["G"], ["Am"], ["F"], ["Dm"], ["E"]]
-    A = [
-        [("A4", .5), ("C5", .5), ("E5", 1), ("D5", .5), ("C5", .5), ("B4", .5), ("C5", .5)],
-        [("A4", 1.5), ("E5", .5), ("A5", 2)],
-        [("A5", .5), ("G5", .5), ("F5", 1), ("E5", .5), ("F5", .5), ("G5", 1)],
-        [("G5", .5), ("F5", .5), ("D5", 1), ("B4", 1), ("D5", 1)],
-    ]
-    mel = A + [
-        [("A4", .5), ("C5", .5), ("E5", 1), ("D5", .5), ("C5", .5), ("B4", .5), ("C5", .5)],
-        [("E5", 1.5), ("A5", .5), ("C6", 2)],
-        [("C6", .5), ("A5", .5), ("F5", 1), ("A5", .5), ("C6", .5), ("A5", 1)],
-        [("B5", 1), ("G#5", 1), ("E5", 1), ("G#5", .5), ("B5", .5)],
-        [("D5", .5), ("F5", .5), ("A5", 1), ("G5", .5), ("F5", .5), ("E5", .5), ("F5", .5)],
-        [("D5", 1.5), ("A5", .5), ("D6", 2)],
-        [("C6", .5), ("B5", .5), ("A5", 1), ("E5", 1), ("A5", 1)],
-        [("A5", .5), ("G5", .5), ("E5", 1), ("C5", 2)],
-        [("F5", 1), ("A5", 1), ("C6", 1), ("A5", 1)],
-        [("G5", 1), ("B5", 1), ("D6", 1), ("B5", 1)],
-        [("E6", 1.5), ("D6", .5), ("B5", 1), ("G#5", 1)],
-        [("E5", .5), ("G#5", .5), ("B5", .5), ("E6", .5), ("G#5", .5), ("B5", .5), ("E6", 1)],
-    ] + A + [
-        [("A5", 1), ("E5", .5), ("A5", .5), ("C6", 1), ("E6", 1)],
-        [("F6", .5), ("E6", .5), ("C6", 1), ("A5", 1), ("C6", 1)],
-        [("D6", 1), ("A5", .5), ("F5", .5), ("D5", 1), ("F5", 1)],
-        [("E5", 1), ("G#5", 1), ("B5", 1.5), ("E5", .5)],
-    ]
-    for bar, (chs, m) in enumerate(zip(prog, mel)):
-        b0 = bar * 4
-        ch = chs[0]
-        s.line(m, b0, wave_="square", duty=0.25, vol=0.3, a=0.003, d=0.14, s=0.6, r=0.04, vib=0.005, gate=0.88, det=0.004)
-        # harmony a third/sixth below in the last section
-        if bar >= 16:
-            s.line([(p[:-1] + str(int(p[-1]) - 1) if p else None, d) for p, d in m], b0, wave_="square", duty=0.5, vol=0.1, a=0.004, d=0.14, s=0.5, r=0.04, gate=0.85)
-        root, third, fifth = chord_notes(ch, 3 if ch[0] in "CDE" else 2)
-        # driving bass: eighths on the root with an octave pop
-        for k in range(8):
-            p = root if k not in (3, 7) else root[:-1] + str(int(root[-1]) + 1)
-            if k == 6:
-                p = fifth
-            s.note(p, b0 + k * 0.5, 0.5, wave_="tri", vol=0.62, a=0.003, d=0.1, s=0.6, r=0.03, gate=0.8)
-        # sixteenth arpeggio, quiet
-        up = chord_notes(ch, 4)
-        cyc = [up[0], up[1], up[2], up[1]]
-        for k in range(16):
-            s.note(cyc[k % 4], b0 + k * 0.25, 0.25, wave_="square", duty=0.125, vol=0.075, a=0.002, d=0.04, s=0.25, r=0.02, gate=0.8)
-        # drums
-        for k, v in ((0, 0.75), (1.5, 0.5), (2, 0.7), (3.5, 0.45 if bar % 2 else 0)):
-            if v:
-                s.kick(b0 + k, v)
-        s.snare(b0 + 1, 0.3, seed=bar)
-        s.snare(b0 + 3, 0.32, seed=bar + 99)
-        for k in range(8):
-            s.hat(b0 + k * 0.5, 0.07 if k % 2 == 0 else 0.11, seed=bar * 8 + k)
-        if bar % 8 == 7:  # a fill into the next section
-            for k, v in ((2.5, 0.2), (3, 0.26), (3.25, 0.22), (3.5, 0.3), (3.75, 0.3)):
-                s.snare(b0 + k, v, seed=bar * 13 + int(k * 4))
-    return s.render(echo=(0.75, 0.12), lowpass=5600)
-
-
-MUSIC = {"music_home": music_home, "music_slot": music_slot, "music_battle": music_battle}
-
-
 def main():
     only = set(sys.argv[1:])
     for name in SFX:
@@ -689,10 +438,6 @@ def main():
             continue
         y = finish_sfx(np.asarray(globals()["sfx_" + name](), float))
         print("%-14s %.2f s" % (name, write_wav(name, y)))
-    for name, fn in MUSIC.items():
-        if only and name not in only:
-            continue
-        print("%-14s %.2f s (loop)" % (name, write_wav(name, fn())))
     print("->", OUT)
 
 

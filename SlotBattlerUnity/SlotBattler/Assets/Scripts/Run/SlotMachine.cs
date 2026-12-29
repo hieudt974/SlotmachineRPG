@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SB
 {
     /// One paid line: the hero it summons, at which level and how many of it (cards add copies).
-    public struct LineHit { public int line; public int hero; public int level; public int count; public bool clover; }     // clover: this line used up the Four-Leaf Clover
+    public struct LineHit { public int line; public int hero; public int level; public int count; public bool clover, golden; }     // clover: this line used up the Four-Leaf Clover. golden: the 5th line of Golden Lever
 
     public enum SlotForce { None, Hit, NudgeBoard, Miss }
 
@@ -40,7 +40,7 @@ namespace SB
     /// Some cells show a Joker mask instead: it makes no line, but it fills the Joker's bar (RunState.masks). A full bar sends him into
     /// the centre cell: he pays the lines he makes there at once and holds the cell while the reels spin the next time (slot_rules.csv).
     /// The first spins of some waves are certain to hit (spin_rules.csv). A missed spin can be rescued by the hidden pity rules, then by the player's cards.
-    /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom comes back on top.
+    /// The player's own tool is the Nudge: push one column one cell down, the symbol at the bottom drops out and a new random one comes in on top.
     /// Once per wave a Bomb blows up every copy of one symbol: the rest falls down and new symbols drop in from the top.
     /// A line pays once; it pays again when another symbol moved into it, even one of the same hero.
     /// Cell index = row * 3 + reel.
@@ -57,6 +57,7 @@ namespace SB
             new[] { 0, 4, 8 }, new[] { 2, 4, 6 },
         };
         public const int Center = 4;
+        public const int LeverEvery = 5;             // Golden Lever: so many winning lines make one golden line
 
         public int[] board = new int[9];
         public bool[] marked = new bool[9];          // cells of lines already paid (drawn dimmed)
@@ -72,7 +73,6 @@ namespace SB
         public bool hasBoard;
         public int missStreak;                       // paid spins missed in a row (carries across waves)
         public int spinsThisRun, hitsThisRun;
-        public bool golden;                          // the spin on screen is a golden one (Golden Lever)
         public SlotForce forceNext = SlotForce.None; // tutorial scripting
         public int[] forcedBoard;                    // slot test scene: the next spin lands on exactly this board
         public SlotScript script;                    // card test only: set = these results come up and nothing is rescued by pity
@@ -204,11 +204,11 @@ namespace SB
 
         /// Pay every new line on the board. Cards add copies: Wildcard (line with a Joker), Echo Lantern (same hero as the previous hit,
         /// once per wave), Resonant Anvil (4+ cells of that hero, once per wave), Four-Leaf Clover (all lines through the clover that win together,
-        /// then it is used up), Royal Contract (first line of its hero in the wave), X2 (everything doubled). A golden spin summons at level 3, Militia adds levels.
+        /// then it is used up), Royal Contract (first line of its hero in the wave), X2 (everything doubled). Golden Lever: every 5th line summons at level 3, then it counts from 0 again. Militia adds levels.
         List<LineHit> Collect()
         {
             var hits = new List<LineHit>();
-            int cloverCell = run.cloverCell, level = (golden ? 3 : 1) + run.Count("slot_militia");
+            int cloverCell = run.cloverCell, militia = run.Count("slot_militia"); bool lever = run.Has("slot_golden_lever");
             for (int l = 0; l < 8; l++)
             {
                 if (!Pays(board, ids, l)) continue;
@@ -229,8 +229,10 @@ namespace SB
                 if (clover) { count += 2; run.cloverCell = -1; }      // gone until the next wave, but the other lines of this board still get it
                 if (hero == run.contractHero && !run.contractUsed && run.Has("slot_royal_contract")) { count += 2; run.contractUsed = true; }
                 if (x2) count *= 2;
+                bool golden = lever && ++run.leverLines >= LeverEvery;
+                if (golden) run.leverLines = 0;
                 run.lastHitHero = hero;
-                hits.Add(new LineHit { line = l, hero = hero, level = level, count = count, clover = clover });
+                hits.Add(new LineHit { line = l, hero = hero, level = (golden ? 3 : 1) + militia, count = count, clover = clover, golden = golden });
                 paid[l].Add(Trio(ids, l));
             }
             RefreshMarks();
@@ -248,7 +250,7 @@ namespace SB
 
         static bool[] All(bool v) { var a = new bool[9]; for (int i = 0; i < 9; i++) a[i] = v; return a; }
 
-        /// After every change: is there one nudge that makes a new line?
+        /// After every change: is there one nudge that makes a new line for sure? The new symbol on top is not known yet, so it does not count.
         void FindHint()
         {
             hintValid = false;
@@ -256,11 +258,22 @@ namespace SB
                 if (CanPush(col) && NewLines(Shifted(board, col), Shifted(ids, col)) > 0) { hintValid = true; hintIndex = col; }
         }
 
-        /// The cells after pushing a column one cell down.
+        /// Where the symbols of the hinted line lie now, before the push (UI hint).
+        public bool[] HintCells()
+        {
+            var on = new bool[9];
+            if (!hintValid) return on;
+            int[] b = Shifted(board, hintIndex), id = Shifted(ids, hintIndex);
+            for (int l = 0; l < 8; l++)
+                if (Pays(b, id, l)) foreach (int c in Lines[l]) on[c % 3 == hintIndex ? c - 3 : c] = true;      // the pushed ones are still one cell higher; the empty top cell never pays
+            return on;
+        }
+
+        /// The cells after pushing a column one cell down. The top one is empty (-1).
         static int[] Shifted(int[] a, int col)
         {
             var n = (int[])a.Clone();
-            for (int r = 0; r < 3; r++) n[r * 3 + col] = a[(r + 2) % 3 * 3 + col];
+            for (int r = 0; r < 3; r++) n[r * 3 + col] = r == 0 ? -1 : a[(r - 1) * 3 + col];
             return n;
         }
 
@@ -327,9 +340,10 @@ namespace SB
         {
             for (int i = 0; i < 9; i++) b[i] = -1;
             int hero = RollHero(HeroChances());
-            var L = Lines[3 + Rng.Next(5)];         // a row or a diagonal: a column cannot be completed by pushing itself
+            var L = Lines[4 + Rng.Next(4)];         // a lower row or a diagonal: a push moves no known symbol into the top row
             int m = L[Rng.Next(3)];
-            int src = (m / 3 + 2) % 3 * 3 + m % 3;  // the cell above the gap
+            if (m < 3) return false;
+            int src = m - 3;                        // the cell above the gap
             foreach (int c in L) if (c != m) b[c] = hero;
             if (b[src] >= 0) return false;
             b[src] = hero;
@@ -362,7 +376,6 @@ namespace SB
             bool paidSpin = run.PaySpin();
             run.x2Armed = false;
             int n = run.spinsThisWave;
-            golden = run.Has("slot_golden_lever") && spinsThisRun % 5 == 0;
 
             bool scripted = forcedBoard != null;
             var b = forcedBoard ?? RollBoard(); forcedBoard = null;
@@ -504,7 +517,7 @@ namespace SB
         /// spin still wins later. Grand Ledger works on every spin.
         void Cascade(List<SlotStep> steps)
         {
-            if (run.spinsThisWave == 0) return;      // a Nudge on the board of the last wave
+            if (run.spinsThisWave == 0) return;      // the board of the last wave
             if (run.ledgerSpin == 0) run.ledgerSpin = run.spinsThisWave;
             bool grand = run.Has("slot_grand_ledger");
             if (!grand && !(run.ledgerSpin == run.spinsThisWave && run.Has("slot_double_ledger"))) return;
@@ -559,12 +572,13 @@ namespace SB
         public bool CanBomb(int symbol) => !(JokerHeld && symbol == Joker);
 
         // ------------------------------------------------------------------ nudge, bomb, swap
-        /// Push a column one cell down, the bottom symbol comes back on top.
+        /// Push a column one cell down: the bottom symbol is gone, a new random one comes in on top.
         public SlotStep Push(int col)
         {
             var ch = new bool[9];
             for (int r = 0; r < 3; r++) ch[r * 3 + col] = true;
             board = Shifted(board, col); ids = Shifted(ids, col);
+            Put(col, RollSymbol(HeroChances()));
             var st = Snap(StepKind.Nudge, null, ch, Collect());
             st.nudgeCol = col;
             return st;

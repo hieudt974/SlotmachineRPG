@@ -111,7 +111,7 @@ def barrel():
 
 
 def looter():
-    f = Fig("band_looter", "Looter", INK, "Small rat, big bag, zero regrets. Runs for the gate, not for you.", 1.0, 40)
+    f = Fig("band_looter", "Looter", INK, "Small rat, big bag, zero regrets. The bag is full of gunpowder.", 1.0, 40)
     RAT, PK, SACK = "#8a7f96", "#f59bb0", "#dba055"
     with f.g("tail", (90, -70)):
         f.line("M60 -70Q190 -20 250 -80T340 -130", INK, 62)

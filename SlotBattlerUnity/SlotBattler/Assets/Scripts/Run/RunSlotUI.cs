@@ -19,7 +19,9 @@ namespace SB
         readonly Image[] cellRims = new Image[9];
         readonly Button[] cellBtn = new Button[9];
         readonly Button[] arrowBtn = new Button[3];          // push column 1-3 down
-        readonly Image[] arrowIcon = new Image[3];
+        readonly Image[] arrowIcon = new Image[3], arrowGlow = new Image[3];
+        int hintCol = -1;                                    // the column whose push makes a line, lit until the board changes; -1 = none
+        const float ArrowY = 5f;                             // the arrow sits above the lip of its button
         Button spinBtn, battleBtn, bombTool, x2Tool;
         PixelLabel spinLabel, spinCost, nudgeCount, bombCount, bombWord, x2Label, unitLabel;
         Image bombLock, bombIcon, bombBadge;
@@ -88,12 +90,14 @@ namespace SB
             for (int i = 0; i < 3; i++)
             {
                 int col = i;
-                var b = UI.Btn(slotPanel, "btn_flat", null, () => OnNudge(col));
-                At(b, CellCenter(i).x, 644, 120, 56);
-                b.image.color = new Color32(67, 44, 140, 255);
-                b.image.raycastPadding = new Vector4(-18, -10, -18, -14);      // the plate is small, the finger is not
-                var cb = b.colors; cb.disabledColor = Color.white; b.colors = cb;      // only the arrow fades
-                arrowIcon[i] = UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, 2, 54, 45);
+                arrowGlow[i] = UI.Panel(slotPanel, "btn_flat", false, "hintGlow");
+                At(arrowGlow[i], CellCenter(i).x, 644, 140, 84);
+                arrowGlow[i].enabled = false;
+                var b = UI.Btn(slotPanel, "btn_blue", null, () => OnNudge(col));
+                At(b, CellCenter(i).x, 644, 124, 68);
+                b.image.raycastPadding = new Vector4(-16, -6, -16, -8);      // the plate is small, the finger is not
+                var cb = b.colors; cb.disabledColor = Color.white; b.colors = cb;      // RefreshSlotUI swaps the plate instead
+                arrowIcon[i] = UI.Img(b.transform, FieldSkin.Panel("slot_arrow")).C(0, ArrowY, 54, 45);
                 arrowBtn[i] = b;
             }
             nudgeCount = HomeUI.Label(slotPanel, "", 38, Pal.Cream, TextAnchor.MiddleLeft).TL(808, 614, 120, 60);
@@ -147,8 +151,6 @@ namespace SB
         static readonly Color OldTint = new Color(0.92f, 0.92f, 0.96f, 1f);
         /// The reels still show the last wave: every symbol is grey until the first spin of this one.
         bool OldBoard => run.slot.hasBoard && run.spinsThisWave == 0;
-        /// The Bomb needs symbols of this wave: it waits for the first spin.
-        bool BombReady => run.slot.hasBoard && run.spinsThisWave > 0 && run.bombCharges > 0;
 
         /// spent: a mask that already went into the bar, only its grey shell is left.
         void SetSymbol(int cell, int s, bool dim = false, float yOff = 0, bool spent = false)
@@ -182,6 +184,9 @@ namespace SB
         void RefreshSlotUI(bool cells = false)
         {
             var slot = run.slot;
+            bool early = run.tutorial && run.wave < 2;      // the Nudge has not been explained yet
+            hintCol = !spinning && !bombMode && !early && slot.hintValid && run.NudgeReady ? slot.hintIndex : -1;
+            var hint = hintCol >= 0 ? slot.HintCells() : null;
             if (!spinning) SyncJoker();
             if (cells)
                 for (int i = 0; i < 9; i++) SetSymbol(i, slot.hasBoard ? slot.board[i] : -1, slot.marked[i] || slot.board[i] == SlotMachine.Joker, 0, true);      // a Joker whose spins are over is used up
@@ -192,19 +197,27 @@ namespace SB
                 var rim = cellRims[i];
                 rim.enabled = !spinning && bombMode && !(slot.JokerHeld && i == SlotMachine.Center);
                 if (rim.enabled) rim.sprite = FieldSkin.Panel("slot_target");
+                else if (hint != null && hint[i]) { rim.enabled = true; rim.sprite = FieldSkin.Panel("slot_win"); }      // these symbols are one push away from a line
                 rim.color = Color.white;
+                cellBg[i].color = hint != null && hint[i] ? new Color(1f, 0.84f, 0.36f, 1f) : Color.white;
             }
-            bool can = slot.hasBoard && !spinning;
             spinBtn.interactable = battleBtn.interactable = x2Tool.interactable = !spinning;
             for (int c = 0; c < 3; c++)
             {
-                bool push = arrowBtn[c].interactable = can && run.nudgeCharges > 0 && slot.CanPush(c);
-                arrowIcon[c].color = new Color(1f, 1f, 1f, push ? 1f : 0.35f);
+                bool push = arrowBtn[c].interactable = !spinning && run.NudgeReady && slot.CanPush(c);
+                // on: a raised button, gold when it makes a line. Off: a flat dark hollow
+                var plate = arrowBtn[c].image;
+                plate.sprite = FieldSkin.Panel(!push ? "btn_flat" : c == hintCol ? "btn_yellow" : "btn_blue");
+                plate.color = push ? Color.white : (Color)new Color32(67, 44, 140, 255);
+                arrowIcon[c].color = new Color(1f, 1f, 1f, push ? 1f : 0.25f);
+                arrowIcon[c].RT().anchoredPosition = new Vector2(0, push ? ArrowY : 0f);
+                arrowGlow[c].enabled = c == hintCol;
             }
+            StepHint();
             nudgeCount.text = "x" + run.nudgeCharges;
-            nudgeCount.color = run.nudgeCharges > 0 ? Pal.Cream : Pal.Grey;
+            nudgeCount.color = run.NudgeReady ? Pal.Cream : Pal.Grey;
             bool bombOpen = run.BombUnlocked;      // locked: the button stays tappable and says when it opens
-            bombTool.interactable = !spinning && (!bombOpen || BombReady);
+            bombTool.interactable = !spinning && (!bombOpen || run.BombReady);
             bombTool.image.sprite = FieldSkin.Panel(!bombOpen ? "btn_grey" : bombMode ? "btn_yellow" : "btn_tool");
             bombWord.text = !bombOpen ? "CAMP " + Db.BombUnlockCamp : bombMode ? "CANCEL" : "";
             bombIcon.RT().anchoredPosition = new Vector2(0, bombWord.text == "" ? 5 : 20);
@@ -308,7 +321,6 @@ namespace SB
             leverImg.sprite = FieldSkin.Panel("slot_lever_down");
             JoltMachine();
             RefreshSlotUI();
-            if (slot.golden) Banner("GOLDEN SPIN", "Heroes arrive at level 3", Pal.Gold);
             yield return PlaySteps(steps);
             spinning = false;
             RefreshSlotUI(true); RefreshBoard();
@@ -365,13 +377,13 @@ namespace SB
                         break;
                     case StepKind.Nudge:
                     {
-                        // the column slides down, its bottom symbol comes back in from the top
+                        // the column slides down: its bottom symbol leaves the window, the new one comes in from the top
                         Sfx.Play("nudge");
-                        int col = st.nudgeCol;
-                        for (int r = 0; r < 3; r++) SetSymbol(r * 3 + col, st.board[r * 3 + col], false, Pitch);
-                        var ghost = UI.Img(window, SymbolSprite(st.board[col]), false, "ghost");
+                        int col = st.nudgeCol; var low = sym[6 + col];
+                        var ghost = UI.Img(window, low.sprite, false, "ghost");
                         At(ghost, Pitch * (col + 0.5f), Pitch * 2.5f, CellW, CellW);
-                        ghost.material = sym[col].material; ghost.color = sym[col].color;
+                        ghost.material = low.material; ghost.color = low.color;
+                        for (int r = 0; r < 3; r++) SetSymbol(r * 3 + col, st.board[r * 3 + col], false, Pitch);
                         Vector2 g0 = ghost.RT().anchoredPosition;
                         yield return Glide(0.18f, k =>
                         {
@@ -639,6 +651,7 @@ namespace SB
         {
             if (hits.Count == 0) yield break;
             if (hits.Count >= 2) { Sfx.Play("jackpot"); Banner(hits.Count + " LINES!", "Big win", Pal.Gold); }
+            else if (hits[0].golden) Banner("GOLDEN LINE", "Heroes arrive at level " + hits[0].level, Pal.Gold);
             foreach (var h in hits)
             {
                 var L = SlotMachine.Lines[h.line];
@@ -650,7 +663,8 @@ namespace SB
                     yield return LineSweep(L, beam);
                 }
                 if (h.clover && hits.FindLastIndex(x => x.clover) == hits.IndexOf(h)) foreach (var c in cloverOv) c.SetActive(false);      // the last line through it takes it away
-                if (h.count > 1) CellPop(L[1], "x" + h.count, Pal.Yellow);
+                string pop = (h.golden && hits.Count > 1 ? "GOLDEN " : "") + (h.count > 1 ? "x" + h.count : "");      // among several lines: which one is the golden one
+                if (pop != "") CellPop(L[1], pop.Trim(), h.golden ? Pal.Gold : Pal.Yellow);
                 for (int k = 0; k < h.count; k++)
                 {
                     var piece = run.PlaceNew(h.hero, h.level);
@@ -803,9 +817,19 @@ namespace SB
         }
 
         // ------------------------------------------------------------------ nudge
+        /// The hinted button never rests: its arrow keeps dipping and the light around it breathes, it never goes out.
+        void StepHint()
+        {
+            if (hintCol < 0) return;
+            float k = 0.5f + 0.5f * Mathf.Sin(Tw.Now * 5f);
+            arrowIcon[hintCol].RT().anchoredPosition = new Vector2(0, ArrowY + 4f - 8f * k);
+            arrowGlow[hintCol].color = new Color(1f, 0.93f, 0.6f, 0.55f + 0.45f * k);
+        }
+
         void OnNudge(int col)
         {
             if (Locked || !run.slot.hasBoard) return;
+            if (run.spinsThisWave == 0) { UI.Toast("Spin first, then Nudge"); Sfx.Play("error"); return; }
             if (run.nudgeCharges <= 0) { UI.Toast("No Nudge left: you get a new one each wave"); Sfx.Play("error"); return; }
             StartCoroutine(NudgeCo(col));
         }
@@ -829,7 +853,7 @@ namespace SB
         void ToggleBomb()
         {
             if (!run.BombUnlocked) { UI.Toast("The Bomb unlocks at Camp " + Db.BombUnlockCamp); Sfx.Play("error"); return; }
-            if (Locked || !BombReady) return;
+            if (Locked || !run.BombReady) return;
             bombMode = !bombMode;
             if (!bombMode) Sfx.Play("ui_back");
             RefreshSlotUI(true);
@@ -883,7 +907,7 @@ namespace SB
         HeroPiece downPiece, dragPiece;
         Vector2 downScreen; bool dragging;
         public bool Dragging => dragging;
-        HeroPiece hover; PixelLabel dropTip;      // the hero under the dragged one, and what it would become
+        HeroPiece hover; PixelLabel dropTip;      // the hero under the dragged one, and the XP and level that letting go would bring
 
         /// The hero under this point (its body, not its feet), nearest first.
         HeroPiece PieceAt(Vector2 world, HeroPiece ignore = null, float reach = 0.9f)
@@ -914,7 +938,7 @@ namespace SB
                 dragging = true; dragPiece = downPiece;
                 dragPiece.view.BeginDrag();
                 Sfx.Play("card_pick", 0.5f);
-                if (tutStep != TutMerge) SetSellMode(true);      // the lesson is the sacrifice, not the sale
+                if (!Sacrificing) SetSellMode(true);      // the lesson is the sacrifice, not the sale
             }
             if (!dragging) return;
             Vector2 world = Game.I.ScreenToWorld(screen);
@@ -923,7 +947,7 @@ namespace SB
             ShowDropState(screen, world - new Vector2(0, 0.6f));
         }
 
-        bool OverSell(Vector2 screen) => tutStep != TutMerge && RectTransformUtility.RectangleContainsScreenPoint(spinBtn.RT(), screen, Game.I.cam);
+        bool OverSell(Vector2 screen) => !Sacrificing && RectTransformUtility.RectangleContainsScreenPoint(spinBtn.RT(), screen, Game.I.cam);
         /// Close enough to the zone to be put down there.
         static bool CanStand(Vector2 feet) => Vector2.Distance(feet, RunState.ClampToZone(feet)) < 1.2f;
 
@@ -936,7 +960,7 @@ namespace SB
             else if (hover != null)
             {
                 Pairing(hover, out var keep, out var victim);
-                bool ok = run.CanAbsorb(victim, keep);
+                bool ok = CanDropOn(victim, keep);
                 v.DragState(hover.pos, !ok ? Pal.Red : Db.Form(run.LevelAfter(victim, keep)) > keep.Form ? Pal.Yellow : Pal.Green);
             }
             else v.DragState(CanStand(feet) ? RunState.ClampToZone(feet) : dragPiece.pos, Pal.White);
@@ -949,6 +973,9 @@ namespace SB
             victim = keep == o ? dragPiece : o;
         }
 
+        /// The XP of a sacrifice, the same words while the hero is held and after it: a hero of the same kind says why it is more.
+        static string XpText(int xp, bool same) => (same ? "SAME HERO  +" : "+") + xp + " XP";
+
         void SetHover(HeroPiece o)
         {
             if (o != hover)
@@ -959,18 +986,22 @@ namespace SB
                 dropTip = null;
                 if (o == null) return;
                 Pairing(o, out var keep, out var victim);
-                bool ok = run.CanAbsorb(victim, keep);
+                bool max = !run.CanAbsorb(victim, keep), ok = CanDropOn(victim, keep), same = victim.deckIdx == keep.deckIdx;
                 int to = run.LevelAfter(victim, keep);
                 bool evolve = ok && Db.Form(to) > keep.Form;
                 if (keep == o || !ok) o.view.pulse = 1f; else o.view.SetFaded(true);
                 // above the held hero, which is drawn over the canvas; under the feet when the top bar would hide it there
-                Vector2 tip = Game.I.WorldToCanvas(o.pos + new Vector2(0, o.view.height + 1.7f));
-                bool under = tip.y + 65f > Game.I.canvasRT.rect.height * 0.5f - topBar.rect.height;
-                if (under) tip = Game.I.WorldToCanvas(o.pos - new Vector2(0, 1.65f));
-                dropTip = UI.Label(Game.I.worldLayer, !ok ? "X  MAX LEVEL" : (to > keep.level ? "Lv " + keep.level + " > Lv " + to : "Lv " + keep.level + "  +" + (run.XpAfter(victim, keep) - keep.xp) + " XP") + (evolve ? "\nEVOLVES!" : ""), 4, !ok ? Pal.Red : evolve ? Pal.Yellow : Pal.Green, under ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, true, true);
+                string text = max ? "X  MAX LEVEL" : XpText(run.XpAfter(victim, keep) - keep.xp, same)
+                    + (!ok ? "\nTry the SAME hero!" : to > keep.level ? "\nLv " + keep.level + " > Lv " + to : "") + (evolve ? "\nEVOLVES!" : "");
+                float high = 65f * Mathf.Max(2, text.Split('\n').Length);
+                float foot = Game.I.WorldToCanvas(o.pos + new Vector2(0, o.view.height + 1.7f)).y - 65f;
+                bool under = foot + high > Game.I.canvasRT.rect.height * 0.5f - topBar.rect.height;
+                if (under) foot = Game.I.WorldToCanvas(o.pos - new Vector2(0, 1.65f)).y + 65f - high;
+                dropTip = UI.Label(Game.I.worldLayer, text, 4, !ok ? Pal.Red : evolve || same ? Pal.Yellow : Pal.Green, under ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, true, true);
                 dropTip.wrap = false;
-                dropTip.RT().sizeDelta = new Vector2(500, 130);
-                dropTip.RT().anchoredPosition = tip;
+                float side = Mathf.Max(0f, 530f - dropTip.PreferredWidth() / 2f);      // a hero at the edge of the zone: the words stay on the screen
+                dropTip.RT().sizeDelta = new Vector2(500, high);
+                dropTip.RT().anchoredPosition = new Vector2(Mathf.Clamp(Game.I.WorldToCanvas(o.pos).x, -side, side), foot + high / 2f);
             }
         }
 
@@ -1037,7 +1068,7 @@ namespace SB
             if (o != null)
             {
                 var keep = RunState.Keeper(p, o); var victim = keep == p ? o : p;
-                if (run.CanAbsorb(victim, keep))
+                if (CanDropOn(victim, keep))
                 {
                     Vector2 from = victim.view.Pos;
                     bool same = p.deckIdx == o.deckIdx;
@@ -1045,12 +1076,12 @@ namespace SB
                     bool evolved = run.Merge(p, o);
                     gain += keep.level; xp += keep.xp;
                     victim.view.Destroy(); victim.view = null;
-                    if (tutStep == TutMerge) Tutorial.Clear();
+                    if (Sacrificing) Tutorial.Clear();
                     RefreshBoard(); RefreshSlotUI();
                     AbsorbFx(keep, from, gain, xp, same, evolved);
                     return;
                 }
-                UI.Toast("This hero is at the highest level"); Sfx.Play("error");
+                UI.Toast(run.CanAbsorb(victim, keep) ? "Drop it on the same hero for extra XP!" : "This hero is at the highest level"); Sfx.Play("error");
             }
             else if (CanStand(feet)) { p.pos = RunState.ClampToZone(feet); Fx.Play("smoke_poof", p.pos + new Vector2(0, 0.15f), 0.5f); Sfx.Play("ui_click"); }
             RefreshBoard(); RefreshSlotUI();
@@ -1061,7 +1092,7 @@ namespace SB
         {
             Fx.Play("smoke_poof", from + new Vector2(0, 0.6f), 0.9f);
             Fx.Play("merge_burst", o.pos + new Vector2(0, 0.7f));
-            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), (gain == 0 ? "+" + xp + " XP" : "+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")) + (same && run.TwinBonus > 0 ? "\nTWIN +" + run.TwinBonus + " XP" : ""), Pal.Green, 4);
+            Fx.Text(o.pos + new Vector2(0, o.view.height + 0.3f), XpText(xp, same) + (gain == 0 ? "" : "\n+" + gain + (gain == 1 ? " LEVEL" : " LEVELS")), same ? Pal.Yellow : Pal.Green, 4);
             Sfx.Play("merge");
             if (!lab) Meta.Track("merge");
             if (!evolved) { if (NextPick() == null) TutorialAfterMerge(); return; }

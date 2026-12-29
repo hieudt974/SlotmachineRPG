@@ -55,6 +55,7 @@ namespace SB
         public int chalice, spinDiscount, lastHitHero = -1, cloverCell = -1;
         public bool x2Armed;
         public bool copycapUsed, lanternUsed, anvilUsed, fangUsed, lampUsed, kegUsed, contractUsed, bountyUsed, noteUsed;      // cards that act once per wave
+        public int leverLines;                          // Golden Lever: winning lines since the last golden one, kept from wave to wave
         public int ledgerSpin;                          // Double Ledger: the spin of this wave that won first, 0 = none yet
         public int interest;                            // Spare Battery: earned by the gold that was not spent, paid with the next income
         public int legendaryMiss;
@@ -149,6 +150,10 @@ namespace SB
         public void NextWave() { wave++; BeginWave(); }
 
         public void GainEssence(int n) { essence += n; essenceEarned += n; }
+
+        /// Nudge and Bomb need symbols of this wave: on the board of the last wave they wait for the first spin.
+        public bool NudgeReady => slot.hasBoard && spinsThisWave > 0 && nudgeCharges > 0;
+        public bool BombReady => slot.hasBoard && spinsThisWave > 0 && bombCharges > 0;
 
         /// A Nudge was used.
         public void NudgeDone(bool madeLine) { if (madeLine) hitsThisWave++; }

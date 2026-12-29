@@ -176,13 +176,13 @@ namespace SB
             {
                 if (slot.hasBoard && run.Rand() < skill)
                 {
-                    if (slot.hintValid && run.nudgeCharges > 0)
+                    if (slot.hintValid && run.NudgeReady)
                     {
                         run.nudgeCharges--;
                         foreach (var st in slot.Nudge(slot.hintIndex)) Place(run, st.hits, true);
                         continue;
                     }
-                    if (run.bombCharges > 0 && run.gold < Db.SpinCostAt(run.paidSpinsThisWave + 1))
+                    if (run.BombReady && run.gold < Db.SpinCostAt(run.paidSpinsThisWave + 1))
                     {
                         run.bombCharges--;
                         foreach (var st in slot.Bomb(slot.CommonSymbol())) Place(run, st.hits, true);

@@ -267,7 +267,7 @@ namespace SB
 
         void Explode(Unit u)
         {
-            onAreaVfx?.Invoke(u.enemy.id, u.Center, 1.6f); onSfx?.Invoke("explosion");
+            onAreaVfx?.Invoke(u.enemy.id == "mon_fort_sapper" ? u.enemy.id : Blast(1.6f), u.Center, 1.6f); onSfx?.Invoke("explosion");
             float dmg = u.Atk * 3f;
             foreach (var h in DamageRadius(heroes, u.Center, 1.6f)) Damage(u, h, dmg, DmgKind.Skill);
             Kill(u, null);
@@ -655,7 +655,7 @@ namespace SB
                         if (h != null) Shoot(u, h, "knife", 13f + k, p => { if (p.target != null && !p.target.dead) { Damage(u, p.target, dmg, DmgKind.Skill); onVfx?.Invoke(u.enemy.hitFx, p.target.Struck(p.pos), 1f); onSfx?.Invoke("hit_arrow"); } }).scale = 1.3f;
                     }
                     u.stealthT = 1.2f; onVfx?.Invoke(u.enemy.id, u.pos, 1f);
-                    int rats = 0; foreach (var e in enemies) if (!e.dead && e.enemy.runner) rats++;
+                    int rats = 0; foreach (var e in enemies) if (!e.dead && e.enemy.id == "mon_band_looter") rats++;
                     if (rats < 2) for (int k = -1; k <= 1; k += 2) Reinforce("mon_band_looter", new Vector2(3.4f * k, Db.FieldTop - 0.5f));
                     return true;
                 }

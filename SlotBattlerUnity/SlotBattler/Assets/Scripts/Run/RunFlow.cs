@@ -330,9 +330,13 @@ namespace SB
         const int TutSpin1 = 0, TutSpin2 = 1, TutFreeSpins = 2, TutToBattle = 3;
         const int TutW2Spin = 10, TutW2Nudge = 11, TutW2Free = 12;
         const int TutDone = 99;
-        const int TutMerge = 50, TutBomb = 51;
+        const int TutMerge = 50, TutBomb = 51, TutTwin = 52;      // the sacrifice lesson: any hero (TutMerge), then two of the same (TutTwin)
         int tutStep = TutDone;
-        bool tutMergePending, tutDragTip;
+        bool tutMergePending, tutTwinDone, tutDragTip;
+        /// The sacrifice lesson is on: no selling.
+        bool Sacrificing => tutStep == TutMerge || tutStep == TutTwin;
+        /// The second half of the lesson only takes a hero of the same kind.
+        bool CanDropOn(HeroPiece victim, HeroPiece keep) => run.CanAbsorb(victim, keep) && (tutStep != TutTwin || victim.deckIdx == keep.deckIdx);
         int tutResume;
 
         void TutorialOnReady()
@@ -342,7 +346,7 @@ namespace SB
             {
                 tutStep = TutSpin1;
                 Tutorial.Message("Commander! Monsters are coming.\nSpin the Slot to summon heroes!", () =>
-                    Tutorial.Point(spinBtn.RT(), "Tap SPIN! 3 matching symbols\nin a line summon 1 hero.\n" + Db.SpinCostBase + " gold, +" + Db.SpinCostStep + " for each spin this wave."));
+                    Tutorial.Point(spinBtn.RT(), "Tap SPIN! 3 matching symbols\nin a line summon 1 hero."));
             }
             else if (run.wave == 2)
             {
@@ -405,7 +409,7 @@ namespace SB
             if (!run.CanAffordSpin || run.OverLimit)
             {
                 tutStep = TutToBattle;
-                Tutorial.Point(battleBtn.RT(), "Not enough gold for another spin.\nTap BATTLE to face the first wave.");
+                Tutorial.Point(battleBtn.RT(), "Tap BATTLE to face the first wave.");
             }
             else Tutorial.Hint("Keep spinning while you can afford it!");
         }
@@ -450,7 +454,14 @@ namespace SB
         /// The absorb is over and its skills are picked.
         void TutorialAfterMerge()
         {
-            if (tutStep != TutMerge) return;
+            if (!Sacrificing) return;
+            if (tutStep == TutTwin) { tutTwinDone = true; tutStep = TutMerge; }
+            else if (!tutTwinDone && LessonPair(true) != null)
+            {
+                tutStep = TutTwin;
+                TutorialShowMerge("Well done! Now DRAG a hero onto\nthe SAME hero for EXTRA XP!");
+                return;
+            }
             if (run.OverLimit) { TutorialShowMerge("Well done! Still too many heroes:\nSACRIFICE one more."); return; }
             Save.SetFlag("tut_sacrifice");
             tutMergePending = false;
@@ -472,23 +483,29 @@ namespace SB
 
         void TutorialShowMerge(string text) => Tutorial.Drag(unitPlaque.RT(), PanelH + Game.I.SafeBottom, TutorialPair, text);
 
-        /// What the hand shows: the lowest level hero goes to its nearest neighbour. Nothing while the player holds a hero.
-        (Vector2 from, Vector2 to)? TutorialPair()
+        /// Two heroes for the lesson, of the same kind or of two kinds: the lowest level one and its nearest partner. Null = there are none.
+        (HeroPiece victim, HeroPiece keep)? LessonPair(bool same)
         {
-            if (dragging || run.units.Count < 2) return null;
-            HeroPiece v = null, near = null;
-            foreach (var p in run.units) if (v == null || p.level < v.level) v = p;
-            foreach (var p in run.units)
-                if (run.CanAbsorb(v, p) && (near == null || Vector2.Distance(p.pos, v.pos) < Vector2.Distance(near.pos, v.pos))) near = p;
-            if (near == null) return null;
-            var body = new Vector2(0, 0.7f);
-            return (v.pos + body, near.pos + body);
+            (HeroPiece, HeroPiece)? best = null; float least = float.MaxValue;
+            foreach (var v in run.units)
+                foreach (var p in run.units)
+                {
+                    if (!run.CanAbsorb(v, p) || v.level > p.level || same != (v.deckIdx == p.deckIdx)) continue;
+                    float cost = v.level * 100f + Vector2.Distance(v.pos, p.pos);
+                    if (cost < least) { least = cost; best = (v, p); }
+                }
+            return best;
         }
 
-        void TutorialOnBattle()
+        /// What the hand shows: first two different heroes, then two of the same. Nothing while the player holds a hero.
+        (Vector2 from, Vector2 to)? TutorialPair()
         {
-            if (!run.tutorial || run.wave != 1) return;
-            Tutorial.Hint("Heroes fight on their own.\nFull yellow bar = skill!\nA lost wave costs 1 heart!", 195f + Game.I.SafeBottom, 6f);      // above the hearts, the count and the speed button on the wall
+            if (dragging) return null;
+            bool same = tutStep == TutTwin || tutTwinDone;
+            var pair = LessonPair(same) ?? (tutStep == TutTwin ? null : LessonPair(!same));
+            if (pair == null) return null;
+            var body = new Vector2(0, 0.7f);
+            return (pair.Value.victim.pos + body, pair.Value.keep.pos + body);
         }
     }
 }
