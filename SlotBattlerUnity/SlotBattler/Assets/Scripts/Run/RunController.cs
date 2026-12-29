@@ -27,7 +27,7 @@ namespace SB
     public partial class RunController : MonoBehaviour
     {
         public const float PanelH = 836f;
-        const float BarH = 150f;             // top bar and battle bar, without the safe area
+        const float BarH = 150f;             // top bar, without the safe area
         public RunState run;
         public RunPhase phase = RunPhase.Busy;
         public BattleSim sim;
@@ -43,8 +43,8 @@ namespace SB
         SpriteRenderer field;
 
         // hud
-        RectTransform hud, topBar, battleBar, slotPanel;
-        PixelLabel waveLabel, gemLabel, essenceLabel, battleInfo;
+        RectTransform hud, topBar, battleHud, slotPanel;
+        PixelLabel waveLabel, gemLabel, essenceLabel, enemyLabel;
         readonly List<SpriteRenderer> hearts = new List<SpriteRenderer>();
         Transform heartRoot;
         RectTransform cardStrip;
@@ -53,7 +53,8 @@ namespace SB
 
         float BattleScale => (Save.D.speed2 && Meta.Unlocked("speed2") ? 2f : 1f) * Game.DevSpeed;
         public float ReadyBottom => Db.WallY - 0.4f - (PanelH + Game.I.SafeBottom) * Game.I.TilesPerUnit;
-        public float BattleBottom => -8.6f - Game.I.SafeBottom * Game.I.TilesPerUnit;
+        /// The wall stands on the lower edge of the screen, above the gesture bar.
+        public float BattleBottom => Db.WallY - 0.25f - Game.I.SafeBottom * Game.I.TilesPerUnit;
 
         /// The camp was cleared before this run: the home screen comes back to it, not to the current camp.
         [System.NonSerialized] public bool replay;
@@ -80,7 +81,7 @@ namespace SB
         public void OnAspectChanged()
         {
             FitScreen();
-            camBottom = battleBar.gameObject.activeSelf ? BattleBottom : ReadyBottom;
+            camBottom = battleHud.gameObject.activeSelf ? BattleBottom : ReadyBottom;
             Game.I.SetCameraBottom(camBottom);
         }
 
@@ -92,7 +93,7 @@ namespace SB
             void Height(RectTransform rt, float h) => rt.sizeDelta = new Vector2(rt.sizeDelta.x, h);
             Height(topBar, BarH + top);
             cardStrip.anchoredPosition = new Vector2(cardStrip.anchoredPosition.x, -(BarH + 8f + top));
-            Height(battleBar, BarH + bottom);
+            battleHud.anchoredPosition = new Vector2(0, bottom);
             Height(slotPanel, PanelH + bottom);
             Tutorial.BubbleFloor = PanelH + bottom;
             // the picture of the field ends below the top of a very tall screen: enlarge it from its lower edge. 0.2 = the shake
@@ -212,14 +213,16 @@ namespace SB
             // owned roguelike cards
             cardStrip = UI.Rect(hud, "cards").TopBar(BarH + 8, 70, 12, 12);
 
-            // battle bar
-            var bb = UI.Panel(hud, "panel_dark", true, "battleBar");
-            battleBar = bb.RT(); bb.BottomBar(0, BarH);
-            var low = UI.Rect(battleBar, "row").TopBar(0, BarH);
-            battleInfo = UI.Label(low, "", 3, Pal.Cream, TextAnchor.MiddleLeft, true, true).Fill(30, 10, 320, 10);
-            speedBtn = UI.Btn(low, "btn_yellow", "x1", ToggleSpeed, 4);
-            speedBtn.BR(20, 20, 260, 110);
-            battleBar.gameObject.SetActive(false);
+            // on the wall during a battle: enemies left on the left tower, the speed on the right one
+            battleHud = UI.Rect(hud, "battleHud").BottomBar(0, WallH);
+            var count = UI.Panel(battleHud, "gate_plate", false, "enemies").BL(16, 63, 132, 64);
+            count.color = new Color(0f, 0f, 0f, 0.6f);
+            UI.Icon(count.transform, "skull", 50).TL(11, 7, 50, 50);
+            enemyLabel = HomeUI.Label(count.transform, "", PurseSize, Pal.Cream).TL(62, 4, 58, 56);
+            enemyLabel.outline = false;
+            speedBtn = UI.Btn(battleHud, "btn_yellow", "x1", ToggleSpeed, 4);
+            speedBtn.BR(20, 26, 126, 112);
+            battleHud.gameObject.SetActive(false);
             RefreshHud();
         }
 
@@ -230,8 +233,9 @@ namespace SB
             RefreshPurse();
             if (speedBtn)
             {
-                bool unlocked = Meta.Unlocked("speed2");
-                speedBtn.SetText(!unlocked ? "LOCKED" : Save.D.speed2 ? "x2" : "x1");
+                speedBtn.gameObject.SetActive(Meta.Unlocked("speed2"));
+                speedBtn.SetText(Save.D.speed2 ? "x2" : "x1");
+                speedBtn.image.sprite = FieldSkin.Panel(Save.D.speed2 ? "btn_yellow" : "btn_grey");
             }
         }
 
@@ -251,6 +255,7 @@ namespace SB
         }
 
         const int PurseSize = 38;
+        const float WallH = 216f;
 
         void RefreshPurse()
         {
@@ -284,7 +289,6 @@ namespace SB
 
         void ToggleSpeed()
         {
-            if (!Meta.Unlocked("speed2")) { UI.Toast("x2 speed unlocks after Camp " + Meta.UnlockCamp("speed2")); return; }
             Save.D.speed2 = !Save.D.speed2; Save.Write();
             if (phase == RunPhase.Battle) Time.timeScale = BattleScale;
             RefreshHud();
@@ -295,7 +299,7 @@ namespace SB
         {
             phase = RunPhase.Ready;
             Time.timeScale = 1f;
-            battleBar.gameObject.SetActive(false);
+            battleHud.gameObject.SetActive(false);
             slotPanel.gameObject.SetActive(true);
             if (!first)
             {
@@ -357,10 +361,11 @@ namespace SB
             Tw.Move(slotPanel, new Vector2(0, -PanelH - Game.I.SafeBottom - 40), 0.35f, null, () => slotPanel.gameObject.SetActive(false));
             TweenCamera(BattleBottom, 0.4f);
             Sfx.Play("battle_start"); Sfx.Music("music_battle");
-            battleBar.gameObject.SetActive(true);
+            battleHud.gameObject.SetActive(true);
             // a taller screen shows more of the road: the enemies then enter further up, always right below the top bar
             float entry = Mathf.Max(0f, BattleBottom + Game.I.ViewH - (BarH + Game.I.SafeTop) * Game.I.TilesPerUnit - Db.ViewTop);
             sim = new BattleSim(run, false, entry, BattleBottom + Game.I.ViewH);      // elites and bosses walk in from the top edge of the screen
+            Purse(enemyLabel, sim.EnemiesLeft);
             bview = new BattleView(sim);
             bview.onWallHit = heart =>
             {
@@ -407,7 +412,7 @@ namespace SB
                 int steps = Mathf.Max(1, Mathf.CeilToInt(sdt / 0.034f));
                 for (int i = 0; i < steps && !sim.finished; i++) sim.Step(sdt / steps);
                 bview.Tick(dt);
-                battleInfo.text = "Enemies left: " + sim.EnemiesLeft + "\n" + "Group " + sim.GroupsOut + "/" + sim.Groups + "   " + Mathf.FloorToInt(sim.time) + "s" + (sim.suddenDeath ? "  SUDDEN DEATH" : sim.SpeedMult > 1f ? "  speed up" : "");
+                if (enemyLabel.text != sim.EnemiesLeft.ToString()) Purse(enemyLabel, sim.EnemiesLeft);
                 if (sim.finished) EndWave();
             }
             else
