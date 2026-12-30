@@ -84,6 +84,7 @@ namespace SB
         public float airMax; public Vector2 airFrom, airTo;   // leap (Meteor Axe)
         public float spawnT;
         public bool dead; public float deadT;
+        public bool rammed;                // it is gone because it ran into the wall, nobody killed it
         public bool damagedThisWave;
         public int kills, basicCount, skillCount;
 

@@ -167,9 +167,11 @@ namespace SB
         /// First frame shown when an effect marks a blow that lands right now: sheets that build up first skip to where they hit.
         static readonly Dictionary<string, int> hitFrame = new Dictionary<string, int>
         {
-            { "claw_swipe", 1 }, { "star_fall", 7 }, { "mon_howl_werewolf", 3 }, { "mon_band_duelist", 3 }, { "mon_fort_thrower", 3 },
+            { "claw_swipe", 1 }, { "star_fall", 7 }, { "mon_howl_werewolf", 3 }, { "mon_band_duelist", 3 },
         };
         public static int HitFrame(string key) => hitFrame.TryGetValue(key, out var f) ? f : 0;
+        /// Small round hits: turned at random, so a row of blows never shows the same picture twice.
+        public static bool AnyTurn(string key) => key == "hit_spark" || key == "crit_hit" || key == "power_hit" || key.StartsWith("mon_") && key.EndsWith("_hit");
         /// Effects that lie on the ground: drawn under the units, so a circle or a shock wave never hides who stands in it.
         static readonly HashSet<string> flat = new HashSet<string> { "magic_circle", "heal_ring", "cast_circle", "sea_circle", "ground_slam", "frost_ground", "sun_zone", "warning_circle",
             "ground_crack", "tide_ring", "whirlpool", "banner_ring", "axe_whirl", "quake_dust", "quake_ice", "anchor_spin",
@@ -571,6 +573,22 @@ namespace SB
             return seen && deathT < FlyMax;
         }
 
+        const float RamTime = 0.3f, RamHit = 0.08f, RamStep = 0.5f;
+        /// An enemy that ran into the wall: one last step into it, it is squashed by the blow and gone in the smoke. Only a killed one is knocked away.
+        bool Ram()
+        {
+            float go = Mathf.Clamp01(deathT / RamHit), k = Mathf.Clamp01((deathT - RamHit) / (RamTime - RamHit)), sq = 0.22f * Mathf.Sin(Mathf.Min(1f, k * 1.6f) * Mathf.PI);
+            body.transform.localRotation = Quaternion.identity;
+            body.transform.localPosition = new Vector3(0, -RamStep * go, 0);
+            body.transform.localScale = new Vector3(baseScale * (1f + sq), baseScale * (1f - sq), 1f);
+            float a = 1f - Mathf.Clamp01((k - 0.35f) / 0.65f);
+            body.color = new Color(1, 1, 1, a);
+            shadow.color = new Color(1, 1, 1, ShadowA * a);
+            ring.enabled = false;
+            SetFlash(0.5f * (1f - k), Color.white);
+            return deathT < RamTime;
+        }
+
         public void SetBadge(bool on)
         {
             if (!plate) return;
@@ -600,6 +618,7 @@ namespace SB
                 deathT += dt;
                 SetBarsVisible(false); SetBadge(false);
                 TickMarks(null);
+                if (u.rammed) return Ram();
                 if (u.IsBig) return FlyOff(u);
                 float k = Mathf.Clamp01(deathT / DieTime);
                 body.color = new Color(1, 1, 1, 1 - Mathf.Clamp01((k - 0.6f) / 0.4f));
@@ -826,6 +845,7 @@ namespace SB
                 var a = Fx.Play(key, pos, scale, order: key == "mon_fort_king" ? Z.Unit(pos.y - 3.5f) : key == "earth_spike" ? Z.Unit(pos.y) : Fx.OrderOf(key), from: Fx.HitFrame(key));
                 if (a != null && key == "earth_spike") { a.speed = sim.SpeedMult; a.sr.flipX = Random.value < 0.5f; return; }
                 if (a != null) a.speed = sim.SpeedMult;
+                if (a != null && Fx.AnyTurn(key)) a.transform.rotation = Quaternion.Euler(0, 0, Random.Range(0f, 360f));
                 if (a != null && Fx.OrderOf(key) == Z.Fx) a.sr.color = new Color(1, 1, 1, FxAlpha);
                 // looping status effects used as one-shots play a single cycle
                 if (a != null && a.def.loop) { a.loop = false; }

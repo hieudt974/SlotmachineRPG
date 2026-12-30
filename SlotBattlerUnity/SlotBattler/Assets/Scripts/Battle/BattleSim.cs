@@ -705,7 +705,7 @@ namespace SB
             bool costs = !overrun;      // only the first one through costs a heart
             if (costs) { overrun = true; run.hearts = Mathf.Max(0, run.hearts - 1); }
             leaked++;
-            u.dead = true; u.hp = 0; u.state = UState.Dead;
+            u.dead = u.rammed = true; u.hp = 0; u.state = UState.Dead;
             onWallHit?.Invoke(costs);
             onVfx?.Invoke("explosion_small", u.pos, 1f);
             onSfx?.Invoke("wall_hit");

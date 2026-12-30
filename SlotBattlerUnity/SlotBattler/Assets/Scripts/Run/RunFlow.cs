@@ -190,9 +190,8 @@ namespace SB
         /// The bubble of a card: a band with the name in the colour of its rarity, the text below it and a tail that points at the icon.
         static RectTransform CardTip(RectTransform panel, CardDef def, RectTransform at)
         {
-            const float w = 620f, head = 84f, tail = 46f;
+            const float w = 620f, head = 84f;
             var tip = UI.Rect(panel, "tip");
-            var edge = UI.Solid(tip, Art.Hex("1a1c3c"), false, "tail");       // half of it shows below the box
             var box = UI.Panel(tip, "tooltip", true, "box");      // takes the taps: what lies under it is not to be hit through it
             var desc = UI.Label(box.transform, def.desc, 3, Color.white, TextAnchor.MiddleCenter, false, true);
             float textH = desc.HeightFor(w - 72f), h = head + textH + 50f;
@@ -206,13 +205,8 @@ namespace SB
             var name = UI.Label(band.transform, def.name, 4, Color.white, TextAnchor.MiddleCenter, true, true);
             name.wrap = false; name.Fill(16, 10, 16, 6);
             if (name.PreferredWidth() > w - 40f) name.scale = 3;
-            // the tail: a square on its corner behind the lower edge, and a smaller one in the colour of the box that opens the edge
-            var fill = UI.Solid(tip, Art.Hex("343b78"), false, "tail");
-            foreach (var im in new[] { edge, fill })
-            {
-                float s = im == edge ? tail : tail - 12f;
-                im.BC(top.x - x, 4f - s / 2f, s, s); UI.CenterPivot(im.transform); im.transform.localRotation = Quaternion.Euler(0, 0, 45);
-            }
+            // the tail lies 16 over the lower edge of the box, so that the rim and the light line of the box run on around it
+            UI.Img(tip, Art.UI("tooltip_tail", 0), false, "tail").BC(top.x - x, -32f, 72, 48);
             Tw.PopIn(tip, 0.16f);
             return tip;
         }

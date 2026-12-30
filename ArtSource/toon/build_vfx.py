@@ -1,24 +1,22 @@
 """Battle effects (Art/Vfx + vfx.json), projectiles and field marks (Art/Props), the light show of a summon and of an upgrade (Art/Meta).
 python build_vfx.py [vfx,props,meta,upgrade] [shard=i/n]   then   python build_vfx.py merge      (shards only draw vfx)
 
-Cartoon rules: a hit is one fat star that pops and falls apart, smoke is a handful of round puffs that squash, everything has an outline.
+Rules: light, smoke and fire are flat colour without an outline (shapes and hits: soft.py), only things have one: coins, stones, jaws, feathers.
 Cells keep the sizes of the old sheets (16 logical px per tile): name, frames, fps, pivot and radius in vfx.json are what the battle code relies on.
 """
 import json, sys, zlib
 import icons as Q
 import weapons as WP
 from kit import *
+import soft as SF
+from soft import out, seg, rnd, pol, fade_to, halo_of, loopup
 from heroes import PLUS, HEART, SPADE, DIA
 from foes import bombi, tnt, pot, rockb, YEL
 from rig import Pose
 
 args = sys.argv[1:]; shard = next((tuple(map(int, a[6:].split("/"))) for a in args if a.startswith("shard=")), None); flt = next((a[5:].split(",") for a in args if a.startswith("only=")), None)
 part = set(args[0].split(",")) if args and "=" not in args[0] else {"vfx"}
-out = lambda t: 1 - (1 - max(0, min(1, t))) ** 3
-seg = lambda t, a, b: max(0, min(1, (t - a) / (b - a)))
 sin, cos, pi, tau = math.sin, math.cos, math.pi, math.tau
-def rnd(seed): return random.Random(seed)
-def pol(a, r, q=1): return cos(a) * r, sin(a) * r * q
 
 FIRE = ("#fff6cf", "#ffd23f", "#ff8a2b", "#7a1a0c"); ICE = ("#ffffff", "#b8f4ff", "#55c4ff", "#10407c"); ARC = ("#ffffff", "#ecc8ff", "#b060f0", "#3a1060"); HOLY = ("#ffffff", "#fff3a8", "#ffd23f", "#8a5a10"); WHITE = ("#ffffff", "#fff3b0", "#ffcf3f", "#5a3410")
 POIS = ("#f4ffd0", "#c8f06a", "#7bc93a", "#1e5c22"); WATER = ("#ffffff", "#c0ecff", "#4aa8f0", "#10407c"); BONEC = ("#ffffff", "#d8ffe8", "#5ae0a0", "#0f5a3c"); ROCK = ("#fff0d0", "#e8c08a", "#b8804a", "#4a2415"); BLOOD = ("#ffd8d0", "#ff8a7a", "#e8343c", "#5e1016"); GOLDC = ("#ffffff", "#ffe173", "#ffb52e", "#6b3a10"); MOON = ("#ffffff", "#ece4ff", "#a99af0", "#3a2a70"); SMOKE = ("#ffffff", "#fff4e0", "#e4d4c0", "#6e5a4a"); PINK = ("#ffffff", "#ffd1f0", "#ff7ab8", "#7a1a50")
@@ -26,34 +24,10 @@ AIR = ("#ffffff", "#e6f3ff", "#8fc0ee", "#2c4a78"); SHADE = ("#f1e8ff", "#c9b2ee
 
 
 # ------------------------------------------------------------------ pieces
-def boom(t, r, c, n=9, seed=1, spin=0, o=2.4):
-    """fat star: pops up big, then only its outline breaks away"""
-    if t >= .62: return ""
-    q = out(t * 3.2); rr = r * q * (1 - .15 * seg(t, .35, .62)); R_ = rnd(seed); hole = seg(t, .26, .6)
-    pts = [(cos(i * pi / n + spin) * rr * (R_.uniform(.92, 1.12) if i % 2 == 0 else .62), sin(i * pi / n + spin) * rr * (R_.uniform(.92, 1.12) if i % 2 == 0 else .62)) for i in range(2 * n)]
-    s = S(P(*pts), c[2], c[3], o, (0, 0)) + g(F(P(*pts), c[1]), 0, 0, .76) + g(F(P(*pts), c[0]), 0, 0, .48)
-    if hole > 0: s = f'<g opacity="{1 - hole:.2f}">{s}</g>'
-    return s
-def bits(t, r, c, n=8, seed=2, kind="shard", size=5, q=1, t0=.1, grav=0, o=1.8):
-    s = ""; R_ = rnd(seed)
-    for i in range(n):
-        k = seg(t, t0 + R_.uniform(0, .08), R_.uniform(.8, 1)); a = i * tau / n + R_.uniform(-.25, .25); d = r * R_.uniform(.75, 1.1); z = size * R_.uniform(.7, 1.2) * (1 - k ** 2)
-        if k <= 0 or z < .5: continue
-        x, y = pol(a, d * (.3 + .7 * out(k)), q); y += grav * k * k; col = c[1 + i % 2]
-        if kind == "star": s += g(S(star(5, z, z * .48), col, c[3], o, (0, 0)), x, y, 1, 200 * k * (1 if i % 2 else -1))
-        elif kind == "dot": s += S(E(x, y, z * .6), col, c[3], o, (0, 0))
-        elif kind == "spark": s += g(F(star(4, z * 1.25, z * .36), c[0]), x, y)
-        elif kind == "drop": s += g(S(f"M0,{-z * 1.2:.1f} C{z * .8:.1f},{-z * .1:.1f} {z * .8:.1f},{z * .8:.1f} 0,{z * .8:.1f} C{-z * .8:.1f},{z * .8:.1f} {-z * .8:.1f},{-z * .1:.1f} 0,{-z * 1.2:.1f}Z", col, c[3], o, (0, 0)), x, y, 1, math.degrees(a) + 90 if not grav else 0)
-        else: s += g(S(P((-z * .45, z * .6), (0, -z * 1.1), (z * .45, z * .6)), col, c[3], o, (0, 0)), x, y, 1, math.degrees(a) + 90)
-    return s
-def puffs(t, r, c, n=6, seed=3, size=11, q=.8, t0=0, rise=0, o=2.2, pop=2.4):
-    s = ""; R_ = rnd(seed); L_ = []
-    for i in range(n):
-        k = seg(t, t0 + R_.uniform(0, .1), R_.uniform(.82, 1)); a = i * tau / n + R_.uniform(-.3, .3); z = size * R_.uniform(.75, 1.2) * min(1, k * 6) * (1 - seg(k, .3, 1) ** 1.4)
-        if z < .7: continue
-        x, y = pol(a, r * out(k * pop / 2) * R_.uniform(.7, 1), q); L_.append((y - rise * k, x, z, i))
-    for y, x, z, i in sorted(L_): s += S(cloud(z, z * .88, 7, x, y), c[1] if i % 3 else c[0], c[3], o, (-z * .16, -z * .2), c[2])
-    return s
+# hits, sparks, smoke and ice are the soft shapes of soft.py; these three only keep the order of arguments the effects below were written with
+def boom(t, r, c, n=9, seed=1): return SF.pow_(t, r * .82, c, n, seed)
+def bits(t, r, c, n=8, seed=2, kind="chip", size=5, q=1, t0=.1, grav=0): return SF.pops(t, r, c, n, seed, size * .9, {"shard": "chip", "spark": "glint"}.get(kind, kind), q, t0, 1, grav)
+def puffs(t, r, c, n=6, seed=3, size=11, q=.8, t0=0, rise=0): return SF.lumps(t, r, (c[0], c[0], c[1], c[2]), n, seed, size * 1.1, q, t0, rise)
 def ring(t, r, c, w=7, q=1, o=2.2, t0=0, t1=1, r0=.25):
     k = seg(t, t0, t1)
     if k <= 0 or k >= 1: return ""
@@ -64,14 +38,6 @@ def blade(r, a0, a1, w, peak=.64, n=44):
     """one swoosh: a thin tail that swells towards the head and closes in a round tip. The rim is a true arc, only the inner edge moves in. Degrees, 0 = right, clockwise on screen"""
     q = math.log(.5) / math.log(peak); f = lambda i, d: (cos(math.radians(a0 + (a1 - a0) * i / n)) * (r - d), sin(math.radians(a0 + (a1 - a0) * i / n)) * (r - d))
     return P(*([f(i, 0) for i in range(n + 1)] + [f(i, w * sin(pi * (i / n) ** q) ** .85) for i in range(n, -1, -1)]))
-def fade_to(col, x0, y0, x1, y1, stops):
-    """a gradient of one colour; the same picture under the same id, one page holds all frames"""
-    i = "g%08x" % (zlib.crc32(repr((col, round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1), stops)).encode()) & 0xffffffff)
-    return f'<linearGradient id="{i}" gradientUnits="userSpaceOnUse" x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}">' + "".join(f'<stop offset="{o}" stop-color="{col}" stop-opacity="{a:.3f}"/>' for o, a in stops) + "</linearGradient>", f"url(#{i})"
-def halo_of(col, r, stops):
-    """the same from the middle outwards"""
-    i = "r%08x" % (zlib.crc32(repr((col, round(r, 1), stops)).encode()) & 0xffffffff)
-    return f'<radialGradient id="{i}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="{max(r, .1):.1f}">' + "".join(f'<stop offset="{o}" stop-color="{col}" stop-opacity="{a:.3f}"/>' for o, a in stops) + "</radialGradient>", f"url(#{i})"
 def swoosh(r, a0, a1, w, c, op=1):
     """the picture of a cut: ONE shape. Its tail melts into the air, the colour gets lighter towards the rim; no outline and no second arc"""
     A, B = (pol(math.radians(a), r) for a in (a0, a1)); s = ""
@@ -91,10 +57,7 @@ def bolt(x0, y0, x1, y1, seed, j=9, n=7):
     R_ = rnd(seed); return [(x0 + (x1 - x0) * i / n + (R_.uniform(-j, j) if 0 < i < n else 0), y0 + (y1 - y0) * i / n) for i in range(n + 1)]
 def poly(pts): return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
 def zap(pts, c, w=6, o=2.4): return L(poly(pts), c[3], w + 2 * o) + L(poly(pts), c[2], w) + L(poly(pts), c[0], w * .5)
-def fl(x, y, h, t, ph, c=FIRE, o=2.2):
-    w = 1 + .18 * sin(tau * (t * 2 + ph)); b = 3.2 * sin(tau * (t + ph)); H = h * w; W_ = h * .42
-    return g(S(f"M{b:.1f},{-H:.1f} C{W_ * 1.1:.1f},{-H * .45:.1f} {W_:.1f},0 0,0 C{-W_:.1f},0 {-W_ * 1.1:.1f},{-H * .4:.1f} {b:.1f},{-H:.1f}Z", c[2], c[3], o, (0, 0)) + F(f"M{b * .5:.1f},{-H * .62:.1f} C{W_ * .6:.1f},{-H * .25:.1f} {W_ * .55:.1f},-1 0,-1 C{-W_ * .55:.1f},-1 {-W_ * .6:.1f},{-H * .25:.1f} {b * .5:.1f},{-H * .62:.1f}Z", c[1]) + F(E(0, -H * .16, W_ * .28, H * .13), c[0]), x, y)
-def crystal(x, y, h, c=ICE, rot=0, o=2.4): w = h * .24; return g(S(P((-w, 0), (-w * 1.05, -h * .62), (0, -h), (w * 1.05, -h * .62), (w, 0)), c[2], c[3], o, (-w * .5, -1), dark(c[2], .8)) + F(P((-w * .55, -2), (-w * .6, -h * .6), (0, -h * .9), (0, -2)), c[1], .85), x, y, 1, rot)
+crystal = SF.shard
 def swirl(t, r, c, n=3, q=1, w=5):
     s = ""
     for i in range(n):
@@ -103,12 +66,6 @@ def swirl(t, r, c, n=3, q=1, w=5):
 def runes(t, r, c, q, n=8, o=2):
     s = L(E(0, 0, r, r * q), c[3], 6.4) + L(E(0, 0, r, r * q), c[1], 2.8) + L(E(0, 0, r * .74, r * .74 * q), c[2], 2)
     return s + "".join(g(S(star(4, r * .13, r * .055), c[0], c[3], o * .7, (0, 0)), *pol(tau * (i / n + t * .25), r * .87, q)) for i in range(n))
-def loopup(t, n, w, h, seed, f):
-    """n things rising in a loop: f(i, k) draws one at the origin, k 0..1"""
-    R_ = rnd(seed); s = ""
-    for i in range(n):
-        k = (t + i / n) % 1; s += g(f(i, k), R_.uniform(-w, w), -h * k, .4 + .6 * sin(pi * min(1, k * 1.3 + .1)) if k < .8 else max(.05, (1 - k) * 4 * .6))
-    return s
 def aimed(e, deg):
     """direction, reach inside the cell and turn (0 = down, 90 = right, 180 = up) of a boss effect"""
     a = math.radians(deg); dx, dy = sin(a), cos(a); x0, x1, y0, y1 = e["box"]; m = 4; ts = [(x1 - m) / dx if dx > .01 else 1e9, (y1 - m) / dy if dy > .01 else 1e9, (y0 + m) / dy if dy < -.01 else 1e9]; return min(ts) * .88, -deg
@@ -120,9 +77,7 @@ SUN_HIT = .27; SUN_RAY = .36      # when the light of Sunfall lands: 0.35 s afte
 def fx(*names):
     def w(f): V.update({n: f for n in names}); return f
     return w
-V["hit_spark"] = lambda t, e: boom(t, 17, WHITE, 8, 4) + bits(t, 25, WHITE, 6, 5, "star", 6.5)
 V["hit_slash"] = lambda t, e: g(slash(t, 29, AIR, -150, 20, 15), -4, 4) + bits(t, 26, WHITE, 5, 6, "star", 5.5, t0=.2)
-V["crit_hit"] = lambda t, e: boom(t, 29, FIRE, 11, 7) + g(boom(t * .9, 17, WHITE, 8, 9), 0, 0) + bits(t, 38, GOLDC, 9, 8, "star", 8, q=.8)
 @fx("axe_whirl")
 def _(t, e):
     """Whirlwind: the air Brunn drags around with him, three turns in the time of his spin (Unit.Whirl), then it blows apart"""
@@ -133,10 +88,6 @@ def _(t, e):
         k = (t * 2.4 + i / 7) % 1; z = 6.5 * sin(pi * k) * (1 - off)
         if z > .8: s += g(S(E(0, 0, z), DUST[0], DUST[2], 1.3, (-1, -1.4), DUST[1]), *pol(tau * i / 7 * 3 + math.radians(a) * .3, rr * (.86 + .24 * k)))
     return s
-V["explosion_small"] = lambda t, e: g(boom(t, 29, FIRE, 10, 2) + puffs(t, 24, SMOKE, 7, 4, 12, .75, .2, 12) + bits(t, 34, FIRE, 6, 3, "star", 6.5), 0, -18)
-V["explosion_big"] = lambda t, e: g(boom(t, 43, FIRE, 13, 12) + puffs(t, 38, SMOKE, 11, 14, 19, .8, .18, 20) + bits(t, 54, FIRE, 9, 13, "star", 9, .85), 0, -42)
-V["smoke_poof"] = lambda t, e: puffs(t, 23, SMOKE, 8, 21, 14, .8, 0, 8) + bits(t, 29, WHITE, 5, 22, "star", 5, t0=.15)
-V["merge_burst"] = lambda t, e: ring(t, 38, GOLDC, 8, t1=.7) + boom(t, 27, GOLDC, 10, 31) + bits(t, 41, GOLDC, 10, 32, "star", 8)
 def beam(t, e, c=ICE):
     """a pillar of light: opens at once, then thins out and is pulled up into the sky. No edge of the cell may cut it: the foot is round and
     stands in the ring on the ground, the head melts into the air"""
@@ -146,19 +97,16 @@ def beam(t, e, c=ICE):
         d = f"M{-x:.1f},{foot:.1f} A{x:.1f},{x * .25:.1f} 0 0 0 {x:.1f},{foot:.1f} L{x * .8:.1f},{y:.1f} H{-x * .8:.1f}Z"
         return f'<linearGradient id="{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{col}" stop-opacity="0"/><stop offset=".3" stop-color="{col}" stop-opacity=".42"/><stop offset=".72" stop-color="{col}"/></linearGradient>' + F(d, f"url(#{i})", a)
     r = 27 * out(seg(t, -.04, .3)) * (1 + .12 * seg(t, .5, 1)); lw = 3 * (1 - seg(t, .55, .92)); s = ""
-    def rim(d): return L(d, c[3], lw + 3.6 * min(1, lw)) + L(d, c[1], lw)
+    def rim(d): return L(d, c[2], lw + 3 * min(1, lw), .6) + L(d, c[0], lw)
     if lw > .15: s += F(E(0, -3, r, r * .23), c[2], .35 * min(1, lw / 2)) + rim(E(0, -3, r, r * .23))
     if w > .5: s += pillar(1, 1, c[2], .6) + pillar(.74, .95, c[1], .85) + pillar(.4, .88, "#ffffff", 1)
     if lw > .15: s += rim(f"M{-r:.1f},-3 A{r:.1f},{r * .23:.1f} 0 0 0 {r:.1f},-3")      # the near half of the ring lies in front of the light
     R_ = rnd(5)
     for i in range(9):
         x = (-1) ** i * R_.uniform(.3, 1) * 25; b = .02 + .055 * i; k = seg(t, b, b + .46); z = sin(pi * k) ** .7 * R_.uniform(.75, 1.15)
-        if 0 < k < 1 and z > .15: s += g(S(star(4, 6.4 * z, 2.3 * z), "#fff", c[3], 1.6 * z, (0, 0)), x * (1 - .25 * k), -9 - R_.uniform(52, 78) * k)
+        if 0 < k < 1 and z > .15: s += g(SF.glint(6.6 * z, "#ffffff", c[2]), x * (1 - .25 * k), -9 - R_.uniform(52, 78) * k)
     return s
 V["summon_beam"] = beam
-V["heal"] = lambda t, e: g(ring(t, 17, BONEC, 5, .4), 0, 2) + "".join(g(PLUS, x, -8 - 54 * out(seg(t, d, d + .8)), .34 * sin(pi * seg(t, d, d + .82)) ** .5 + .01) for x, d in ((-11, 0), (10, .1), (0, .2), (-6, .32), (12, .3)) if 0 < seg(t, d, d + .82) < 1)
-V["heal_ring"] = lambda t, e: disc(43, "#8dff9a", .22, .44) + runes(t, 43, BONEC, .44) + loopup(t, 6, 34, 44, 7, lambda i, k: g(PLUS, 0, 0, .3))
-V["shield_up"] = lambda t, e: g(F(E(0, 0, 26, 29), "#8fdcff", .26) + L(E(0, 0, 26, 29), BLUE_D, 5.4) + L(E(0, 0, 26, 29), "#8fe9ff", 2.4) + L(f"M{-17 + 4 * sin(t * tau):.1f},-10 Q-14,-21 -4,-23", "#fff", 4) + g(F(star(4, 7, 2.4), "#fff"), 15 * cos(t * tau), -14 + 6 * sin(t * tau)), 0, -29)
 @fx("sun_zone")
 def _(t, e):
     """Sunfall on the ground, drawn in one go: light gathers, the ray lands at SUN_HIT, the whole area flares up and cools down. Only light: no cracks, no hard ring"""
@@ -197,10 +145,9 @@ def _(t, e):
     y0 = e["box"][2]; s = ""
     if t < .5: s += zap(bolt(rnd(int(t * 18)).uniform(-14, 14), y0, 0, 0, int(t * 18), 13), (("#fff", "#fff3a8", "#ffe14a", "#6b3a10")), 10 * (1 - t))
     return s + ring(t, 38, HOLY, 7, .38, t0=.05, t1=.6) + g(boom(t, 24, HOLY, 9, 3), 0, -6) + bits(t, 36, HOLY, 8, 4, "spark", 8, .6)
-V["ice_burst"] = lambda t, e: ring(t, 54, ICE, 8, .42, t1=.5) + "".join(crystal(x, y, h * out(seg(t, .03 * i, .03 * i + .2)) * (1 - seg(t, .72, .98)) + .01, ICE, x * .55) for i, (x, y, h) in enumerate(((-36, 2, 30), (34, 2, 32), (-18, -4, 48), (19, -4, 46), (0, 4, 60))) if seg(t, .03 * i, .03 * i + .2) > 0 and t < .97) + bits(t, 48, ICE, 8, 8, "shard", 7, .7, .55)
 V["ice_lance"] = lambda t, e: g(boom(t, 18, ICE, 9, 3), 0, 0) + bits(t, 58, ICE, 10, 5, "shard", 8, .5)
 V["ice_lance_proj"] = lambda t, e: "".join(F(E(-26 - 14 * i, 5 * sin(tau * (t + i / 4)), 7 - 1.2 * i), "#d8f8ff", .8) for i in range(4)) + g(crystal(0, 0, 58, ICE), -18, 0, 1, 90)
-V["frost_ground"] = lambda t, e: S(C(*[pol(i * tau / 12, 33 * (1 + .1 * sin(i * 2.6)), .5) for i in range(12)], t=1), "#c8f0ff", ICE[3], 2, (0, -2)) + "".join(g(F(star(4, 5 * abs(sin(pi * (t + i / 5))) + .1, 1.6), "#fff"), *pol(i * 1.26, 20, .5)) for i in range(5)) + crystal(-20, 4, 13) + crystal(18, 7, 11) + crystal(5, -4, 14)
+V["frost_ground"] = lambda t, e: S(C(*[pol(i * tau / 12, 33 * (1 + .1 * sin(i * 2.6)), .5) for i in range(12)], t=1), "#d8f5ff", None, 0, (0, -2), "#8fd6fa") + "".join(g(F(star(4, 5 * abs(sin(pi * (t + i / 5))) + .1, 1.6), "#fff"), *pol(i * 1.26, 20, .5)) for i in range(5)) + crystal(-20, 4, 13) + crystal(18, 7, 11) + crystal(5, -4, 14)
 @fx("beam_arcane")
 def _(t, e):
     """Astral Beam: leaves the orb of the staff in a round nose and runs far off the screen, so its end is never seen. All waves fit into one loop"""
@@ -218,7 +165,6 @@ def _(t, e):
     for k, col, a in ((1.55, "#b060f0", .3), (1.2, "#c98aff", .45)): s += F(E(0, 0, 20 * k * (1 + .08 * sin(tau * t))), col, a)
     s += g(S(star(8, 30 + 3 * sin(tau * t), 13), ARC[1], ARC[3], 2.4, (0, 0)), 0, 0, 1, 45 * t) + g(F(star(8, 22 - 3 * sin(tau * t), 10), "#ffffff"), 0, 0, 1, -45 * t)
     return s + "".join(g(F(star(4, 6 * sin(pi * k) + .1, 2.2 * sin(pi * k) + .05), "#ffffff"), *pol(tau * i / 6 + .3, 44 * (1 - k) + 12)) for i in range(6) for k in [(t + i / 6) % 1])
-V["magic_circle"] = lambda t, e: f'<g opacity="{sin(pi * min(1, t * 1.05 + .02)) ** .4:.2f}">' + g(disc(42, ARC[2], .25, .48) + runes(t * 2, 42, ARC, .48), 0, 0, .5 + .5 * out(t * 4)) + "</g>"
 V["poison_cloud"] = lambda t, e: disc(48, POIS[2], .3, .36) + "".join(S(cloud(z * (1 + .1 * sin(tau * (t + i * .3))), z * .8, 7, x + 3 * sin(tau * (t + i * .2)), y), POIS[1], POIS[3], 2.2, (-2, -3), POIS[2]) for i, (x, y, z) in enumerate(((-34, -4, 13), (30, -6, 14), (-14, -13, 15), (12, -13, 15), (0, 0, 16), (-24, 3, 11), (24, 3, 11)))) + loopup(t, 4, 30, 24, 4, lambda i, k: S(E(0, 0, 4), POIS[0], POIS[3], 1.6, (-1, -1)))
 @fx("water_wave")
 def _(t, e):
@@ -238,17 +184,9 @@ def _(t, e):
         a = tau * i / 9 + R_.uniform(-.16, .16); l = R_.uniform(36, 58) * grow; b = a + R_.uniform(-.2, .2); w = R_.uniform(.13, .2)
         for col, k in (("#7a5028", 1), ("#3a2010", .6)): s += F(P(pol(a - w * k, 13, q), pol((a + b) / 2 - .07 * k, l * .55, q), pol(b, l * (.8 + .2 * k), q), pol((a + b) / 2 + .06 * k, l * .55, q), pol(a + w * k, 13, q)), col, op)
     s += F(C(*[pol(tau * i / 11, 17 * R_.uniform(.85, 1.15), q) for i in range(11)]), "#7a5028", op) + F(C(*[pol(tau * i / 11, 12.5 * R_.uniform(.85, 1.15), q) for i in range(11)]), "#3a2010", op)
-    return s + puffs(t, 62, DUST, 11, 5, 11, q, 0, 7, 1.3, 2.8) + bits(t, 46, ROCK, 8, 9, "shard", 7.5, .5, grav=-7, o=1.5)
-V["stun_stars"] = lambda t, e: L(E(0, -14, 21, 6), GOLD_D, 3.4) + L(E(0, -14, 21, 6), "#ffe173", 1.6) + "".join(g(S(star(5, 7.4 + 1.5 * sin(a), 3.5), "#ffe173", GOLD_D, 2, (-1, -1)), cos(a) * 21, -14 + sin(a) * 6, 1, 90 * t) for a in sorted([tau * (t + i / 3) for i in range(3)], key=sin))
-V["burn_status"] = lambda t, e: fl(-9, 0, 18, t, 0) + fl(9, -1, 20, t, .4) + fl(0, 2, 27, t, .7) + loopup(t, 3, 11, 40, 3, lambda i, k: S(E(0, 0, 2.8), FIRE[1], FIRE[3], 1.2, (0, 0)))
-V["slow_status"] = lambda t, e: L(E(0, -2, 18, 6), ICE[3], 5) + L(E(0, -2, 18, 6), ICE[1], 2.4) + loopup(1 - t, 5, 16, 34, 5, lambda i, k: g(Q.SNOW(), 0, 0, .13))
-V["buff_up"] = lambda t, e: loopup(t, 4, 13, 38, 6, lambda i, k: S(P((-7, 2), (0, -7), (7, 2), (7, 8), (0, -1), (-7, 8)), "#ffb52e", GOLD_D, 2, (0, 0)))
+    return s + puffs(t, 62, DUST, 9, 5, 13, q, 0, 7) + bits(t, 46, ROCK, 8, 9, "shard", 7.5, .5, grav=-7)
 V["coin_burst"] = lambda t, e: "".join(g(S(E(0, 0, 8.4), GOLD, GOLD_D, 2.4, (-1.4, -1.8)) + F(star(5, 4.6, 2.2), "#fff3b0"), x * out(t * 1.2), -v * 4 * t * (1 - t) - 2, 1 - .5 * seg(t, .85, 1), 0, sy=max(.2, abs(cos(t * 9 + i)))) for i, (x, v) in enumerate(((-24, 44), (-12, 66), (0, 76), (13, 62), (25, 48), (6, 40)))) + bits(t, 30, GOLDC, 5, 3, "spark", 7, 1, .1, -20)
 V["confetti"] = lambda t, e: "".join(g(S(R(-5, -3, 10, 6, 1.5), c, line(c), 1.4, (0, 0)), x + 16 * sin(t * 6 + i), y0 + 150 * t * v, 1, 360 * t * v + i * 40, sy=max(.2, abs(cos(t * 10 + i)))) for i, (x, y0, v, c) in enumerate([(rnd(i).uniform(-150, 150), rnd(i + 99).uniform(-165, -60), rnd(i + 50).uniform(.5, 1), ("#ff5f5a", "#ffd23f", "#5bc93f", "#4aa6f2", "#b05cf0", "#ff9cc8")[i % 6]) for i in range(56)]) if y0 + 150 * t * v < 9)
-@fx("star_fall")
-def _(t, e):
-    if t < .34: k = t / .34; x, y = 60 * (1 - k), -108 * (1 - k); return F(P((x - 5, y - 5), (x + 46, y - 84), (x + 9, y + 5)), "#ffe173", .7) + g(S(star(5, 15, 7), "#ffd23f", GOLD_D, 2.6, (-2, -2)), x, y, 1, 300 * t)
-    k = (t - .34) / .66; return ring(k, 50, HOLY, 9, .46, t1=.7) + g(boom(k, 34, HOLY, 11, 5), 0, -12) + bits(k, 50, GOLDC, 9, 6, "star", 9, .75) + puffs(k, 40, SMOKE, 6, 7, 11, .5, .15)
 V["boulder"] = lambda t, e: "".join(S(cloud(z, z * .8, 6, -26 - 17 * i - 6 * t, -4), SMOKE[1], SMOKE[3], 1.8, (-1, -1.6)) for i, z in enumerate((9, 7, 5))) + g(S(P(*[pol(i * tau / 9, 21 * (1 + .09 * (-1) ** i)) for i in range(9)]), "#a9b4c8", "#33405a", 3, (-4, -5), inner=F(E(-6, -7, 6, 4), "#dfe8f4") + F(E(7, 5, 4), "#7f8ba6")), 0, -20, 1, 360 * t)
 @fx("devour_chomp")
 def _(t, e):
@@ -258,20 +196,12 @@ def _(t, e):
 V["dash_trail"] = lambda t, e: "".join(F(P((4 + 60 * t, y), (60, y - w), (112 - 18 * (i % 3), y), (60, y + w)), c, 1 - t) for i, (y, w, c) in enumerate(((-16, 3, "#c98aff"), (-3, 6, "#fff"), (9, 4, "#ecc8ff"), (19, 2.6, "#c98aff"))))
 V["portal"] = lambda t, e: g(S(E(0, 0, 29, 40), "#3a1060", INK, 3, (0, 0)) + g(swirl(-t, 27, ARC, 4, 1, 5), 0, 0, 1, sy=1.38) + L(E(0, 0, 29, 40), ARC[2], 4) + bits(t, 34, ARC, 6, 5, "spark", 6, 1.3, 0), 0, -42)
 V["warning_circle"] = lambda t, e: disc(35, "#ff3b3b", .22 + .12 * sin(t * tau), .46) + L(E(0, 0, 34, 15.6), RED_D, 4.4) + L(E(0, 0, 34, 15.6), "#ff6a5a", 2) + T(0, 7, "!", 21, "#fff", sw=4, drop=False)
-V["level_up"] = lambda t, e: g(boom(t * .9, 31, GOLDC, 12, 5), 0, -34) + bits(t, 44, GOLDC, 9, 6, "star", 9, .9, .1, -26) + (g(S(Q.arrow_d(16, 40, 36), "#8dff7a", "#1e6b35", 9, (-4, 5)), 0, -36 - 26 * out(t), .44 * sin(pi * min(1, t * 1.25 + .08)) ** .5, 180) if t < .72 else "")
 V["claw_swipe"] = lambda t, e: "".join(g(slash(max(0, t - .05 * i), 30, AIR, -128, -20, 8.5), -8 + 7.5 * i, 14 - 4 * i) for i in range(3))
-for n, c, k in (("thorn", POIS, "shard"), ("mire", WATER, "drop"), ("sand", GOLDC, "star"), ("rock", FIRE, "shard"), ("howl", MOON, "spark"), ("band", BLOOD, "star"), ("fort", ICE, "shard")): V[f"mon_{n}_hit"] = lambda t, e, c=c, k=k: boom(t, 16, c, 8, 3) + bits(t, 22, c, 7, 5, k, 6.5)
-V["mon_thorn_boar"] = lambda t, e: ring(t, 31, ROCK, 7, .5) + g(boom(t, 21, FIRE, 10, 3), 0, -8) + puffs(t, 25, SMOKE, 6, 3, 9, .5)
-V["mon_mire_hexer"] = lambda t, e: swirl(-t, 34 * (1 - .5 * t), POIS, 4, 1, 5 * (1 - t) + .4) + boom(t, 25, POIS, 9, 6) + bits(t, 36, ARC, 8, 5, "dot", 7)
-V["mon_sand_scorpion"] = lambda t, e: boom(t, 26, POIS, 10, 6) + bits(t, 37, POIS, 9, 5, "drop", 8)
-V["mon_rock_foreman"] = lambda t, e: boom(t, 28, GOLDC, 12, 6) + bits(t, 38, FIRE, 10, 5, "spark", 11)
 V["mon_howl_werewolf"] = lambda t, e: "".join(g(slash(max(0, t - .04 * i), 46, MOON, -132, -14, 12), -14 + 12 * i, 22 - 6 * i) for i in range(3))
 V["mon_band_duelist"] = lambda t, e: slash(t, 36, PINK, -160, 30, 15) + g(slash(max(0, t - .15), 34, PINK, 20, 200, 13), 0, 0) + bits(t, 36, PINK, 6, 4, "star", 6.5, t0=.25)
-V["mon_fort_shaman"] = lambda t, e: ring(t, 32, ICE, 7, .45, t1=.6) + "".join(crystal(x, y, h * out(seg(t, .05 * i, .05 * i + .25)) * (1 - seg(t, .75, 1)) + .01, ICE, x * .8) for i, (x, y, h) in enumerate(((-19, 1, 28), (18, 1, 30), (0, 4, 48))) if seg(t, .05 * i, .05 * i + .25) > 0 and t < .98) + bits(t, 30, ICE, 6, 4, "spark", 7)
-V["mon_fort_king"] = lambda t, e: "".join(crystal(x, y, h * out(seg(t, d, d + .25)) * (1 - seg(t, .8, 1)) + .01, ICE, x * .35) for d, x, y, h in sorted(((.0, -8, 10, 18), (.0, 10, 11, 20), (.1, -24, 20, 23), (.1, 0, 22, 27), (.1, 24, 20, 23), (.2, -36, 34, 27), (.2, -13, 37, 31), (.2, 13, 37, 31), (.2, 36, 34, 27)), key=lambda q: q[2]) if seg(t, d, d + .25) > 0 and t < .99)
 V["mon_howl_moonfang"] = lambda t, e: "".join(g(slash(max(0, t - .07 * i), 76, MOON, -140, -20, 17), -26 + 22 * i, 26 - 7 * i) for i in range(3)) + bits(t, 58, MOON, 8, 5, "spark", 10, .8, .2)
 def feather(c="#7a55c8", st="#150c2c", l=22): return S(f"M{-l},0 C{-l * .4:.1f},{-l * .42:.1f} {l * .5:.1f},{-l * .36:.1f} {l},0 C{l * .5:.1f},{l * .36:.1f} {-l * .4:.1f},{l * .42:.1f} {-l},0Z", c, st, 2.4, (0, -3)) + L(f"M{-l - 4},0 H{l * .6:.1f}", "#d8c8ff", 1.8)
-V["mon_band_raven"] = lambda t, e: "".join(g(feather(l=17), x + 12 * sin(t * 5 + i), y - 20 * t, 1 - seg(t, .7, 1) * .9, r + 160 * t) for i, (x, y, r) in enumerate(((-28, 10, 20), (20, 14, 140), (-6, -14, 80), (34, -22, 200), (-32, -28, 300), (4, 18, 30)))) + ring(t, 40, MOON, 5, .5)
+V["mon_band_raven"] = lambda t, e: "".join(g(feather(l=17), x + 12 * sin(t * 5 + i), y - 20 * t, 1 - seg(t, .7, 1) * .9, r + 160 * t) for i, (x, y, r) in enumerate(((-28, 10, 20), (20, 14, 140), (-6, -14, 80), (34, -22, 200), (-32, -28, 300), (4, 18, 30)))) + SF.wave(t, 40, SF.MOON, .5, 0, .9)
 def firecone(deg):
     def f(t, e):
         rl, rot = aimed(e, deg); k = (.45, .8, 1, .96, .7, .4)[min(5, int(t * 6))]; fade = 1 if t < .6 else .75; n = 6; s = ""
@@ -288,10 +218,6 @@ def bitecone(deg):
 for d in (0, 30, 60, 90, 120, 150, 180): s_ = f"_{d}" if d else ""; V["mon_rock_cinderjaw" + s_] = firecone(d); V["mon_mire_gnash" + s_] = bitecone(d)
 V["shield_bash"] = lambda t, e: (lambda k, f: gust(30 + 28 * k, 58 - 10 * f, 21 * (1 - f) ** .8, ("#fff", "#d6eaff", "#69aef5", BLUE_D), 1 - f) if f < .97 else "")(out(t * 1.7), seg(t, .4, 1)) + g(bits(t, 24, WHITE, 5, 4, "star", 7), 38, 0)
 V["power_aim"] = lambda t, e: f'<g opacity="{.35 + .55 * t:.2f}">' + "".join(F(R(4 + (i * 24 + 40 * t) % 236, -2.4, 14, 4.8, 2.4), "#ffe173") for i in range(10)) + "</g>"
-V["power_muzzle"] = lambda t, e: g(boom(t, 32, GOLDC, 9, 4), 14, 0) + g(ring(t, 34, GOLDC, 6), 10, 0, 1, 0, sy=1).replace("scale(1.000 1.000)", "scale(.42 1)") + g(bits(t, 28, GOLDC, 6, 4, "spark", 9), 14, 0)
-V["power_hit"] = lambda t, e: ring(t, 45, GOLDC, 9) + boom(t, 40, GOLDC, 12, 4) + bits(t, 46, GOLDC, 8, 5, "star", 10)
-def blast(c, k="star", n=11, sm=True): return lambda t, e: disc(e["r"] * out(t * 3), c[2], .28 * (1 - t)) + ring(t, e["r"], c, e["r"] * .2, t1=.7, r0=.35) + boom(t, e["r"] * .82, c, n, 3) + (puffs(t, e["r"] * .8, SMOKE if c is FIRE else c, 8, 5, e["r"] * .28, 1, .18) if sm else "") + bits(t, e["r"] * .96, c, 9, 6, k, e["r"] * .17)
-for n, c, k in (("blast_s", FIRE, "star"), ("blast_m", FIRE, "star"), ("blast_l", FIRE, "star"), ("blast_arcane_s", ARC, "spark"), ("blast_arcane", ARC, "spark"), ("blast_bone", BONEC, "shard"), ("blast_holy", HOLY, "spark"), ("mon_rock_blaster", FIRE, "star"), ("mon_band_powder", FIRE, "star"), ("mon_fort_sapper", FIRE, "star"), ("mon_fort_thrower", ROCK, "shard"), ("quake_dust", ROCK, "shard"), ("quake_ice", ICE, "shard")): V[n] = blast(c, k)
 # ---- slams (Elder Shroom, Ruin Golem, Geode Golem, Sun Tyrant): a circle exactly as big as the damage area. The blow lies ABOVE the units (the user
 # could not see it behind them), only `ground_crack` is on the ground. It flashes at once, runs to the rim in a quarter of a second and leaves the middle free
 def slam(c, debris, rays=15, seed=4):
@@ -301,9 +227,9 @@ def slam(c, debris, rays=15, seed=4):
             q = r * (.34 + .66 * k); h, url = halo_of(c[2], q, ((0, 0), (.45, .06 * a), (.8, .5 * a), (.94, .9 * a), (1, .9 * a))); s += h + F(E(0, 0, q), url); h, url = halo_of(c[1], q, ((0, 0), (.8, 0), (.93, .95 * a), (1, a))); s += h + F(E(0, 0, q), url)
         for i in range(rays):                                       # splinters of the blow shoot to the rim
             b = tau * (i + R_.uniform(-.28, .28)) / rays; o = out(seg(t, .0, .42)); far = r * R_.uniform(.8, .98) * (.4 + .6 * o); near = far - r * (.34 * (1 - seg(t, .14, .6)) + .02); w = r * .05 * (.45 + .55 * seg(t, 0, .12)) * (1 - seg(t, .2, .62)) * R_.uniform(.8, 1.3)
-            if w > .35: n_ = (-sin(b) * w, cos(b) * w); m_ = pol(b, far - (far - near) * .34); d = P(pol(b, far), (m_[0] + n_[0], m_[1] + n_[1]), pol(b, near), (m_[0] - n_[0], m_[1] - n_[1])); s += L(d, c[3], 2.6) + F(d, c[0])
+            if w > .35: n_ = (-sin(b) * w, cos(b) * w); m_ = pol(b, far - (far - near) * .34); d = P(pol(b, far), (m_[0] + n_[0], m_[1] + n_[1]), pol(b, near), (m_[0] - n_[0], m_[1] - n_[1])); s += L(d, c[2], 3.2, .8) + F(d, c[0])
         if t < .3: h, url = halo_of(c[0], r * .7, ((0, 1 * (1 - t / .3)), (.5, (.62) * (1 - t / .3)), (1, 0))); s += h + F(E(0, 0, r * .7), url)
-        return s + puffs(t, r * .93, (c[0], c[0], c[1], c[3]) if c is not ROCK else DUST, 12, seed + 1, r * .13, 1, .06, r * .05, 1.9, 2.4) + debris(t, r)
+        return s + SF.lumps(t, r * .9, (c[0], c[0], c[1], c[2]) if c is not ROCK else SF.DUST, 11, seed + 1, r * .14, 1, .06, r * .05) + debris(t, r)
     return f
 def fling(t, r, draw_, n=9, seed=7, t0=.0, size=1.0, high=.3):
     """things thrown from the middle to the rim, they rise and fall on the way: draw_(i) -> svg around (0, 0)"""
@@ -324,7 +250,7 @@ def spikes(t, r):
     s = ""
     for x, y, i in sorted((*pol(i * tau / 11 + .15, r * (.84 if i % 2 else .66)), i) for i in range(11)):
         k = seg(t, .02 * (i % 4), .1 + .02 * (i % 4)); z = out(k) * (1 - seg(t, .56, .84) ** 1.5)
-        if z > .04: s += crystal(x, y + 6, r * (.36 if i % 2 else .28) * z, GEODE, max(-52, min(52, x / r * 62)), 2.2)
+        if z > .04: s += crystal(x, y + 6, r * (.36 if i % 2 else .28) * z, GEODE, max(-52, min(52, x / r * 62)))
     return s
 GEODE = ("#ffffff", "#e6c4ff", "#a95cf0", "#35125c")
 V["mon_thorn_shroom"] = slam(POIS, lambda t, r: toadstools(t, r) + bits(t, r * .95, POIS, 12, 8, "dot", 7, t0=.02))
@@ -346,7 +272,7 @@ def _(t, e):
         a = tau * i / 11 + R_.uniform(-.14, .14); l = r * R_.uniform(.62, .9) * grow; b = a + R_.uniform(-.16, .16); w = R_.uniform(.1, .15)
         for col, k in (("#7a5028", 1), ("#3a2010", .55)): s += F(P(pol(a - w * k, r * .2), pol((a + b) / 2 - .06 * k, l * .55), pol(b, l * (.82 + .18 * k)), pol((a + b) / 2 + .05 * k, l * .55), pol(a + w * k, r * .2)), col, op)
     return s
-V["mon_sand_mummy"] = lambda t, e: blast(("#fff6dc", "#ffdf9c", "#eab45a", "#7a4a1c"), "dot", 10)(t, e) + fling(t, e["r"] * 1.05, lambda i: S(P((-6, 5), (-5, -5), (3, -6), (7, 1), (1, 6)), ("#e8803a", "#3f9fd0", "#ffc23d")[i % 3], "#5e2410", 2, (-1.4, -1.8)), 9, 5, 0, .62, .35)
+V["mon_sand_mummy"] = lambda t, e: SF.blast(SF.ROCK, "dot", 10)(t, e) + fling(t, e["r"] * 1.05, lambda i: S(P((-6, 5), (-5, -5), (3, -6), (7, 1), (1, 6)), ("#e8803a", "#3f9fd0", "#ffc23d")[i % 3], "#5e2410", 2, (-1.4, -1.8)), 9, 5, 0, .62, .35)
 @fx("breath_fire")
 def _(t, e):
     """Cinderjaw's breath, opens to the right by 60 degrees. A third of the frames starts it, the next third is a loop (BattleView holds it), the last one ends it"""
@@ -358,10 +284,9 @@ def _(t, e):
             if b < -.12 or b > 2: continue
             k = T - b
             if 0 <= k < 1: q = .06 + .8 * out(k * .72) / out(.72); z = (r * .05 + r * .155 * k ** .7) * (1 - seg(k, .74, 1) ** 1.6) * z0; L_.append((r * q, a0 * min(1, .3 + k * 1.6), z, k, i))
-    L_ = [q for q in L_ if q[2] > 1]; L_.sort(key=lambda q: -q[0]); at = lambda d, a: pol(a, d); s = "".join(L(cloud(z, z * .9, 7, *at(d, a)), FIRE[3], 4.8) for d, a, z, k, i in L_)
+    L_ = [q for q in L_ if q[2] > 1]; L_.sort(key=lambda q: -q[0]); at = lambda d, a: pol(a, d); s = "".join(L(cloud(z, z * .9, 7, *at(d, a)), "#e2451c", 4) for d, a, z, k, i in L_)
     for col, m, back, till in (("#ff6a1f", 1, 0, 1), (FIRE[2], .84, .02, .92), (FIRE[1], .62, .04, .74), (FIRE[0], .36, .05, .5)): s += "".join(F(cloud(z * m, z * m * .9, 7, *at(max(0, d - r * back), a)), col) for d, a, z, k, i in L_ if k < till)
     return s
-V["tide_ring"] = lambda t, e: disc(e["r"] * out(t * 1.6), WATER[2], .3 * (1 - t)) + ring(t, e["r"], WATER, 22, o=3.4) + ring(t, e["r"] * .8, WATER, 12, t0=.12, o=3) + bits(t, e["r"], WATER, 18, 6, "drop", 11)
 @fx("whirlpool")
 def _(t, e):
     """the Kraken's water: dark in the middle, light arms that wind inwards, foam that rides on the rim. One loop turns it by one arm"""
@@ -405,7 +330,7 @@ def _(t, e):
     a = 1 - seg(t, .8, 1); k = out(t * 5) * (1 - .6 * gone)
     for i, (x, z) in enumerate(((-27, 6), (27, 6.5), (-17, 8), (16, 8.5), (-5, 9), (6, 7.5))): z *= k; s += S(P(*[pol(tau * j / 6 + i, z * (1 if j % 2 else .82), .72) for j in range(6)]), "#b98452", "#3d2010", 2, (-1.4, -1.8), "#8a5a30").replace("<path", f'<path transform="translate({x} {2 + i % 3})"') if z > 1 and a > 0 else ""
     s = f'<g opacity="{a:.2f}">{s}</g>' if a < 1 else s
-    return s + g(bits(t, 44, ROCK, 9, 5, "shard", 7, .8, .02, 26, 1.5), 0, -14) + puffs(t, 34, DUST, 7, 6, 9, .42, 0, 6, 1.2, 2.8)
+    return s + g(bits(t, 44, ROCK, 9, 5, "shard", 7, .8, .02, 26), 0, -14) + puffs(t, 34, DUST, 7, 6, 10, .42, 0, 6)
 def electric(x1, seed, k, w, j, forks, c=("#ffffff", "#a8d4ff", "#5b74ff", "#1c1464")):
     """one bolt from 0 to x1: long and short strokes at random, sharp corners, thin at both ends; the forks are splinters that run out in a point. k: how far it has come"""
     R_ = rnd(seed); pts = [(0., 0.)]; x = 0; up = R_.choice((-1, 1))
@@ -435,23 +360,8 @@ def _(t, e):
     if t < .9:
         for q in range(5): a = 72 * q + 43 * i; arcs += g(electric(25 * (1 - .35 * t), 5 + i * 11 + q, 1, 2.7 * (1 - t) + .4, 6, ()), *pol(math.radians(a), 9 + 9 * t), 1, a + 24)
     return f'<g opacity="{1 - .8 * seg(t, .5, .9):.2f}">{arcs}</g>' + s + bits(t, 31, c, 6, 7, "spark", 8, .9)
-def spell_circle(t, ARC):
-    """the circle under somebody who keeps a spell going: loops without a seam"""
-    q = .46; r = 42; h, url = halo_of(ARC[2], r * 1.12, ((0, .5), (.7, .3), (1, 0))); s = g(h + F(E(0, 0, r * 1.12), url), 0, 0, 1, 0, sy=q)
-    s += L(E(0, 0, r, r * q), ARC[3], 6.4) + L(E(0, 0, r, r * q), ARC[1], 2.8) + L(E(0, 0, r * .7, r * .7 * q), ARC[2], 2)
-    for d in (0, 1): p = [pol(tau * ((i + d / 2) / 3 - t / 3), r * .7, q) for i in range(3)]; s += L(P(*p), ARC[3], 3.4) + L(P(*p), ARC[1], 1.5)
-    s += "".join(g(S(star(4, r * .14, r * .06), ARC[0], ARC[3], 1.4, (0, 0)), *pol(tau * (i / 8 + t / 4), r * .86, q)) for i in range(8))
-    return s + loopup(t, 7, 34, 42, 8, lambda i, k: g(S(star(4, 5.4, 1.9), "#ffffff", ARC[3], 1.2, (0, 0)), 0, 0))
-V["cast_circle"] = lambda t, e: spell_circle(t, ARC)
-V["sea_circle"] = lambda t, e: spell_circle(t, WATER)      # the same for Bo and his Kraken
-V["banner_ring"] = lambda t, e: disc(e["r"] * out(t * 1.8), GOLDC[2], .22 * (1 - t)) + ring(t, e["r"], GOLDC, 14, o=3) + bits(t, e["r"] * .9, GOLDC, 12, 4, "star", 12)
 V["anchor_spin"] = lambda t, e: disc(e["r"], WATER[2], .18 * (1 - seg(t, .7, 1))) + "".join(swoosh(e["r"], 360 * t - 150 + 180 * i, 360 * t + 180 * i, 24 * (1 - seg(t, .7, 1)) + .1, WATER, 1 - seg(t, .7, 1)) for i in range(2)) + "".join(g(WP.anchor(), 0, 0, .44, 360 * t + 90 + 180 * i) for i in range(2) if t < .95)
-V["mon_howl_banshee"] = lambda t, e: "".join(ring(t, e["r"], MOON, 11, t0=.12 * i, t1=min(1, .7 + .12 * i), o=2.8) for i in range(3)) + bits(t, e["r"] * .9, PINK, 10, 4, "spark", 12)
 for n, c, a in (("cut_steel", AIR, 62), ("cut_bone", BONEC, 62), ("cut_brass", GOLDC, 62), ("cut_anchor", WATER, 66), ("cut_fire", FIRE, 52), ("cut_moon", MOON, 60)): V[n] = lambda t, e, c=c, a=a: slash(t, e["r"], c, -a, a, e["r"] * .36, 3) + g(bits(t, e["r"] * .5, c, 6, 4, "star", e["r"] * .11, t0=.2), e["r"] * .62, 0)
-V["poison_status"] = lambda t, e: "".join(S(cloud(9, 7.4, 6, x + 2 * sin(tau * (t + i * .3)), y), POIS[1], POIS[3], 1.9, (-1.4, -2), POIS[2]) for i, (x, y) in enumerate(((-18, -2), (17, -3), (0, 1)))) + loopup(t, 5, 20, 54, 4, lambda i, k: S(E(0, 0, 5), POIS[1], POIS[3], 1.7, (-1, -1.4)) + F(E(-1.4, -1.6, 1.4), "#fff"))
-V["bleed_status"] = lambda t, e: loopup(1 - t, 5, 17, 40, 7, lambda i, k: S("M0,-7 C5,-1 5,5 0,5 C-5,5 -5,-1 0,-7Z", BLOOD[2], BLOOD[3], 1.8, (-1, -1.6)))
-V["curse_status"] = lambda t, e: L(E(0, -14, 20, 6), "#3a1060", 3.6) + "".join(g(Q.SKULL, cos(a) * 20, -14 + sin(a) * 6, .15 + .025 * sin(a)) for a in sorted([tau * (t + i / 3) for i in range(3)], key=sin)) + loopup(t, 3, 14, 34, 4, lambda i, k: F(star(4, 5, 1.7), "#ecc8ff"))
-V["freeze_status"] = lambda t, e: S(P((-29, 2), (-32, -34), (-22, -62), (4, -72), (26, -60), (32, -30), (28, 3), (0, 6)), "#9fe4ff", ICE[3], 2.8, (0, 0)).replace('fill="#9fe4ff"', 'fill="#9fe4ff" opacity=".42"').replace(f'fill="{dark("#9fe4ff", .8, -.012)}"', 'fill="none"') + F(P((-24, -8), (-26, -34), (-18, -54), (-10, -58), (-16, -30), (-14, -6)), "#fff", .7) + g(F(star(4, 8 * abs(sin(pi * t)) + .1, 2.4), "#fff"), 16, -48) + g(F(star(4, 7 * abs(sin(pi * t + 1.6)) + .1, 2.2), "#fff"), -6, -20) + crystal(-24, 6, 17) + crystal(22, 6, 19)
 
 @fx("shadow_smoke")
 def _(t, e):
@@ -459,14 +369,14 @@ def _(t, e):
     s = ""; R_ = rnd(8); L_ = [(0, 0, 25, 0)] + [(*pol(tau * i / 8 + R_.uniform(-.2, .2), R_.uniform(19, 25), 1.12), R_.uniform(13, 18), i + 1) for i in range(8)]; pop = .62 + .38 * out(seg(t, -.02, .16)) + .08 * sin(pi * seg(t, .08, .3))
     for x, y, z, i in sorted(L_, key=lambda q: q[1]):
         k = seg(t, .2 + .014 * (i * 5 % 9), .52 + .04 * (i * 5 % 9)); zz = z * pop * (1 - k ** 1.3); d = pop + .5 * out(k)
-        if zz > .8: s += S(cloud(zz, zz * .92, 7, x * d, y * d - 15 * k), SHADE[1 if i % 3 else 0], SHADE[3], 2.2, (-zz * .16, -zz * .2), SHADE[2])
+        if zz > .8: s += SF.lump(zz, SF.ramp(SF.SHADE, .12 * (i % 3) + .5 * k), SF.ramp(SF.SHADE, .3 + .12 * (i % 3) + .5 * k), x * d, y * d - 15 * k, 7)
     return s
 @fx("shadow_cut")
 def _(t, e):
     """a blade of a phantom: one long thin cut through the body, pointed at both ends. Drawn to the right, turned in the game"""
     k = out(seg(t, -.1, .3)); f = seg(t, .3, 1); x0 = -46 + 70 * f ** 1.5; x1 = -46 + 92 * k; s = ""
     if f < .97: s = "".join(F(P(*[(x0 + (x1 - x0) * i / 24, -w * (1 - f) * sin(pi * (i / 24) ** 1.35) - 5 * sin(pi * i / 24)) for i in range(25)] + [(x0 + (x1 - x0) * i / 24, w * (1 - f) * sin(pi * (i / 24) ** 1.35) - 5 * sin(pi * i / 24)) for i in range(24, -1, -1)]), c, a) for w, c, a in ((9.5, "#5a2ea6", .55), (6.4, "#c08cff", 1), (3, "#ffffff", 1)))
-    return s + bits(t, 27, ("#fff", "#ecd8ff", "#c08cff", "#5a2ea6"), 5, 4, "star", 6, t0=.12, o=1.4)
+    return s + bits(t, 27, ("#fff", "#ecd8ff", "#c08cff", "#5a2ea6"), 5, 4, "star", 6, t0=.12)
 @fx("flame_cone")
 def _(t, e):
     """the breath of a Flame Turret: one tongue of fire that leaves the nozzle, rolls to the end of its reach and tears off. The fire is one piece: all outlines first, then the colours"""
@@ -474,12 +384,14 @@ def _(t, e):
     for i in range(26):
         b = .52 * i / 26; k = seg(t, b - .2, b + .4); a = math.radians(R_.uniform(-25, 25)) * min(1, .35 + k); z = (r * .045 + r * .15 * k ** .8) * (1 - seg(k, .72, 1) ** 1.5) * R_.uniform(.8, 1.15)
         if 0 < k < 1 and z > 1: L_.append((r * (.17 + .73 * out(k * .75) / out(.75)), a, z, k, i))
-    L_.sort(key=lambda q: -q[0]); at = lambda d, a: pol(a, d); s = "".join(L(cloud(z, z * .9, 7, *at(d, a)), FIRE[3], 4.6) for d, a, z, k, i in L_)
+    L_.sort(key=lambda q: -q[0]); at = lambda d, a: pol(a, d); s = "".join(L(cloud(z, z * .9, 7, *at(d, a)), "#e2451c", 4) for d, a, z, k, i in L_)
     for col, m, back, till in (("#ff6a1f", 1, 0, 1), (FIRE[2], .84, .02, .92), (FIRE[1], .6, .05, .74), (FIRE[0], .34, .07, .5)): s += "".join(F(cloud(z * m, z * m * .9, 7, *at(d - r * back, a)), col) for d, a, z, k, i in L_ if k < till)
     for i in range(8):
         k = seg(t, .08 + .05 * i, .5 + .06 * i); z = 3.4 * sin(pi * k)
         if z > .5: s += F(star(4, z * 1.5, z * .5, cx=pol(math.radians(R_.uniform(-30, 30)), r * (.3 + .68 * k))[0], cy=pol(math.radians(-28 + 8 * i), r * (.3 + .68 * k))[1]), FIRE[1])
     return s
+
+V.update(SF.SOFT)      # hits, blasts, light, states, ice and circles: soft.py
 
 # effects that came later, or whose timing and size changed since (same fields as in vfx.json; fw, fh: logical px, only the frame the drawing is made in)
 SLAM = lambda r, n=18: dict(frames=n, fps=25, fw=130, fh=130, pivotX=.5, pivotY=.5, radius=r)
@@ -489,6 +401,7 @@ NEW = dict(mon_thorn_shroom=SLAM(2.4), mon_sand_golem=SLAM(2.6), mon_rock_geode=
            chain_bolt=dict(frames=8, fps=28, fw=146, fh=60, pivotX=.04, pivotY=.5), chain_bolt_s=dict(frames=8, fps=28, fw=74, fh=60, pivotX=.08, pivotY=.5), chain_hit=dict(frames=10, fps=26, fw=80, fh=80, pivotX=.5, pivotY=.5),
            cast_circle=dict(frames=20, fps=16, fw=100, fh=110, pivotX=.5, pivotY=.3, radius=1.575, loop=True), sea_circle=dict(frames=20, fps=16, fw=100, fh=110, pivotX=.5, pivotY=.3, radius=1.575, loop=True), beam_arcane=dict(frames=8, fps=16, fw=512, fh=96, pivotX=.004, pivotY=.5), beam_head=dict(frames=8, fps=14, fw=100, fh=100, pivotX=.5, pivotY=.5, loop=True),
            whirlpool=dict(frames=16, fps=14, fw=150, fh=150), water_splash=dict(frames=13, fps=24, fw=80, fh=90, pivotX=.5, pivotY=.2))
+for k_, v_ in SF.TIME.items(): NEW[k_] = {**NEW.get(k_, {}), **v_}
 PAD = 80            # logical px around the old cells: what flies out of them was cut off in a straight line. Frames are trimmed, so it costs nothing
 SRC = ROOT / "ArtBackup/pixel_2026-12-26/Art/vfx.json"            # names, timing and pivots come from the first version
 def vfx():

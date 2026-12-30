@@ -67,6 +67,9 @@ if "ui" in part:
     # the bubble over a tapped stop with its two skills (stopskill_lab.py, take A): plate, tail, ring of the skill that is explained, tick of the one the hero has
     lv("bubble", 96, 96, rr(0, 0, 96, 96, 34, INK) + rr(8, 8, 80, 80, 27, "#fff4dc")); lv("bubble_tail", 60, 40, F(P((4.7, 6), (55.3, 6), (30, 38)), INK) + F(P((13.4, 0), (46.6, 0), (46.6, 4), (30, 25), (13.4, 4)), "#fff4dc"))      # lies 12 over the plate, whose rim is 8: the ink must start inside the rim (y 4 to 12)
     lv("pick", 96, 96, rr(0, 0, 96, 96, 34, "#ffb52e")); lv("tick", 48, 48, F(E(24, 24, 23.5), INK) + F(E(24, 24, 17.5), "#5bc93f") + g(L("M-7,0 L-2,6 L8,-6", "#fff", 5), 24, 24, 1.25))
+    # the tail of the frame "tooltip" (RunFlow.CardTip), in canvas units: the lower edge of the frame is at y 16, its rim (7.2) and its light line (6) run on around the tail
+    tt = P((6, 0), (36, 30), (66, 0))
+    add("UI/tooltip_tail.png", 72, 48, clip(R(0, 12, 72, 36, 0), L(tt, LINE, 26.4)) + clip(R(0, 5, 72, 43, 0), L(tt, NAVY2, 12) + F(tt, NAVY2)) + F(tt, "#343b78"), 1)
     for n in ("common", "rare", "epic", "legendary"):
         c = dict(common="#9aa3bd", rare="#4aa6f2", epic="#b05cf0", legendary="#ffb52e")[n]; both("card_" + n, 48, 48, panel(NAVY, c, lip="#3f4990"))
     for n in ("common", "uncommon", "rare", "legendary"):

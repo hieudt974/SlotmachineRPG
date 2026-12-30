@@ -52,10 +52,11 @@ Check a drawing first: `python preview.py heroes out.png mage walk` (modules `he
 - Flat colour, ONE darker crescent lower right, outline in a dark shade of the same colour (`kit.S`). Bodies have an ink outline.
 - Eggs with tiny feet. Heroes: white angry eyes without pupils. Enemies: plain pale eyes without pupils under an angry lid (until 2026-12-29 a black mask with glowing yellow eyes, still so for what heroes summon and the old drawings).
 - What belongs together is ONE piece: a tuft and its hood, ears and a head, hair and beard share one outline (`kit.union`). What is mounted sits in a holder on the hat (plume, horns), never on the skin. Rings and ribbons go around: far half behind the body, near half in front.
-- Funny first: waddling walk, big squash before a blow, wide open mouth on the hit (`rig.py`). Hits are fat stars, smoke is round puffs.
+- Funny first: waddling walk, big squash before a blow, wide open mouth on the hit (`rig.py`). Hits are small white stars with a glowing rim, smoke is a few big lumps (`soft.py`).
 - Attack clips have 6 frames and hit on the third (`Unit.StrikeAt`). Bosses: `skill=(clip, frames, hit frame, ms per frame)`, see `unit` in `bosses.py` and the list at the end of `boss7.py`.
 
 - Cuts (`build_vfx.swoosh`, used by every `slash`) are ONE smooth shape without outline: the tail melts into the air, the head is round. Never put several arcs or an outline together. Plain attacks get no cut on top of the swing in the sheet, only areas do.
+- Effects (`soft.py`, since 2026-12-30): light, smoke and fire have NO outline, only things have one (coins, stones, skulls). A blow starts at full size with a white flash, then needles, then smoke that burns through its colours. The way of moving was learned from Garden Rushers; none of its files are in the project. Compare old and new: `soft_lab.py` writes `Concept/VfxSoft_v01/preview.html`.
 - Effects are drawn with `PAD` logical px around the old cell, or whatever flies out is cut off in a straight line; the script reports what still is. New or retimed effects go into `NEW`, not into the old list.
 
 - Slams (Elder Shroom, Ruin and Geode Golem, Sun Tyrant: `slam` in `build_vfx.py`) are true circles, `radius` = damage area, drawn ABOVE the units with a middle that clears fast; only `ground_crack` lies below them (`BattleSim.Slam`). `breath_fire` (Cinderjaw) has three equal parts: start, loop, end; it starts at his mouth (`BattleSim.Mouth`: change it with the `fire` pose in `boss7.py`).

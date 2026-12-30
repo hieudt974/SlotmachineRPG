@@ -1,0 +1,31 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quái chapter 1, bản nháp</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#97c95f;color:#1d2b17;font:16px/1.4 "Segoe UI",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#97c95f;padding:16px 20px 12px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;border-bottom:2px solid #7fb04a}
+h1{font-size:20px;margin:0 8px 0 0}.set{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px "Segoe UI",sans-serif;border:2px solid #1d2b17;background:#d9f0b8;color:#1d2b17;border-radius:10px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:#1d2b17;color:#fff}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;font-weight:600}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;padding:16px 20px;max-width:1500px;margin:auto}
+figure{margin:0;background:#a9d673;border-radius:16px;padding:8px 8px 14px;text-align:center}figure svg{width:100%;height:250px;display:block;overflow:visible}
+figcaption b{display:block;font-size:18px}.x{fill:#ff3d7f}
+</style>
+<header><h1>Quái chapter 1</h1><div class="set" id="clips"></div><div class="set" id="speed"></div><label>Tách layer <input type="range" id="sp" min="0" max="1" step=".01" value="0"></label></header><main id="m"></main>
+<script>
+const U=/*DATA*/null,NS="http://www.w3.org/2000/svg",N={walk:"Đi",idle:"Đứng",attack:"Đánh",die:"Chết"};
+let clip="walk",rate=1,t=0,last=0,sp=0;
+const val=(k,t)=>{if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++)if(t<=k[i][0]){let[a,x]=k[i-1],[b,y]=k[i],q=(t-a)/(b-a);q=q*q*(3-2*q);return x+(y-x)*q}return k[k.length-1][1]};
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e};
+for(const u of U){const f=document.createElement("figure"),s=el("svg",{viewBox:u.id=="boar"?"-520 -940 1040 1140":u.id=="shroom"?"-370 -650 740 810":"-280 -470 560 610"},f);
+ el("ellipse",{cx:0,cy:-3,rx:u.shadow*1.1,ry:u.shadow*.34,fill:"#1b1a3a",opacity:.2},s);
+ u.g=u.layers.map(l=>{const g=el("g",{},s);g.innerHTML=l.s;return g});
+ f.insertAdjacentHTML("beforeend",`<figcaption><b>${u.name}</b>${u.role}</figcaption>`);m.append(f)}
+function draw(){for(const u of U){const[T,loop,keys]=u.clips[clip],pause=loop?0:clip=="die"?.9:.5,q=t%(T+pause),tt=loop?q:Math.min(q,T),ch={};for(const k in keys)ch[k]=val(keys[k],tt);
+ const c=(b,n,d)=>ch[b+"."+n]??d,tf=b=>{const[p,x,y,r]=u.bones[b],s=c(b,"s",1),w=b=="body"?0:sp;let ex=0,ey=0;
+  if(w){const big=u.id=="boar"?1.9:u.id=="shroom"?1.4:1;if(b=="hand_L")ex=-80*big*w;if(b=="hand_R")ex=80*big*w;if(b=="cap")ey=-90*big*w;if(b=="thorns"||b=="mane")ey=-110*big*w;if(b=="head")ey=-20*w}
+  return(p?tf(p)+" ":"")+`translate(${x+c(b,"x",0)+ex} ${y+c(b,"y",0)+ey}) rotate(${r+c(b,"r",0)}) scale(${s*c(b,"sx",1)} ${s*c(b,"sy",1)})`},dead=clip=="die"&&tt>.05;
+ u.layers.forEach((l,i)=>{const hide=l.st&&(l.st=="dead")!=dead||(ch[l.n+".show"]??1)<.5;u.g[i].style.display=hide?"none":"";if(!hide)u.g[i].setAttribute("transform",tf(l.b)+(sp&&/^(cleaver|bow|arrow|shield|spear|staff|hammer)$/.test(l.n)?` translate(0 ${-40*sp})`:""))})}}
+function set(box,items,cur,fn){box.innerHTML="";for(const[k,n]of items){const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",k==cur);b.onclick=()=>{fn(k);set(box,items,k,fn)};box.append(b)}}
+set(clips,Object.entries(N),clip,k=>{clip=k;t=0});set(speed,[[1,"Tốc độ thật"],[.3,"Chậm"]],rate,k=>rate=k);document.getElementById("sp").oninput=e=>sp=+e.target.value;
+function loop(n){t+=Math.min(.05,(n-last)/1000)*rate;last=n;draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></html>

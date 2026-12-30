@@ -1,0 +1,46 @@
+<!doctype html><html lang="vi"><head><meta charset="utf8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VFX trước và sau</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#20301f;color:#f4f7ea;font:16px/1.5 "Be Vietnam Pro","Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:#16230f;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+h1{font-size:22px;margin:0 auto 0 0;line-height:1.1}
+h2{font-size:26px;line-height:1.1;margin:36px 0 14px}
+main{max-width:1640px;margin:auto;padding:4px 20px 60px}
+button,select{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#3d5a35;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#ffc93a;color:#2a1c05}
+:focus-visible{outline:3px solid #fff}
+.bar{display:flex;gap:6px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,500px),1fr));gap:18px}
+.card{background:#2c4128;border-radius:14px;overflow:hidden}
+.card p{margin:0;padding:10px 14px;display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.card small{font-weight:400;font-size:14px;color:#c4d3b4}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.pair div{position:relative}
+.pair canvas,.pair img{display:block;width:100%;height:auto}
+.pair span{position:absolute;left:8px;top:8px;font-size:14px;font-weight:700;padding:2px 10px;border-radius:8px;background:#16230f;color:#fff}
+.pair div+div span{background:#ffc93a;color:#2a1c05}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:18px}
+</style></head><body>
+<header><h1>VFX trong trận: trước và sau</h1><div class="bar" id="speed"></div><div class="bar"><button id="play" aria-pressed="true">Đang chạy</button><button id="step">Từng khung</button></div></header>
+<main id="main"></main>
+<script>{
+const D=/*DATA*/null,img=s=>{const i=new Image;i.src=s;return i},bg={},un={},all=[],main=document.getElementById('main'),R=Math.min(2,devicePixelRatio||1)
+for(const k in D.bgs)bg[k]=img(D.bgs[k]);for(const k in D.units)un[k]={...D.units[k],im:img(D.units[k].src)}
+if(D.shots.length){main.insertAdjacentHTML('beforeend','<h2>Ảnh chụp trong game</h2><div class="shots"></div>');for(const s of D.shots)main.lastChild.insertAdjacentHTML('beforeend',`<div class="card"><div class="pair"><div><img src="${s[0]}" alt="Trận đấu với VFX cũ"><span>Trước</span></div><div><img src="${s[1]}" alt="Trận đấu với VFX mới"><span>Sau</span></div></div></div>`)}
+for(const g of D.groups){main.insertAdjacentHTML('beforeend',`<h2>${g.name}</h2><div class="grid"></div>`);const box=main.lastChild
+ for(const e of g.items){const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="pair"><div><canvas></canvas><span>Trước</span></div><div><canvas></canvas><span>Sau</span></div></div><p>${e.name}<small>${e.key}</small></p>`;box.append(c)
+  const cv=[...c.querySelectorAll('canvas')];cv.forEach(x=>{x.width=x.height=D.box*R});e.v.forEach(v=>v.im=img(v.src));const it={e,cv,on:false};all.push(it);new IntersectionObserver(q=>it.on=q[q.length-1].isIntersecting,{rootMargin:'80px'}).observe(c)}}
+let T=0,last=0,run=true,sp=1
+function sheet(x,s,i,px,py,k){const f=s.f[i];x.drawImage(s.im,f[0],f[1],f[2],f[3],px+f[4]*k,py+f[5]*k,f[2]*k,f[3]*k)}
+function draw(it){const e=it.e,dur=Math.max(...e.v.map(v=>v.f.length/v.fps)),loop=e.v[1].loop,per=loop?1e9:dur+.55
+ it.cv.forEach((c,n)=>{const v=e.v[n],x=c.getContext('2d');x.setTransform(R,0,0,R,0,0);const w=600*e.z/80;x.clearRect(0,0,D.box,D.box);const s=Math.max(1,D.box/w);x.drawImage(bg[e.bg],(D.box-w*s)/2,(D.box-w*s)/2,w*s,w*s)
+  const u=un[e.unit],z=e.z/80/1.5;const dy=e.where==='body'?.62:e.where==='head'?(u?u.h*.92:1.2):0,flat=/ring|circle|ground_slam|quake/.test(e.key)
+  const t=loop?T:T%per,i=loop?Math.floor(t*v.fps)%v.f.length:Math.floor(t*v.fps);const fx=()=>{if(i<v.f.length)sheet(x,v,i,e.ox,e.oy,1/1.25)}
+  if(flat)fx();if(u)sheet(x,u,Math.floor(T*u.fps)%u.f.length,e.ox,e.oy+dy*e.z,z);if(!flat)fx()})}
+function tick(n){const d=Math.min(.05,(n-last)/1000);last=n;if(run)T+=d*sp;for(const it of all)if(it.on)draw(it);requestAnimationFrame(tick)}
+const S=document.getElementById('speed');[[1,'Tốc độ thật'],[.5,'Chậm 1/2'],[.2,'Chậm 1/5']].forEach(([v,l])=>{const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',v===1);b.onclick=()=>{sp=v;[...S.children].forEach(q=>q.setAttribute('aria-pressed',q===b))};S.append(b)})
+const P=document.getElementById('play'),set=v=>{run=v;P.textContent=v?'Đang chạy':'Đã dừng';P.setAttribute('aria-pressed',v)};P.onclick=()=>set(!run);document.getElementById('step').onclick=()=>{set(false);T+=1/28}
+window.lab={at(t){set(false);T=t;for(const it of all){it.on=true;draw(it)}}}
+if(matchMedia('(prefers-reduced-motion:reduce)').matches)set(false)
+requestAnimationFrame(tick)
+}</script></body></html>
